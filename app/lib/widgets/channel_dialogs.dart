@@ -50,11 +50,16 @@ Future<String?> askText(
           ),
         ),
         actions: [
-          TextButton(
+          // TextButton(
+          // onPressed: () => Navigator.pop(ctx),
+          // child: const Text('Annulla'),
+          // ),
+          // FilledButton(onPressed: done, child: Text(action)),
+          VistaButton.tonal(
+            label: 'Annulla',
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Annulla'),
           ),
-          FilledButton(onPressed: done, child: Text(action)),
+          VistaButton.primary(label: action, onPressed: done),
         ],
       );
     },

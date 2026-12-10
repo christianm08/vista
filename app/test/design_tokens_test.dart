@@ -6,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 /// non ancora ridisegnate passano solo il controllo su colori e raggi.
 const _migrated = [
   'lib/theme.dart',
-  'lib/widgets/focus_card.dart',
   'lib/widgets/vista_focus.dart',
   'lib/widgets/vista_cards.dart',
   'lib/widgets/vista_row.dart',

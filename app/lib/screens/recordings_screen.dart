@@ -180,15 +180,24 @@ class _RecordingsScreenState extends State<RecordingsScreen> {
           '${RecordingService.label(f)}\nIl file verrà eliminato e non si potrà recuperare.',
         ),
         actions: [
-          TextButton(
+          // TextButton(
+          // autofocus: true,
+          // onPressed: () => Navigator.pop(ctx, false),
+          // child: const Text('Annulla'),
+          // ),
+          // FilledButton(
+          // onPressed: () => Navigator.pop(ctx, true),
+          // // child: const Text('Cancella'),
+          // child: const Text('Elimina'),
+          // ),
+          VistaButton.tonal(
             autofocus: true,
+            label: 'Annulla',
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Annulla'),
           ),
-          FilledButton(
+          VistaButton.primary(
+            label: 'Elimina',
             onPressed: () => Navigator.pop(ctx, true),
-            // child: const Text('Cancella'),
-            child: const Text('Elimina'),
           ),
         ],
       ),

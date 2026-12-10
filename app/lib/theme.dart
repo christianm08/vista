@@ -343,9 +343,9 @@ ThemeData buildVistaTheme({bool compact = false}) {
     scrim: VistaColors.background,
   );
 
-  // Per i pulsanti Material usati ancora "nudi" dalle schermate non migrate:
-  // anello bianco col fuoco, senza cambiare le misure. VistaButton lo spegne
-  // e disegna il suo.
+  // // Per i pulsanti Material usati ancora "nudi" dalle schermate non migrate:
+  // // anello bianco col fuoco, senza cambiare le misure. VistaButton lo spegne
+  // // e disegna il suo.
   WidgetStateProperty<BorderSide?> focusSide([
     BorderSide rest = BorderSide.none,
   ]) => WidgetStateProperty.resolveWith(
@@ -421,44 +421,44 @@ ThemeData buildVistaTheme({bool compact = false}) {
         iconSize: const WidgetStatePropertyAll(VistaSize.icon),
       ),
     ),
-    outlinedButtonTheme: OutlinedButtonThemeData(
-      style: ButtonStyle(
-        foregroundColor: const WidgetStatePropertyAll(VistaColors.text),
-        backgroundColor: WidgetStateProperty.resolveWith(
-          (s) => s.contains(WidgetState.focused)
-              ? VistaColors.surfaceHigh
-              : VistaColors.surface,
-        ),
-        overlayColor: overlay,
-        minimumSize: WidgetStatePropertyAll(buttonSize),
-        padding: WidgetStatePropertyAll(buttonPadding),
-        shape: const WidgetStatePropertyAll(stadium),
-        side: focusSide(),
-        textStyle: WidgetStatePropertyAll(text.titleMedium),
-      ),
-    ),
-    textButtonTheme: TextButtonThemeData(
-      style: ButtonStyle(
-        foregroundColor: const WidgetStatePropertyAll(VistaColors.text),
-        overlayColor: overlay,
-        minimumSize: const WidgetStatePropertyAll(
-          Size(VistaSize.minTouch, VistaSize.minTouch),
-        ),
-        shape: const WidgetStatePropertyAll(stadium),
-        side: focusSide(),
-        textStyle: WidgetStatePropertyAll(text.titleMedium),
-      ),
-    ),
-    iconButtonTheme: IconButtonThemeData(
-      style: ButtonStyle(
-        foregroundColor: const WidgetStatePropertyAll(VistaColors.text),
-        overlayColor: overlay,
-        side: focusSide(),
-        minimumSize: const WidgetStatePropertyAll(
-          Size(VistaSize.minTouch, VistaSize.minTouch),
-        ),
-      ),
-    ),
+    // outlinedButtonTheme: OutlinedButtonThemeData(
+      // style: ButtonStyle(
+        // foregroundColor: const WidgetStatePropertyAll(VistaColors.text),
+        // backgroundColor: WidgetStateProperty.resolveWith(
+          // (s) => s.contains(WidgetState.focused)
+              // ? VistaColors.surfaceHigh
+              // : VistaColors.surface,
+        // ),
+        // overlayColor: overlay,
+        // minimumSize: WidgetStatePropertyAll(buttonSize),
+        // padding: WidgetStatePropertyAll(buttonPadding),
+        // shape: const WidgetStatePropertyAll(stadium),
+        // side: focusSide(),
+        // textStyle: WidgetStatePropertyAll(text.titleMedium),
+      // ),
+    // ),
+    // textButtonTheme: TextButtonThemeData(
+      // style: ButtonStyle(
+        // foregroundColor: const WidgetStatePropertyAll(VistaColors.text),
+        // overlayColor: overlay,
+        // minimumSize: const WidgetStatePropertyAll(
+          // Size(VistaSize.minTouch, VistaSize.minTouch),
+        // ),
+        // shape: const WidgetStatePropertyAll(stadium),
+        // side: focusSide(),
+        // textStyle: WidgetStatePropertyAll(text.titleMedium),
+      // ),
+    // ),
+    // iconButtonTheme: IconButtonThemeData(
+      // style: ButtonStyle(
+        // foregroundColor: const WidgetStatePropertyAll(VistaColors.text),
+        // overlayColor: overlay,
+        // side: focusSide(),
+        // minimumSize: const WidgetStatePropertyAll(
+          // Size(VistaSize.minTouch, VistaSize.minTouch),
+        // ),
+      // ),
+    // ),
     chipTheme: ChipThemeData(
       backgroundColor: VistaColors.surface,
       selectedColor: VistaColors.text,

@@ -311,16 +311,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             actions: [
               if (epg.customUri.value != null)
-                TextButton(
+                // TextButton(
+                // onPressed: () => Navigator.pop(ctx, (true, null)),
+                // // child: const Text('Rimuovi link'),
+                // child: const Text('Togli il link'),
+                // ),
+                // TextButton(
+                // onPressed: () => Navigator.pop(ctx),
+                // child: const Text('Annulla'),
+                // ),
+                // FilledButton(onPressed: save, child: const Text('Salva')),
+                VistaButton.tonal(
+                  label: 'Togli il link',
                   onPressed: () => Navigator.pop(ctx, (true, null)),
-                  // child: const Text('Rimuovi link'),
-                  child: const Text('Togli il link'),
                 ),
-              TextButton(
+              VistaButton.tonal(
+                label: 'Annulla',
                 onPressed: () => Navigator.pop(ctx),
-                child: const Text('Annulla'),
               ),
-              FilledButton(onPressed: save, child: const Text('Salva')),
+              VistaButton.primary(label: 'Salva', onPressed: save),
             ],
           );
         },
@@ -445,14 +454,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
         title: Text(title),
         content: body.isEmpty ? null : Text(body),
         actions: [
-          TextButton(
+          // TextButton(
+          // onPressed: () => Navigator.pop(ctx, false),
+          // child: const Text('Annulla'),
+          // ),
+          // FilledButton(
+          // autofocus: true,
+          // onPressed: () => Navigator.pop(ctx, true),
+          // child: Text(action),
+          // ),
+          VistaButton.tonal(
+            label: 'Annulla',
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Annulla'),
           ),
-          FilledButton(
+          VistaButton.primary(
             autofocus: true,
+            label: action,
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text(action),
           ),
         ],
       ),

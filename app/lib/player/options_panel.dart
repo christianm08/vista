@@ -4,7 +4,8 @@ import 'package:media_kit_video/media_kit_video.dart';
 
 import '../data/user_store.dart';
 import '../theme.dart';
-import '../widgets/focus_card.dart';
+// import '../widgets/focus_card.dart';
+import '../widgets/vista_focus.dart';
 import '../widgets/vista_controls.dart';
 
 /// Una voce del menu del player.
@@ -173,24 +174,46 @@ class _PlayerOptionsPanelState extends State<PlayerOptionsPanel> {
                                 padding: const EdgeInsets.only(
                                   bottom: VistaSpace.s8,
                                 ),
-                                child: FocusCard(
+                                // child: FocusCard(
+                                // autofocus:
+                                // open &&
+                                // !focusGiven &&
+                                // (o.selected || o.icon != null)
+                                // ? (focusGiven = true)
+                                // : false,
+                                // radius: VistaRadius.chip,
+                                // focusScale: 1.0,
+                                // fill: o.selected
+                                // ? VistaColors.surfaceHigh
+                                // : VistaColors.surface,
+                                // padding: const EdgeInsets.symmetric(
+                                // horizontal: VistaSpace.s12,
+                                // vertical: VistaSpace.s8,
+                                // ),
+                                // onTap: o.onTap,
+                                // child: _OptionRow(o),
+                                // ),
+                                child: VistaFocusable(
                                   autofocus:
                                       open &&
                                           !focusGiven &&
                                           (o.selected || o.icon != null)
                                       ? (focusGiven = true)
                                       : false,
+                                  kind: VistaFocusKind.flat,
                                   radius: VistaRadius.chip,
-                                  focusScale: 1.0,
                                   fill: o.selected
                                       ? VistaColors.surfaceHigh
                                       : VistaColors.surface,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: VistaSpace.s12,
-                                    vertical: VistaSpace.s8,
-                                  ),
+                                  activeFill: VistaColors.surfaceSelected,
                                   onTap: o.onTap,
-                                  child: _OptionRow(o),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: VistaSpace.s12,
+                                      vertical: VistaSpace.s8,
+                                    ),
+                                    child: _OptionRow(o),
+                                  ),
                                 ),
                               ),
                           ],

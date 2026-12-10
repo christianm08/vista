@@ -19,6 +19,7 @@ import 'screens/gallery_screen.dart';
 import 'screens/import_screen.dart';
 import 'screens/shell.dart';
 import 'theme.dart';
+import 'widgets/vista_controls.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -112,12 +113,20 @@ class _VistaAppState extends State<VistaApp> with WidgetsBindingObserver {
           ),
           content: Text('${r.title}\nsu ${r.channelName}'),
           actions: [
-            TextButton(
+            // TextButton(
+            // onPressed: () => Navigator.pop(ctx),
+            // child: const Text('Chiudi'),
+            // ),
+            // FilledButton(
+            // autofocus: true,
+            // onPressed: () {
+            VistaButton.tonal(
+              label: 'Chiudi',
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Chiudi'),
             ),
-            FilledButton(
+            VistaButton.primary(
               autofocus: true,
+              label: 'Guarda',
               onPressed: () {
                 Navigator.pop(ctx);
                 final lib = _store.library.value;
@@ -133,8 +142,15 @@ class _VistaAppState extends State<VistaApp> with WidgetsBindingObserver {
                 if (c != null && nav != null) {
                   Nav.playChannel(nav, channels, c);
                 }
+                // },
+                // child: const Text('Guarda'),
+                // ),
+                // ],
+                // ),
+                // );
+                // }
+                // }
               },
-              child: const Text('Guarda'),
             ),
           ],
         ),

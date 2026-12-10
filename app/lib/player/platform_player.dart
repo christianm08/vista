@@ -7,6 +7,7 @@ import 'package:media_kit/media_kit.dart';
 
 import '../data/window_mode.dart';
 import '../theme.dart';
+import '../widgets/vista_controls.dart';
 
 /// Funzioni del player legate al sistema: Picture-in-Picture su Android,
 /// finestra mini sempre in primo piano su Windows, player esterno.
@@ -206,13 +207,18 @@ class PipView extends StatelessWidget {
           alignment: Alignment.topRight,
           child: Padding(
             padding: const EdgeInsets.all(8),
-            child: IconButton(
+            // child: IconButton(
+            // tooltip: 'Torna alla finestra normale (Esc)',
+            // style: IconButton.styleFrom(
+            // backgroundColor: const Color(0xB3000000),
+            // ),
+            // onPressed: PlayerPlatform.exitPip,
+            // icon: const Icon(Icons.open_in_full_rounded, size: 20),
+            // ),
+            child: VistaIconButton(
+              icon: Icons.open_in_full_rounded,
               tooltip: 'Torna alla finestra normale (Esc)',
-              style: IconButton.styleFrom(
-                backgroundColor: const Color(0xB3000000),
-              ),
               onPressed: PlayerPlatform.exitPip,
-              icon: const Icon(Icons.open_in_full_rounded, size: 20),
             ),
           ),
         ),

@@ -6,6 +6,7 @@ import 'package:vista_resolver/vista_resolver.dart';
 
 import '../theme.dart';
 import '../widgets/tv_text_field.dart';
+import '../widgets/vista_controls.dart';
 
 /// Controllo genitori: un PIN che protegge canali, categorie e impostazioni.
 ///
@@ -196,11 +197,16 @@ Future<bool> askPin(
             ),
           ),
           actions: [
-            TextButton(
+            // TextButton(
+            // onPressed: () => Navigator.pop(ctx, false),
+            // child: const Text('Annulla'),
+            // ),
+            // FilledButton(onPressed: submit, child: const Text('OK')),
+            VistaButton.tonal(
+              label: 'Annulla',
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Annulla'),
             ),
-            FilledButton(onPressed: submit, child: const Text('OK')),
+            VistaButton.primary(label: 'OK', onPressed: submit),
           ],
         );
       },
