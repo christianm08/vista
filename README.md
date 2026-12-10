@@ -181,6 +181,21 @@ flutter test tool/brand_icons_test.dart --dart-define=VISTA_FONT_DIR=<cartella c
 - Promemoria e registrazioni anche ad app chiusa (oggi servono Vista aperta).
 - Samsung TV (Tizen).
 
+## Privacy
+
+Vista non ha server né account e non invia nulla a chi la sviluppa. Dati, preferiti e
+credenziali restano sul dispositivo (le credenziali nel portachiavi del sistema). Per
+funzionare l'app contatta direttamente, dal dispositivo, questi servizi, che vedono il
+tuo indirizzo IP:
+
+- le fonti che aggiungi tu (liste M3U, server Xtream). Molti server usano `http`: in quel caso nome utente e password viaggiano in chiaro;
+- [TMDB](https://www.themoviedb.org/), solo se inserisci una tua chiave (che gli viene inviata);
+- [epg.lat](https://epg.lat), per la guida TV;
+- GitHub (`raw.githubusercontent.com`, `api.github.com`), per i loghi dei canali;
+- Google Fonts, per scaricare i caratteri.
+
+Non ci sono analisi, pubblicità né segnalazione degli arresti.
+
 ## Crediti
 
 - Dati di film e serie: [TMDB](https://www.themoviedb.org/). Vista usa l'API di TMDB ma non è approvata né certificata da TMDB.
