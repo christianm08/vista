@@ -735,7 +735,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   const _Header('Informazioni'),
                   const _Tile(
                     icon: Icons.info_outline_rounded,
-                    title: 'Vista 2.0.0',
+                    title: 'Vista 2.5.0',
                     subtitle:
                         'Vista è un lettore: non fornisce né include canali, film o liste. '
                         'Usa solo contenuti che hai il diritto di guardare.',

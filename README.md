@@ -17,11 +17,11 @@
 
 ## Scaricare
 
-Ultima versione: **2.0.0**, nella pagina [Releases](https://github.com/christianm08/vista/releases).
+Ultima versione: **2.5.0**, nella pagina [Releases](https://github.com/christianm08/vista/releases). Le novità di ogni versione sono nel [changelog](CHANGELOG.md).
 
-- **Windows**: scaricare `Vista-2.0.0-windows-x64.zip`, estrarlo in una cartella e avviare `vista.exe`.
+- **Windows**: scaricare `Vista-2.5.0-windows-x64.zip`, estrarlo in una cartella e avviare `vista.exe`.
   L'app non è firmata: Windows SmartScreen può chiedere conferma al primo avvio.
-- **Android, Android TV e Google TV**: scaricare `Vista-2.0.0-android.apk` e installarlo
+- **Android, Android TV e Google TV**: scaricare `Vista-2.5.0-android.apk` e installarlo
   (bisogna consentire l'installazione da origini sconosciute).
 
 Le versioni pubblicate non contengono la chiave TMDB: per la sezione Scopri e la disponibilità
@@ -33,8 +33,8 @@ sui servizi si inserisce la propria in Impostazioni › I miei servizi.
 
 ### Aspetto
 - Interfaccia scura a superfici piene, un solo colore d'accento, titoli in **Bricolage Grotesque** e testo in **Instrument Sans**.
-- Pensata per il **telecomando**: anello bianco attorno all'elemento a fuoco, righe e griglie che lo tengono sempre in vista, barra laterale che su TV si apre spingendo il contenuto.
-- Colori, spazi, raggi, fuoco e animazioni stanno tutti in `app/lib/tokens.dart`; i componenti si vedono nella galleria (`gallery_screen.dart`).
+- Pensata per il **telecomando**: anello bianco attorno all'elemento a fuoco, righe e griglie che lo tengono sempre in vista, barra laterale che su TV si apre spingendo il contenuto. Ogni freccia ha un solo risultato prevedibile: entrando in una riga si torna sull'ultimo elemento visto, le pagine scorrono da sole fino al fuoco e ogni sottopagina ha il suo tasto Indietro.
+- Colori, spazi (scala di 4 punti), raggi, fuoco e animazioni stanno tutti in `app/lib/tokens.dart`; un test controlla che nessun file migrato ne usi di scritti a mano. I componenti si vedono nella galleria (`gallery_screen.dart`).
 
 ### Fonti
 - Liste **M3U** da indirizzo o da file, account **Xtream Codes**.
