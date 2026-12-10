@@ -129,4 +129,5 @@ Cleared in the full pass: no TLS-bypass (`badCertificateCallback` absent); backu
 
 ## Still open
 - Optional: the same privacy note in the Settings screen.
-- S3, LICENSE file, libmpv licence: owner.
+- S3: fixed in 2.5.0, the APK is signed with a release key kept outside the repository (`key.properties` is git-ignored).
+- LICENSE file, libmpv licence: owner.
