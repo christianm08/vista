@@ -26,6 +26,10 @@ Rifinitura dell'interfaccia, navigazione con le frecce e velocità. Nessuna funz
 - La guida TV non viene rianalizzata quando si nasconde o si rinomina un canale; l'indice della guida si calcola in un isolate.
 - Meno ridisegni: un solo aggiornamento dei fuochi per fotogramma, il player non si ricostruisce a ogni cambio canale, il player film ridisegna solo la barra ogni secondo, righe della guida isolate.
 
+### Release
+- APK firmato con una chiave di release e ridotto da 94 a 57 MB: solo ARM a 64 e 32 bit (gli emulatori x86 non sono più supportati), codice offuscato e ridotto (R8).
+- Build Windows con codice offuscato. Nessuna chiave TMDB, nessuna galleria dei componenti né opzioni di sviluppo nei file pubblicati.
+
 ### Codice
 - `channel_settings_screen.dart` diviso in quattro file senza cambiare il comportamento.
 - Nuovi test su navigazione tra righe, scorrimento, campo di ricerca e pannello opzioni.

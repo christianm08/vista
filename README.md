@@ -121,14 +121,21 @@ flutter pub get
 Windows:
 
 ```bash
-flutter build windows --release
+flutter build windows --release --obfuscate --split-debug-info=<cartella-simboli>
 ```
 
-Android (APK unico per telefono, tablet e TV):
+Android (APK unico per telefono, tablet e TV, solo ARM a 64 e 32 bit, con codice offuscato):
 
 ```bash
-flutter build apk --release
+flutter build apk --release --obfuscate --split-debug-info=<cartella-simboli>
 ```
+
+La cartella dei simboli serve a leggere gli errori di una build offuscata: va tenuta fuori dal repository.
+
+**Firma dell'APK.** La build di release si firma con una chiave propria, che non va mai nel repository:
+si crea un keystore con `keytool -genkeypair -keystore vista-release.jks -alias vista -keyalg RSA -keysize 4096 -validity 10000`
+e si scrive `app/android/key.properties` (già ignorato da git) con `storeFile`, `storePassword`, `keyAlias`, `keyPassword`.
+Senza quel file Gradle ripiega sulla chiave di debug. Chi aggiorna da una versione firmata con la chiave di debug (fino alla 2.5.0 di prova) deve prima disinstallare.
 
 ### Chiave TMDB
 
