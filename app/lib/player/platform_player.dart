@@ -206,7 +206,7 @@ class PipView extends StatelessWidget {
         Align(
           alignment: Alignment.topRight,
           child: Padding(
-            padding: const EdgeInsets.all(8),
+            padding: const EdgeInsets.all(VistaSpace.s8),
             // child: IconButton(
             // tooltip: 'Torna alla finestra normale (Esc)',
             // style: IconButton.styleFrom(

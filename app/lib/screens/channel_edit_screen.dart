@@ -317,6 +317,7 @@ class _ChannelEditScreenState extends State<ChannelEditScreen> {
     final t = Theme.of(context).textTheme;
     return Row(
       children: [
+        adminBack(context),
         ChannelLogo(channel: c, size: VistaSize.channelHeaderLogo),
         const SizedBox(width: VistaSpace.s24),
         Expanded(

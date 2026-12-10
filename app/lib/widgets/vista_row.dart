@@ -433,25 +433,27 @@ class _VistaRowsPageState extends State<VistaRowsPage> {
         ],
       ),
     );
-    return FocusTraversalGroup(
-      policy: VistaTraversalPolicy(),
-      child: widget.header == null
-          ? ClipRect(clipper: const _TopClipper(), child: rows)
-          : Stack(
-              children: [
-                Positioned.fill(
-                  top: widget.headerHeight,
-                  child: ClipRect(clipper: const _TopClipper(), child: rows),
-                ),
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  top: 0,
-                  height: widget.headerHeight,
-                  child: widget.header!,
-                ),
-              ],
-            ),
+    return VistaScrollManaged(
+      child: FocusTraversalGroup(
+        policy: VistaTraversalPolicy(),
+        child: widget.header == null
+            ? ClipRect(clipper: const _TopClipper(), child: rows)
+            : Stack(
+                children: [
+                  Positioned.fill(
+                    top: widget.headerHeight,
+                    child: ClipRect(clipper: const _TopClipper(), child: rows),
+                  ),
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    top: 0,
+                    height: widget.headerHeight,
+                    child: widget.header!,
+                  ),
+                ],
+              ),
+      ),
     );
   }
 }

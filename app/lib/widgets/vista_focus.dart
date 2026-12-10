@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
@@ -56,7 +57,57 @@ class VistaTraversalPolicy extends ReadingOrderTraversalPolicy {
     double? alignment,
     Duration? duration,
     Curve? curve,
-  }) => node.requestFocus();
+  }) {
+    node.requestFocus();
+    final context = node.context;
+    if (context == null ||
+        context.getInheritedWidgetOfExactType<_ScrollManaged>() != null) {
+      return;
+    }
+    _revealNearest(context);
+  }
+
+  static void _revealNearest(BuildContext context) {
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.attached) return;
+    final viewport = RenderAbstractViewport.maybeOf(box);
+    final position = Scrollable.maybeOf(context)?.position;
+    if (viewport == null ||
+        position == null ||
+        !position.hasContentDimensions) {
+      return;
+    }
+    const margin = VistaSpace.s16;
+    final top = viewport.getOffsetToReveal(box, 0).offset - margin;
+    final bottom = viewport.getOffsetToReveal(box, 1).offset + margin;
+    final target = (bottom > top ? top : position.pixels.clamp(bottom, top))
+        .clamp(position.minScrollExtent, position.maxScrollExtent);
+    if (target == position.pixels) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      position.jumpTo(target);
+    } else {
+      position.animateTo(
+        target,
+        duration: VistaMotion.rowScroll,
+        curve: VistaMotion.enter,
+      );
+    }
+  }
+}
+
+class _ScrollManaged extends InheritedWidget {
+  const _ScrollManaged({required super.child});
+
+  @override
+  bool updateShouldNotify(_ScrollManaged old) => false;
+}
+
+class VistaScrollManaged extends StatelessWidget {
+  const VistaScrollManaged({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => _ScrollManaged(child: child);
 }
 
 /// Molla che, ferma, vale esattamente il suo obiettivo: a riposo ogni
@@ -552,20 +603,22 @@ class VistaCenterOnFocus extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Focus(
-    canRequestFocus: false,
-    skipTraversal: true,
-    onFocusChange: (has) {
-      if (!has) return;
-      Scrollable.ensureVisible(
-        context,
-        alignment: 0.5,
-        duration: MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : VistaMotion.rowScroll,
-        curve: VistaMotion.enter,
-      );
-    },
-    child: child,
+  Widget build(BuildContext context) => VistaScrollManaged(
+    child: Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onFocusChange: (has) {
+        if (!has) return;
+        Scrollable.ensureVisible(
+          context,
+          alignment: 0.5,
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : VistaMotion.rowScroll,
+          curve: VistaMotion.enter,
+        );
+      },
+      child: child,
+    ),
   );
 }

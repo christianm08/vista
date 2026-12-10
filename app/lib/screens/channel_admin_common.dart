@@ -8,6 +8,7 @@ import '../widgets/channel_logo.dart';
 import '../widgets/channel_tile.dart';
 // import '../widgets/focus_card.dart';
 import '../widgets/list_titles.dart';
+import '../widgets/vista_controls.dart';
 import '../widgets/vista_focus.dart';
 
 /// Canali della fonte corrente, letti da [SourceStore.library] così le
@@ -62,22 +63,58 @@ EdgeInsets adminPagePadding(BuildContext context) {
   );
 }
 
+Widget adminBack(BuildContext context) {
+  if (VistaLayout.of(context).tv) return const SizedBox.shrink();
+  return Padding(
+    padding: const EdgeInsets.only(right: VistaSpace.s16),
+    child: VistaIconButton(
+      icon: Icons.arrow_back_rounded,
+      tooltip: 'Indietro',
+      onPressed: () => Navigator.of(context).maybePop(),
+    ),
+  );
+}
+
 Widget adminTitle(BuildContext context, String text, [String? subtitle]) {
   final t = Theme.of(context).textTheme;
-  return Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
+  return Row(
     children: [
-      Text(text, style: t.headlineSmall),
-      if (subtitle != null) ...[
-        const SizedBox(height: VistaSpace.s8),
-        Text(
-          subtitle,
-          style: t.bodyMedium?.copyWith(color: VistaColors.textSecondary),
+      adminBack(context),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(text, style: t.headlineSmall),
+            if (subtitle != null) ...[
+              const SizedBox(height: VistaSpace.s8),
+              Text(
+                subtitle,
+                style: t.bodyMedium?.copyWith(color: VistaColors.textSecondary),
+              ),
+            ],
+          ],
         ),
-      ],
+      ),
     ],
   );
 }
+
+// Widget adminTitle(BuildContext context, String text, [String? subtitle]) {
+//   final t = Theme.of(context).textTheme;
+//   return Column(
+//     crossAxisAlignment: CrossAxisAlignment.start,
+//     children: [
+//       Text(text, style: t.headlineSmall),
+//       if (subtitle != null) ...[
+//         const SizedBox(height: VistaSpace.s8),
+//         Text(
+//           subtitle,
+//           style: t.bodyMedium?.copyWith(color: VistaColors.textSecondary),
+//         ),
+//       ],
+//     ],
+//   );
+// }
 
 class ChannelRow extends StatelessWidget {
   const ChannelRow({

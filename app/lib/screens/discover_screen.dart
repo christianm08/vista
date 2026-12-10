@@ -443,7 +443,7 @@ class _TmdbGridScreenState extends State<TmdbGridScreen> {
                   tooltip: 'Indietro',
                   onPressed: () => Navigator.of(context).maybePop(),
                 ),
-                const SizedBox(width: VistaSpace.s8),
+                const SizedBox(width: VistaSpace.s16),
                 Expanded(
                   child: Text(
                     widget.title,

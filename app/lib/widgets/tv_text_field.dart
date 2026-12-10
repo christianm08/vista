@@ -101,6 +101,24 @@ class _TvTextFieldState extends State<TvTextField> {
       );
       return KeyEventResult.handled;
     }
+    if (k == LogicalKeyboardKey.arrowLeft ||
+        k == LogicalKeyboardKey.arrowRight) {
+      final sel = widget.controller.selection;
+      final left = k == LogicalKeyboardKey.arrowLeft;
+      final atEdge =
+          !sel.isValid ||
+          (sel.isCollapsed &&
+              (left
+                  ? sel.baseOffset <= 0
+                  : sel.baseOffset >= widget.controller.text.length));
+      if (atEdge &&
+          node.focusInDirection(
+            left ? TraversalDirection.left : TraversalDirection.right,
+          )) {
+        setState(() => _editing = false);
+        return KeyEventResult.handled;
+      }
+    }
     return KeyEventResult.ignored;
   }
 

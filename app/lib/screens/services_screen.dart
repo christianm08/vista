@@ -363,7 +363,7 @@ class _ServicesScreenState extends State<ServicesScreen> {
                           tooltip: 'Indietro',
                           onPressed: () => Navigator.of(context).maybePop(),
                         ),
-                        const SizedBox(width: VistaSpace.s8),
+                        const SizedBox(width: VistaSpace.s16),
                         Text('I miei servizi', style: t.headlineSmall),
                       ],
                     ),

@@ -3,6 +3,7 @@ import 'package:vista_resolver/vista_resolver.dart';
 
 import '../data/recordings.dart';
 import '../data/stream_recorder.dart';
+import '../theme.dart';
 
 /// Registrazione istantanea del canale che si guarda (menu del player).
 /// Si chiude cambiando canale, aprendo il Multiview o uscendo dal player.
@@ -86,17 +87,24 @@ class RecBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+    padding: const EdgeInsets.symmetric(
+      horizontal: VistaSpace.s12,
+      vertical: VistaSpace.s8,
+    ),
     decoration: BoxDecoration(
-      color: const Color(0xCC000000),
-      borderRadius: BorderRadius.circular(999),
+      color: VistaScrims.onVideo,
+      borderRadius: BorderRadius.circular(VistaRadius.full),
     ),
     child: const Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(Icons.circle, size: 12, color: Color(0xFFFF5A5F)),
-        SizedBox(width: 8),
-        Text('REC', style: TextStyle(fontWeight: FontWeight.w800)),
+        Icon(
+          Icons.circle,
+          size: VistaSize.iconSmall,
+          color: VistaColors.recording,
+        ),
+        SizedBox(width: VistaSpace.s8),
+        Text('REC', style: TextStyle(fontWeight: VistaType.strong)),
       ],
     ),
   );

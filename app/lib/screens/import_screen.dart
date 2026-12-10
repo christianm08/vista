@@ -322,6 +322,7 @@ class _ImportScreenState extends State<ImportScreen> {
                             onPressed: () => Navigator.of(context).maybePop(),
                           ),
                         ),
+                      if (widget.adding) const SizedBox(height: VistaSpace.s16),
                       Text('Vista', style: t.displaySmall),
                       const SizedBox(height: VistaSpace.s8),
                       Text(

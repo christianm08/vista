@@ -262,45 +262,47 @@ class VistaChoice extends StatelessWidget {
     ),
     // Il fuoco non fa scorrere da solo (VistaTraversalPolicy): un elenco
     // lungo porta al centro la voce a fuoco.
-    child: Focus(
-      canRequestFocus: false,
-      skipTraversal: true,
-      onFocusChange: (has) {
-        if (!has) return;
-        Scrollable.ensureVisible(
-          context,
-          alignment: 0.5,
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : VistaMotion.rowScroll,
-          curve: VistaMotion.enter,
-        );
-      },
-      child: VistaFocusable(
-        autofocus: autofocus || (selected ?? false),
-        kind: VistaFocusKind.flat,
-        radius: VistaRadius.chip,
-        fill: VistaColors.transparent,
-        activeFill: VistaColors.surfaceSelected,
-        onTap: onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: VistaSize.minTouch),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: VistaSpace.s12,
-              vertical: VistaSpace.s8,
-            ),
-            child: Row(
-              children: [
-                if (selected case final s?)
-                  SizedBox(
-                    width: VistaSize.icon + VistaSpace.s12,
-                    child: s
-                        ? const Icon(Icons.check_rounded)
-                        : const SizedBox.shrink(),
-                  ),
-                Expanded(child: child),
-              ],
+    child: VistaScrollManaged(
+      child: Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onFocusChange: (has) {
+          if (!has) return;
+          Scrollable.ensureVisible(
+            context,
+            alignment: 0.5,
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : VistaMotion.rowScroll,
+            curve: VistaMotion.enter,
+          );
+        },
+        child: VistaFocusable(
+          autofocus: autofocus || (selected ?? false),
+          kind: VistaFocusKind.flat,
+          radius: VistaRadius.chip,
+          fill: VistaColors.transparent,
+          activeFill: VistaColors.surfaceSelected,
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: VistaSize.minTouch),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: VistaSpace.s12,
+                vertical: VistaSpace.s8,
+              ),
+              child: Row(
+                children: [
+                  if (selected case final s?)
+                    SizedBox(
+                      width: VistaSize.icon + VistaSpace.s12,
+                      child: s
+                          ? const Icon(Icons.check_rounded)
+                          : const SizedBox.shrink(),
+                    ),
+                  Expanded(child: child),
+                ],
+              ),
             ),
           ),
         ),

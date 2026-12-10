@@ -155,19 +155,19 @@ Future<bool> askPin(
         }
 
         return AlertDialog(
-          backgroundColor: const Color(0xF0121720),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(VistaRadius.card),
-          ),
+          // backgroundColor: const Color(0xF0121720),
+          // shape: RoundedRectangleBorder(
+          //   borderRadius: BorderRadius.circular(VistaRadius.card),
+          // ),
           title: Row(
             children: [
               const Icon(Icons.lock_outline_rounded),
-              const SizedBox(width: 10),
+              const SizedBox(width: VistaSpace.s12),
               Expanded(child: Text(title)),
             ],
           ),
           content: SizedBox(
-            width: 360,
+            width: VistaSize.dialog,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -178,7 +178,7 @@ Future<bool> askPin(
                     style: Theme.of(ctx).textTheme.bodySmall
                         ?.copyWith(color: VistaColors.textSecondary),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: VistaSpace.s12),
                 ],
                 TvTextField(
                   controller: ctl,
@@ -190,8 +190,9 @@ Future<bool> askPin(
                   onSubmitted: (_) => submit(),
                 ),
                 if (error.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Text(error, style: const TextStyle(color: Color(0xFFFF8A80))),
+                  const SizedBox(height: VistaSpace.s8),
+                  // Text(error, style: const TextStyle(color: Color(0xFFFF8A80))),
+                  Text(error, style: const TextStyle(color: VistaColors.error)),
                 ],
               ],
             ),

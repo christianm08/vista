@@ -46,6 +46,9 @@ abstract final class VistaColors {
   /// Solo testo e icone degli stati di errore.
   static const error = Color(0xFFFF8A7A);
 
+  /// Pallino della registrazione in corso.
+  static const recording = Color(0xFFFF5A5F);
+
   /// L'unica ombra: sotto l'elemento a fuoco.
   static const focusShadow = Color(0x99000000);
 

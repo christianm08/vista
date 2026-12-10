@@ -858,7 +858,7 @@ class _ChannelPickerState extends State<_ChannelPicker> {
                         tooltip: 'Indietro',
                         onPressed: () => Navigator.of(context).maybePop(),
                       ),
-                      const SizedBox(width: VistaSpace.s8),
+                      const SizedBox(width: VistaSpace.s16),
                       Text('Scegli un canale', style: t.headlineSmall),
                     ],
                   ),

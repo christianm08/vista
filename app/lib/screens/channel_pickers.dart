@@ -54,7 +54,8 @@ class _ChannelPickerScreenState extends State<ChannelPickerScreen> {
         child: CustomScrollView(
           slivers: [
             SliverPadding(
-              padding: adminPagePadding(context).copyWith(bottom: 12),
+              padding: adminPagePadding(context)
+                  .copyWith(bottom: VistaSpace.s12),
               sliver: SliverToBoxAdapter(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -165,7 +166,8 @@ class _EpgPickerScreenState extends State<EpgPickerScreen> {
           child: CustomScrollView(
             slivers: [
               SliverPadding(
-                padding: adminPagePadding(context).copyWith(bottom: 12),
+                padding: adminPagePadding(context)
+                    .copyWith(bottom: VistaSpace.s12),
                 sliver: SliverToBoxAdapter(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,

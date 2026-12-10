@@ -530,61 +530,63 @@ class _Category extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     final fg = selected ? VistaColors.text : VistaColors.textBody;
-    return Focus(
-      canRequestFocus: false,
-      skipTraversal: true,
-      // Il fuoco non fa scorrere da solo (VistaTraversalPolicy): l'elenco
-      // porta al centro la voce a fuoco.
-      onFocusChange: (has) {
-        if (!has) return;
-        Scrollable.ensureVisible(
-          context,
-          alignment: 0.5,
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : VistaMotion.rowScroll,
-          curve: VistaMotion.enter,
-        );
-      },
-      child: Semantics(
-        selected: selected,
-        child: VistaFocusable(
-          focusNode: focusNode,
-          kind: VistaFocusKind.flat,
-          radius: VistaRadius.chip,
-          fill: selected ? VistaColors.surfaceHigh : VistaColors.transparent,
-          activeFill: VistaColors.surfaceSelected,
-          onTap: onTap,
-          child: SizedBox(
-            height: VistaSize.minTouch,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: VistaSpace.s12),
-              child: Row(
-                children: [
-                  if (icon != null) ...[
-                    Icon(icon, size: VistaSize.iconSmall, color: fg),
-                    const SizedBox(width: VistaSpace.s12),
-                  ],
-                  Expanded(
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: t.labelLarge?.copyWith(
-                        color: fg,
-                        fontWeight: selected ? VistaType.strong : null,
+    return VistaScrollManaged(
+      child: Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        // Il fuoco non fa scorrere da solo (VistaTraversalPolicy): l'elenco
+        // porta al centro la voce a fuoco.
+        onFocusChange: (has) {
+          if (!has) return;
+          Scrollable.ensureVisible(
+            context,
+            alignment: 0.5,
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : VistaMotion.rowScroll,
+            curve: VistaMotion.enter,
+          );
+        },
+        child: Semantics(
+          selected: selected,
+          child: VistaFocusable(
+            focusNode: focusNode,
+            kind: VistaFocusKind.flat,
+            radius: VistaRadius.chip,
+            fill: selected ? VistaColors.surfaceHigh : VistaColors.transparent,
+            activeFill: VistaColors.surfaceSelected,
+            onTap: onTap,
+            child: SizedBox(
+              height: VistaSize.minTouch,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: VistaSpace.s12),
+                child: Row(
+                  children: [
+                    if (icon != null) ...[
+                      Icon(icon, size: VistaSize.iconSmall, color: fg),
+                      const SizedBox(width: VistaSpace.s12),
+                    ],
+                    Expanded(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: t.labelLarge?.copyWith(
+                          color: fg,
+                          fontWeight: selected ? VistaType.strong : null,
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: VistaSpace.s8),
-                  Text(
-                    '$count',
-                    style: t.labelMedium?.copyWith(
-                      color: VistaColors.textSecondary,
-                      fontFeatures: const [FontFeature.tabularFigures()],
+                    const SizedBox(width: VistaSpace.s8),
+                    Text(
+                      '$count',
+                      style: t.labelMedium?.copyWith(
+                        color: VistaColors.textSecondary,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

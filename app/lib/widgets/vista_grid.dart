@@ -127,68 +127,70 @@ class _VistaPosterGridState extends State<VistaPosterGrid> {
         _cols = ((w + gap) / (layout.posterWidth + gap)).floor().clamp(2, 12);
         final itemW = (w - gap * (_cols - 1)) / _cols;
         final itemH = VistaPosterCard.heightFor(context, itemW, true);
-        return FocusTraversalGroup(
-          policy: VistaTraversalPolicy(),
-          child: Focus(
-            canRequestFocus: false,
-            skipTraversal: true,
-            onKeyEvent: _onKey,
-            child: CustomScrollView(
-              controller: _scroll,
-              slivers: [
-                if (widget.header case final header?)
-                  SliverToBoxAdapter(
-                    child: Focus(
-                      canRequestFocus: false,
-                      skipTraversal: true,
-                      onFocusChange: (has) {
-                        if (has && _scroll.hasClients) {
-                          _focused = null;
-                          _to(_scroll.position.minScrollExtent);
+        return VistaScrollManaged(
+          child: FocusTraversalGroup(
+            policy: VistaTraversalPolicy(),
+            child: Focus(
+              canRequestFocus: false,
+              skipTraversal: true,
+              onKeyEvent: _onKey,
+              child: CustomScrollView(
+                controller: _scroll,
+                slivers: [
+                  if (widget.header case final header?)
+                    SliverToBoxAdapter(
+                      child: Focus(
+                        canRequestFocus: false,
+                        skipTraversal: true,
+                        onFocusChange: (has) {
+                          if (has && _scroll.hasClients) {
+                            _focused = null;
+                            _to(_scroll.position.minScrollExtent);
+                          }
+                        },
+                        child: header,
+                      ),
+                    ),
+                  SliverPadding(
+                    // Sopra la prima fila, spazio per l'anello.
+                    padding: pad.copyWith(top: pad.top + reserve),
+                    sliver: SliverGrid.builder(
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: _cols,
+                        crossAxisSpacing: gap,
+                        mainAxisSpacing: gap,
+                        mainAxisExtent: itemH,
+                      ),
+                      itemCount: widget.itemCount,
+                      itemBuilder: (context, i) {
+                        if (widget.onNearEnd != null &&
+                            i >= widget.itemCount - _cols * 2) {
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            if (mounted) widget.onNearEnd?.call();
+                          });
                         }
-                      },
-                      child: header,
-                    ),
-                  ),
-                SliverPadding(
-                  // Sopra la prima fila, spazio per l'anello.
-                  padding: pad.copyWith(top: pad.top + reserve),
-                  sliver: SliverGrid.builder(
-                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: _cols,
-                      crossAxisSpacing: gap,
-                      mainAxisSpacing: gap,
-                      mainAxisExtent: itemH,
-                    ),
-                    itemCount: widget.itemCount,
-                    itemBuilder: (context, i) {
-                      if (widget.onNearEnd != null &&
-                          i >= widget.itemCount - _cols * 2) {
-                        WidgetsBinding.instance.addPostFrameCallback((_) {
-                          if (mounted) widget.onNearEnd?.call();
-                        });
-                      }
-                      return KeyedSubtree(
-                        key: widget.itemKey(i),
-                        child: Builder(
-                          builder: (context) => Focus(
-                            canRequestFocus: false,
-                            skipTraversal: true,
-                            onFocusChange: (has) {
-                              if (!has) return;
-                              _focused = i;
-                              _reveal(context);
-                            },
-                            child: widget.itemBuilder(context, i, itemW),
+                        return KeyedSubtree(
+                          key: widget.itemKey(i),
+                          child: Builder(
+                            builder: (context) => Focus(
+                              canRequestFocus: false,
+                              skipTraversal: true,
+                              onFocusChange: (has) {
+                                if (!has) return;
+                                _focused = i;
+                                _reveal(context);
+                              },
+                              child: widget.itemBuilder(context, i, itemW),
+                            ),
                           ),
-                        ),
-                      );
-                    },
+                        );
+                      },
+                    ),
                   ),
-                ),
-                if (widget.footer case final footer?)
-                  SliverToBoxAdapter(child: footer),
-              ],
+                  if (widget.footer case final footer?)
+                    SliverToBoxAdapter(child: footer),
+                ],
+              ),
             ),
           ),
         );

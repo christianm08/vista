@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../theme.dart';
 import '../widgets/vista_controls.dart';
 
 /// Schermo intero della finestra su Windows (canale `vista/window` del
@@ -50,7 +51,7 @@ class FullScreenButton extends StatelessWidget {
       valueListenable: WindowMode.fullScreen,
       builder: (context, on, _) => SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.all(VistaSpace.s12),
           // child: IconButton(
           //   tooltip: on ? 'Esci dallo schermo intero (F11 o Esc)' : 'Schermo intero (F11)',
           //   style: IconButton.styleFrom(backgroundColor: const Color(0x80000000)),

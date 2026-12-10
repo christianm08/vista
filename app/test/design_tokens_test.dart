@@ -54,6 +54,10 @@ const _migrated = [
   'lib/screens/shell.dart',
   'lib/widgets/vista_grid.dart',
   'lib/widgets/tv_text_field.dart',
+  'lib/data/parental_store.dart',
+  'lib/data/window_mode.dart',
+  'lib/player/live_recording.dart',
+  'lib/player/platform_player.dart',
 ];
 
 /// Valori scritti a mano che devono stare solo in lib/tokens.dart.

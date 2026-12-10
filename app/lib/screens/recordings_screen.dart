@@ -479,7 +479,7 @@ class _RecordingsScreenState extends State<RecordingsScreen> {
                         tooltip: 'Indietro',
                         onPressed: () => Navigator.of(context).maybePop(),
                       ),
-                      const SizedBox(width: VistaSpace.s8),
+                      const SizedBox(width: VistaSpace.s16),
                       Text('Registrazioni', style: t.headlineSmall),
                     ],
                   ),
