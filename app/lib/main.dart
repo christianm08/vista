@@ -20,6 +20,7 @@ import 'screens/import_screen.dart';
 import 'screens/shell.dart';
 import 'theme.dart';
 import 'widgets/vista_controls.dart';
+import 'widgets/vista_focus.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -238,8 +239,14 @@ class _VistaAppState extends State<VistaApp> with WidgetsBindingObserver {
           // ),
           child: MediaQuery.withClampedTextScaling(
             maxScaleFactor: VistaSize.textScaleMax,
-            child: TvCanvas(
-              child: VistaThemeScope(child: VistaBackground(child: child!)),
+            // child: TvCanvas(
+            //   child: VistaThemeScope(child: VistaBackground(child: child!)),
+            // ),
+            child: FocusTraversalGroup(
+              policy: VistaTraversalPolicy(),
+              child: TvCanvas(
+                child: VistaThemeScope(child: VistaBackground(child: child!)),
+              ),
             ),
           ),
         ),

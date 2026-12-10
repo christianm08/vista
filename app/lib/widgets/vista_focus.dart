@@ -43,6 +43,13 @@ extension on VistaFocusKind {
 class VistaTraversalPolicy extends ReadingOrderTraversalPolicy {
   VistaTraversalPolicy() : super(requestFocusCallback: _focusOnly);
 
+  @override
+  bool inDirection(FocusNode currentNode, TraversalDirection direction) {
+    final scope = currentNode.nearestScope;
+    if (scope != null) invalidateScopeData(scope);
+    return super.inDirection(currentNode, direction);
+  }
+
   static void _focusOnly(
     FocusNode node, {
     ScrollPositionAlignmentPolicy? alignmentPolicy,

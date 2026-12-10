@@ -7,6 +7,7 @@ import '../theme.dart';
 // import '../widgets/focus_card.dart';
 import '../widgets/tv_text_field.dart';
 import '../widgets/vista_controls.dart';
+import '../widgets/vista_focus.dart';
 import 'shell.dart' show VistaLoading;
 
 enum _Mode { m3u, xtream }
@@ -308,6 +309,7 @@ class _ImportScreenState extends State<ImportScreen> {
                 radius: VistaRadius.panel,
                 padding: const EdgeInsets.all(VistaSpace.s32),
                 child: FocusTraversalGroup(
+                  policy: VistaTraversalPolicy(),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [

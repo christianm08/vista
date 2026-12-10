@@ -441,6 +441,7 @@ class _Keyboard extends StatelessWidget {
     );
 
     return FocusTraversalGroup(
+      policy: VistaTraversalPolicy(),
       child: Wrap(
         // Più dell'anello di fuoco: non copre i tasti vicini.
         spacing: VistaSpace.s8,
