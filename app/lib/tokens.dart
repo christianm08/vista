@@ -284,6 +284,9 @@ abstract final class VistaSize {
   /// Cerca: larghezza massima del campo (telefono e PC).
   static const searchField = 720.0;
 
+  /// Modulo di importazione, schermate a colonna unica.
+  static const formWidth = 560.0;
+
   /// Impostazioni: larghezza massima dell'elenco.
   static const settingsList = 820.0;
 
