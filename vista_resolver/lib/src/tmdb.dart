@@ -180,7 +180,7 @@ class Availability {
         for (final k in OfferKind.values)
           k: [
             for (final p in (r[k.name] as List? ?? const []))
-              if (WatchProvider.fromJson(p, region: region) case final w?) w,
+              ?WatchProvider.fromJson(p, region: region),
           ],
       },
     );
@@ -419,7 +419,7 @@ class TmdbClient {
         [
           for (final r in (j['results'] as List? ?? const []))
             if (r is Map)
-              if (TmdbTitle.fromJson(r, type: type) case final t?) t,
+              ?TmdbTitle.fromJson(r, type: type),
         ],
         page: _int(j['page']) ?? 1,
         totalPages: _int(j['total_pages']) ?? 1,

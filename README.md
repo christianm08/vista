@@ -110,8 +110,22 @@ docs/             Ricerca e direzione di prodotto
 
 ## Compilare
 
-Requisiti: **Flutter 3.47** (Dart 3.13), Android SDK con NDK; per Windows Visual Studio
-Build Tools con il carico di lavoro C++ e il componente **ATL** (serve a `flutter_secure_storage`).
+Requisiti:
+
+| | Versione |
+|---|---|
+| **Flutter** | 3.50 o successiva, canale stable (Dart 3.14) |
+| **JDK** | 17 o successivo (consigliato 21, quello di Android Studio) |
+| **Android SDK** | Platform 37 e Build-Tools 37 per Vista; Platform 36, Build-Tools 36 e NDK 28.2 servono ancora a Flutter e ai plugin |
+| **Android NDK** | 30.0.16248370 (e 28.2.13676358 per i plugin) |
+| **Gradle / AGP / Kotlin** | Gradle 9.9.3, Android Gradle Plugin 9.5.3, Kotlin 2.5.0 (scaricati in automatico dal wrapper) |
+| **Windows** | Visual Studio 2022 o successivo (anche solo Build Tools) con *Sviluppo di applicazioni desktop con C++*, Windows SDK e il componente **ATL** (serve a `flutter_secure_storage`) |
+
+Material arriva dal pacchetto `material_ui` (in Flutter 3.50 `package:flutter/material.dart`
+è deprecato): negli import si usa `package:material_ui/material_ui.dart`.
+
+L'SDK Android usato per compilare è il 37; il `targetSdk` resta quello predefinito di Flutter (36)
+finché il comportamento con Android 17 non è provato su un dispositivo.
 
 ```bash
 cd app
@@ -129,6 +143,15 @@ Android (APK unico per telefono, tablet e TV):
 ```bash
 flutter build apk --release
 ```
+
+Samsung TV (Tizen), in sviluppo: la catena di compilazione è
+[flutter-tizen](https://github.com/flutter-tizen/flutter-tizen) con la Tizen Studio 6.1 da riga di
+comando (pacchetti `NativeCLI`, `Certificate-Manager`, `NativeToolchain-Gcc-9.2`,
+`IOT-Headed-6.0-NativeAppDevelopment-CLI`) e il .NET SDK. Il pacchetto si compila
+(`flutter-tizen build tpk --device-profile tv`), ma l'app non è ancora pronta: i plugin che usa
+(`media_kit`, `path_provider`, `url_launcher`, `flutter_secure_storage`, `file_picker`) non hanno
+una versione per Tizen, e il player va sostituito. Per installarlo su una TV vera serve un
+certificato **Samsung** legato al proprio account e al DUID della TV.
 
 ### Chiave TMDB
 

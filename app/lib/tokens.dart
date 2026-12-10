@@ -5,7 +5,7 @@
 // docs/vista-design-brief.md). I timer di logica (orologio, aggiornamento
 // delle liste, promemoria) non sono token: restano nel loro codice.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Colori. Fondo quasi nero, un solo accento, testo sempre ≥ 4,5:1.
 abstract final class VistaColors {

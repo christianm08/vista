@@ -57,7 +57,7 @@ class ChannelOverride {
   Map<String, Object> toJson() => {
         if (name.isNotEmpty) 'name': name,
         if (logo.isNotEmpty) 'logo': logo,
-        if (number != null) 'number': number!,
+        'number': ?number,
         if (group.isNotEmpty) 'group': group,
         if (epg.isNotEmpty) 'epg': epg,
       };

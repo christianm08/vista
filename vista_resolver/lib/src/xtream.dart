@@ -162,7 +162,7 @@ class XtreamClient {
         queryParameters: {
           'username': credentials.username,
           'password': credentials.password,
-          if (action != null) 'action': action,
+          'action': ?action,
           ...extra,
         },
       );
