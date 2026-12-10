@@ -29,7 +29,9 @@ Future<void> main() async {
   PaintingBinding.instance.imageCache
     ..maximumSizeBytes = 192 << 20
     ..maximumSize = 2000;
-  await Future.wait([ChannelLogos.init(), Device.init()]);
+  //   await Future.wait([ChannelLogos.init(), Device.init()]);
+  unawaited(ChannelLogos.init());
+  await Device.init();
   PlayerPlatform.restoreOrientation();
   final user = UserStore();
   final tmdb = TmdbStore();

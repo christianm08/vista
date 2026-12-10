@@ -263,13 +263,23 @@ class SourceStore {
     _sources = await _readSources();
     if (_sources.isEmpty) return null;
     final errors = <String>[];
-    for (final s in _sources) {
-      try {
-        if (!await _loadCached(s)) await _download(s);
-      } on SourceException catch (e) {
-        errors.add('${s.displayName}: ${e.message}');
-      }
-    }
+    //     for (final s in _sources) {
+    //       try {
+    //         if (!await _loadCached(s)) await _download(s);
+    //       } on SourceException catch (e) {
+    //         errors.add('${s.displayName}: ${e.message}');
+    //       }
+    //     }
+    await Future.wait([
+      for (final s in _sources)
+        () async {
+          try {
+            if (!await _loadCached(s)) await _download(s);
+          } on SourceException catch (e) {
+            errors.add('${s.displayName}: ${e.message}');
+          }
+        }(),
+    ]);
     if (_parts.isEmpty) {
       throw SourceException(
         errors.isEmpty ? 'Nessun contenuto nelle fonti salvate.' : errors.first,
@@ -318,8 +328,45 @@ class SourceStore {
   Future<bool> _loadCached(VistaSource s) async {
     final f = await _cacheOf(s);
     if (!await f.exists()) return false;
-    _parts[s.id] = await _build(s, await f.readAsString());
+    //     _parts[s.id] = await _build(s, await f.readAsString());
+    //     return true;
+    //   }
+    _parts[s.id] = await _buildFromFile(s, f.path);
     return true;
+  }
+
+  /// Come [_build], ma il file lo legge l'isolate: il testo (decine di MB)
+  /// non passa dal thread dell'interfaccia.
+  Future<Catalog> _buildFromFile(VistaSource s, String path) {
+    final merges = prefs.merges;
+    return switch (s) {
+      M3uSource() => Isolate.run(
+        () => buildM3uCatalog(
+          parseM3u(File(path).readAsStringSync()),
+          merges: merges,
+        ),
+      ),
+      XtreamSource() => _xtreamFromFile(path, s, merges),
+    };
+  }
+
+  static Future<Catalog> _xtreamFromFile(
+    String path,
+    XtreamSource s,
+    Map<String, String> merges,
+  ) {
+    final creds = s.credentials;
+    final ext = s.liveExtension;
+    return Isolate.run(
+      () => buildXtreamCatalog(
+        XtreamData.fromJson(
+          jsonDecode(File(path).readAsStringSync()) as Map<String, dynamic>,
+        ),
+        creds,
+        liveExtension: ext,
+        merges: merges,
+      ),
+    );
   }
 
   Future<Catalog> _build(VistaSource s, String cached) => switch (s) {
