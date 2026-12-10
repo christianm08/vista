@@ -10,6 +10,7 @@ import '../widgets/vista_grid.dart';
 import '../widgets/vista_row.dart';
 import 'services_screen.dart';
 import 'shell.dart';
+import '../widgets/vista_focus.dart';
 
 enum _Kind {
   all('Tutto'),
@@ -310,22 +311,22 @@ class _ChipRow extends StatelessWidget {
         separatorBuilder: (_, _) => const SizedBox(width: VistaSpace.s8),
         // Il fuoco non fa scorrere da solo (VistaTraversalPolicy): la fila
         // porta al centro il chip a fuoco.
-        itemBuilder: (context, i) => Focus(
-          canRequestFocus: false,
-          skipTraversal: true,
-          onFocusChange: (has) {
-            if (!has) return;
-            Scrollable.ensureVisible(
-              context,
-              alignment: 0.5,
-              duration: MediaQuery.disableAnimationsOf(context)
-                  ? Duration.zero
-                  : VistaMotion.rowScroll,
-              curve: VistaMotion.enter,
-            );
-          },
-          child: Center(child: chips[i]),
-        ),
+        // itemBuilder: (context, i) => Focus(
+        // canRequestFocus: false,
+        // skipTraversal: true,
+        // onFocusChange: (has) {
+        // if (!has) return;
+        // Scrollable.ensureVisible(
+        // context,
+        // alignment: 0.5,
+        // duration: MediaQuery.disableAnimationsOf(context)
+        // ? Duration.zero
+        // : VistaMotion.rowScroll,
+        // curve: VistaMotion.enter,
+        // );
+        // },
+        itemBuilder: (context, i) =>
+            VistaCenterOnFocus(child: Center(child: chips[i])),
       ),
     );
   }

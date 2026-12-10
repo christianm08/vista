@@ -539,7 +539,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final i = picked == null ? -1 : _channels.indexOf(picked);
     _tuneChannel(i >= 0 ? i : _channelIndex);
     // Dopo l'animazione di ritorno la route è di nuovo in primo piano.
-    Future.delayed(const Duration(milliseconds: 350), _focusRoot);
+    // Future.delayed(const Duration(milliseconds: 350), _focusRoot);
+    Future.delayed(VistaMotion.sharedElement, _focusRoot);
   }
 
   List<PlayerOptionSection> _optionSections() => liveOptionSections(

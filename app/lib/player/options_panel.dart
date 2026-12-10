@@ -34,7 +34,23 @@ class PlayerOptionSection {
 
 /// Menu interno del player: pannello a destra sopra il video, navigabile
 /// col telecomando. All'apertura il focus va sulla prima voce selezionata.
-class PlayerOptionsPanel extends StatelessWidget {
+// class PlayerOptionsPanel extends StatelessWidget {
+// const PlayerOptionsPanel({
+// super.key,
+// required this.open,
+// required this.sections,
+// required this.onClose,
+// this.title = 'Opzioni',
+// });
+//
+// final bool open;
+// final List<PlayerOptionSection> sections;
+// final VoidCallback onClose;
+// final String title;
+//
+// @override
+// Widget build(BuildContext context) {
+class PlayerOptionsPanel extends StatefulWidget {
   const PlayerOptionsPanel({
     super.key,
     required this.open,
@@ -49,7 +65,26 @@ class PlayerOptionsPanel extends StatelessWidget {
   final String title;
 
   @override
+  State<PlayerOptionsPanel> createState() => _PlayerOptionsPanelState();
+}
+
+class _PlayerOptionsPanelState extends State<PlayerOptionsPanel> {
+  var _opens = 0;
+  var _shown = const <PlayerOptionSection>[];
+
+  @override
+  void didUpdateWidget(PlayerOptionsPanel old) {
+    super.didUpdateWidget(old);
+    if (widget.open && !old.open) _opens++;
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final open = widget.open;
+    final title = widget.title;
+    final onClose = widget.onClose;
+    if (open) _shown = widget.sections;
+    final sections = _shown;
     final t = Theme.of(context).textTheme;
     final layout = VistaLayout.of(context);
     final width = layout.compact
@@ -74,7 +109,7 @@ class PlayerOptionsPanel extends StatelessWidget {
             ),
             AnimatedPositioned(
               duration: duration,
-              curve: VistaMotion.enter,
+              curve: open ? VistaMotion.enter : VistaMotion.exit,
               right: open ? 0 : -width,
               top: 0,
               bottom: 0,
@@ -86,7 +121,8 @@ class PlayerOptionsPanel extends StatelessWidget {
                   // Uno scope nuovo a ogni apertura: l'autofocus funziona
                   // anche se il player aveva già il focus.
                   child: FocusScope(
-                    key: ValueKey(open),
+                    // key: ValueKey(open),
+                    key: ValueKey(_opens),
                     child: ListView(
                       padding: EdgeInsets.fromLTRB(
                         VistaSpace.s16,

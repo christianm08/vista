@@ -17,6 +17,7 @@ import '../widgets/vista_cards.dart';
 import '../widgets/vista_controls.dart';
 import 'channel_settings_screen.dart';
 import 'shell.dart';
+import '../widgets/vista_focus.dart';
 
 /// Categorie speciali in cima all'elenco.
 const _all = '\u0000tutti';
@@ -594,21 +595,22 @@ class _LiveScreenState extends State<LiveScreen> {
             final (g, n) = groups[i];
             // Il fuoco non fa scorrere da solo (VistaTraversalPolicy): la
             // fila porta in vista il chip a fuoco.
-            return Focus(
-              canRequestFocus: false,
-              skipTraversal: true,
-              onFocusChange: (has) {
-                if (has) {
-                  Scrollable.ensureVisible(
-                    context,
-                    alignment: 0.5,
-                    duration: MediaQuery.disableAnimationsOf(context)
-                        ? Duration.zero
-                        : VistaMotion.rowScroll,
-                    curve: VistaMotion.enter,
-                  );
-                }
-              },
+            // return Focus(
+            // canRequestFocus: false,
+            // skipTraversal: true,
+            // onFocusChange: (has) {
+            // if (has) {
+            // Scrollable.ensureVisible(
+            // context,
+            // alignment: 0.5,
+            // duration: MediaQuery.disableAnimationsOf(context)
+            // ? Duration.zero
+            // : VistaMotion.rowScroll,
+            // curve: VistaMotion.enter,
+            // );
+            // }
+            // },
+            return VistaCenterOnFocus(
               child: VistaChip(
                 focusNode: _chipNode(g),
                 label: layout.compact ? '${names[g]}  $n' : names[g]!,
