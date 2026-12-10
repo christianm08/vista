@@ -287,6 +287,13 @@ abstract final class VistaSize {
   /// Modulo di importazione, schermate a colonna unica.
   static const formWidth = 560.0;
 
+  /// Servizi di streaming: tessera, logo e campo "Filtra".
+  static const providerTile = 124.0;
+  static const providerTileCompact = 104.0;
+  static const providerLogo = 56.0;
+  static const filterField = 260.0;
+  static const filterFieldCompact = 150.0;
+
   /// Impostazioni: larghezza massima dell'elenco.
   static const settingsList = 820.0;
 
