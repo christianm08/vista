@@ -150,6 +150,12 @@ abstract final class VistaRadius {
   static const full = 999.0;
 }
 
+/// Opacità fisse.
+abstract final class VistaOpacity {
+  /// Elemento presente ma spento (canale nascosto).
+  static const dim = 0.45;
+}
+
 /// Misure dei componenti (dimensioni, non spaziature).
 abstract final class VistaSize {
   /// Sotto questa larghezza (e non su TV): layout da telefono.
@@ -244,6 +250,10 @@ abstract final class VistaSize {
 
   /// Logo nel riquadro del Multiview che non ha ancora il video.
   static const multiviewLogo = 48.0;
+
+  /// Riga di un canale nelle schermate di gestione: numero e logo.
+  static const channelNumber = 40.0;
+  static const channelRowLogo = 48.0;
   static const playerOptions = 400.0;
   static const playerMessage = 420.0;
   static const playerTypedName = 260.0;

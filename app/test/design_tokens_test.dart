@@ -25,6 +25,7 @@ const _migrated = [
   'lib/screens/player_screen.dart',
   'lib/widgets/epg_guide.dart',
   'lib/widgets/live_preview.dart',
+  'lib/screens/channel_admin_common.dart',
   'lib/screens/multiview_screen.dart',
   'lib/screens/vod_player_screen.dart',
   'lib/widgets/player_chrome.dart',

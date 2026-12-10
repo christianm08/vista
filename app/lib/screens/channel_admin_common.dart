@@ -6,7 +6,7 @@ import '../data/source_store.dart';
 import '../theme.dart';
 import '../widgets/channel_logo.dart';
 import '../widgets/channel_tile.dart';
-import '../widgets/focus_card.dart';
+// import '../widgets/focus_card.dart';
 import '../widgets/list_titles.dart';
 import '../widgets/vista_focus.dart';
 
@@ -21,13 +21,44 @@ bool channelMatches(Channel c, String q) {
   return c.name.toLowerCase().contains(s) || c.key.contains(s);
 }
 
+// Versione precedente di adminPagePadding e adminTitle (valori a mano, titolo w800):
+// EdgeInsets adminPagePadding(BuildContext context) {
+//   final wide = MediaQuery.sizeOf(context).width >= 900;
+//   return EdgeInsets.fromLTRB(
+//     wide ? 48 : 16,
+//     wide ? 32 : 16,
+//     wide ? 48 : 16,
+//     40,
+//   );
+// }
+//
+// Widget adminTitle(BuildContext context, String text, [String? subtitle]) {
+//   final t = Theme.of(context).textTheme;
+//   return Column(
+//     crossAxisAlignment: CrossAxisAlignment.start,
+//     children: [
+//       Text(
+//         text,
+//         style: t.headlineMedium?.copyWith(fontWeight: FontWeight.w800),
+//       ),
+//       if (subtitle != null) ...[
+//         const SizedBox(height: 6),
+//         Text(
+//           subtitle,
+//           style: t.bodyMedium?.copyWith(color: VistaColors.textSecondary),
+//         ),
+//       ],
+//     ],
+//   );
+// }
+
 EdgeInsets adminPagePadding(BuildContext context) {
-  final wide = MediaQuery.sizeOf(context).width >= 900;
+  final wide = MediaQuery.sizeOf(context).width >= VistaSize.mediumMinWidth;
   return EdgeInsets.fromLTRB(
-    wide ? 48 : 16,
-    wide ? 32 : 16,
-    wide ? 48 : 16,
-    40,
+    wide ? VistaSpace.s48 : VistaSpace.s16,
+    wide ? VistaSpace.s32 : VistaSpace.s16,
+    wide ? VistaSpace.s48 : VistaSpace.s16,
+    VistaSpace.s48,
   );
 }
 
@@ -36,12 +67,9 @@ Widget adminTitle(BuildContext context, String text, [String? subtitle]) {
   return Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text(
-        text,
-        style: t.headlineMedium?.copyWith(fontWeight: FontWeight.w800),
-      ),
+      Text(text, style: t.headlineSmall),
       if (subtitle != null) ...[
-        const SizedBox(height: 6),
+        const SizedBox(height: VistaSpace.s8),
         Text(
           subtitle,
           style: t.bodyMedium?.copyWith(color: VistaColors.textSecondary),
@@ -50,10 +78,6 @@ Widget adminTitle(BuildContext context, String text, [String? subtitle]) {
     ],
   );
 }
-
-// =============================================================================
-// Elenco: categorie della lista a sinistra, canali a destra
-// =============================================================================
 
 class ChannelRow extends StatelessWidget {
   const ChannelRow({
@@ -86,94 +110,193 @@ class ChannelRow extends StatelessWidget {
         mergedCount == 1 ? '1 canale unito' : '$mergedCount canali uniti',
       cleanGroupName(c.group),
     ];
+    // Versione precedente del corpo (FocusCard, valori a mano):
+    //     return VistaCenterOnFocus(
+    //       child: FocusCard(
+    //         autofocus: autofocus,
+    //         radius: VistaRadius.card,
+    //         focusScale: 1.0,
+    //         fill: checked == true
+    //             ? VistaColors.surfaceSelected
+    //             : VistaColors.surface,
+    //         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+    //         onTap: onTap,
+    //         onLongPress: onLongPress,
+    //         child: Row(
+    //           children: [
+    //             if (checked != null) ...[
+    //               Icon(
+    //                 checked!
+    //                     ? Icons.check_box_rounded
+    //                     : Icons.check_box_outline_blank_rounded,
+    //                 color: checked!
+    //                     ? VistaColors.accent
+    //                     : VistaColors.textSecondary,
+    //               ),
+    //               const SizedBox(width: 12),
+    //             ],
+    //             SizedBox(
+    //               width: 40,
+    //               child: Text(
+    //                 '${c.number}',
+    //                 style: t.labelLarge?.copyWith(
+    //                   fontWeight: FontWeight.w800,
+    //                   color: c.renumbered
+    //                       ? VistaColors.accent
+    //                       : VistaColors.textSecondary,
+    //                 ),
+    //               ),
+    //             ),
+    //             Opacity(
+    //               opacity: c.hidden ? 0.45 : 1,
+    //               child: ChannelLogo(channel: c, size: 48),
+    //             ),
+    //             const SizedBox(width: 14),
+    //             Expanded(
+    //               child: Column(
+    //                 crossAxisAlignment: CrossAxisAlignment.start,
+    //                 children: [
+    //                   Text(
+    //                     c.name,
+    //                     maxLines: 1,
+    //                     overflow: TextOverflow.ellipsis,
+    //                     style: t.titleSmall?.copyWith(
+    //                       fontWeight: FontWeight.w700,
+    //                       color: c.hidden ? VistaColors.textSecondary : null,
+    //                     ),
+    //                   ),
+    //                   Text(
+    //                     notes.join(' · '),
+    //                     maxLines: 1,
+    //                     overflow: TextOverflow.ellipsis,
+    //                     style: t.bodySmall?.copyWith(
+    //                       color: VistaColors.textSecondary,
+    //                     ),
+    //                   ),
+    //                 ],
+    //               ),
+    //             ),
+    //             if (AppScope.of(context).parental.isLocked(c))
+    //               const Padding(
+    //                 padding: EdgeInsets.only(left: 8),
+    //                 child: Icon(
+    //                   Icons.lock_outline_rounded,
+    //                   size: 18,
+    //                   color: VistaColors.accent,
+    //                 ),
+    //               ),
+    //             if (c.customLogo.isNotEmpty)
+    //               const Padding(
+    //                 padding: EdgeInsets.only(left: 8),
+    //                 child: Pill('icona'),
+    //               ),
+    //             if (c.hidden)
+    //               Padding(
+    //                 padding: const EdgeInsets.only(left: 8),
+    //                 child: Pill(
+    //                   c.groupHidden ? 'categoria nascosta' : 'nascosto',
+    //                   filled: true,
+    //                 ),
+    //               ),
+    //           ],
+    //         ),
+    //       ),
+    //     );
+    //   }
+    // }
+
     return VistaCenterOnFocus(
-      child: FocusCard(
+      child: VistaFocusable(
         autofocus: autofocus,
+        kind: VistaFocusKind.flat,
         radius: VistaRadius.card,
-        focusScale: 1.0,
         fill: checked == true
             ? VistaColors.surfaceSelected
             : VistaColors.surface,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        activeFill: VistaColors.surfaceHigh,
         onTap: onTap,
         onLongPress: onLongPress,
-        child: Row(
-          children: [
-            if (checked != null) ...[
-              Icon(
-                checked!
-                    ? Icons.check_box_rounded
-                    : Icons.check_box_outline_blank_rounded,
-                color: checked!
-                    ? VistaColors.accent
-                    : VistaColors.textSecondary,
-              ),
-              const SizedBox(width: 12),
-            ],
-            SizedBox(
-              width: 40,
-              child: Text(
-                '${c.number}',
-                style: t.labelLarge?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  color: c.renumbered
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: VistaSpace.s12,
+            vertical: VistaSpace.s8,
+          ),
+          child: Row(
+            children: [
+              if (checked != null) ...[
+                Icon(
+                  checked!
+                      ? Icons.check_box_rounded
+                      : Icons.check_box_outline_blank_rounded,
+                  color: checked!
                       ? VistaColors.accent
                       : VistaColors.textSecondary,
                 ),
-              ),
-            ),
-            Opacity(
-              opacity: c.hidden ? 0.45 : 1,
-              child: ChannelLogo(channel: c, size: 48),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    c.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: t.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: c.hidden ? VistaColors.textSecondary : null,
-                    ),
+                const SizedBox(width: VistaSpace.s12),
+              ],
+              SizedBox(
+                width: VistaSize.channelNumber,
+                child: Text(
+                  '${c.number}',
+                  style: t.labelLarge?.copyWith(
+                    color: c.renumbered
+                        ? VistaColors.accent
+                        : VistaColors.textSecondary,
                   ),
-                  Text(
-                    notes.join(' · '),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: t.bodySmall?.copyWith(
-                      color: VistaColors.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (AppScope.of(context).parental.isLocked(c))
-              const Padding(
-                padding: EdgeInsets.only(left: 8),
-                child: Icon(
-                  Icons.lock_outline_rounded,
-                  size: 18,
-                  color: VistaColors.accent,
                 ),
               ),
-            if (c.customLogo.isNotEmpty)
-              const Padding(
-                padding: EdgeInsets.only(left: 8),
-                child: Pill('icona'),
+              Opacity(
+                opacity: c.hidden ? VistaOpacity.dim : 1,
+                child: ChannelLogo(channel: c, size: VistaSize.channelRowLogo),
               ),
-            if (c.hidden)
-              Padding(
-                padding: const EdgeInsets.only(left: 8),
-                child: Pill(
-                  c.groupHidden ? 'categoria nascosta' : 'nascosto',
-                  filled: true,
+              const SizedBox(width: VistaSpace.s12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      c.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: t.titleSmall?.copyWith(
+                        color: c.hidden ? VistaColors.textSecondary : null,
+                      ),
+                    ),
+                    Text(
+                      notes.join(' · '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: t.bodySmall?.copyWith(
+                        color: VistaColors.textSecondary,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-          ],
+              if (AppScope.of(context).parental.isLocked(c))
+                const Padding(
+                  padding: EdgeInsets.only(left: VistaSpace.s8),
+                  child: Icon(
+                    Icons.lock_outline_rounded,
+                    size: VistaSize.iconSmall,
+                    color: VistaColors.accent,
+                  ),
+                ),
+              if (c.customLogo.isNotEmpty)
+                const Padding(
+                  padding: EdgeInsets.only(left: VistaSpace.s8),
+                  child: Pill('icona'),
+                ),
+              if (c.hidden)
+                Padding(
+                  padding: const EdgeInsets.only(left: VistaSpace.s8),
+                  child: Pill(
+                    c.groupHidden ? 'categoria nascosta' : 'nascosto',
+                    filled: true,
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
