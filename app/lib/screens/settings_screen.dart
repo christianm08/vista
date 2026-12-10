@@ -11,6 +11,7 @@ import '../data/user_store.dart';
 import '../theme.dart';
 import '../widgets/channel_dialogs.dart';
 import '../widgets/vista_focus.dart';
+import '../widgets/vista_list.dart';
 import '../widgets/tv_text_field.dart';
 import '../widgets/vista_controls.dart';
 import 'channel_settings_screen.dart';
@@ -744,100 +745,104 @@ String shiftLabel(Duration d) {
   return '${h > 0 ? '+' : '−'}${h.abs()} h';
 }
 
-/// Titolo di una sezione dell'elenco.
-class _Header extends StatelessWidget {
-  const _Header(this.text);
-  final String text;
+typedef _Header = VistaListHeader;
+typedef _Tile = VistaListTile;
 
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(
-      VistaSpace.s16,
-      VistaSpace.s32,
-      VistaSpace.s16,
-      VistaSpace.s8,
-    ),
-    child: Text(
-      text,
-      style: Theme.of(context).textTheme.labelLarge
-          ?.copyWith(color: VistaColors.textSecondary),
-    ),
-  );
-}
-
-/// Voce dell'elenco: icona, titolo e una riga di spiegazione. A riposo
-/// niente fondo; a fuoco superficie più chiara e anello, senza scala.
-class _Tile extends StatelessWidget {
-  const _Tile({
-    required this.icon,
-    required this.title,
-    this.subtitle = '',
-    this.onTap,
-    this.autofocus = false,
-    this.trailing,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback? onTap;
-  final bool autofocus;
-
-  /// Al posto della freccia (es. un interruttore).
-  final Widget? trailing;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: VistaSpace.s4),
-      child: VistaCenterOnFocus(
-        child: VistaFocusable(
-          autofocus: autofocus,
-          kind: VistaFocusKind.flat,
-          radius: VistaRadius.card,
-          fill: VistaColors.transparent,
-          activeFill: VistaColors.surfaceHigh,
-          onTap: onTap ?? () {},
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: VistaSpace.s16,
-              vertical: VistaSpace.s12,
-            ),
-            child: Row(
-              children: [
-                Icon(icon, color: VistaColors.textSecondary),
-                const SizedBox(width: VistaSpace.s16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(title, style: t.titleSmall),
-                      if (subtitle.isNotEmpty) ...[
-                        const SizedBox(height: VistaSpace.s4),
-                        Text(
-                          subtitle,
-                          style: t.bodySmall?.copyWith(
-                            color: VistaColors.textSecondary,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                if (trailing != null) ...[
-                  const SizedBox(width: VistaSpace.s16),
-                  trailing!,
-                ] else if (onTap != null)
-                  const Icon(
-                    Icons.chevron_right_rounded,
-                    color: VistaColors.textSecondary,
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
+// Definizioni di prima, ora in widgets/vista_list.dart:
+// /// Titolo di una sezione dell'elenco.
+// class _Header extends StatelessWidget {
+//   const _Header(this.text);
+//   final String text;
+//
+//   @override
+//   Widget build(BuildContext context) => Padding(
+//     padding: const EdgeInsets.fromLTRB(
+//       VistaSpace.s16,
+//       VistaSpace.s32,
+//       VistaSpace.s16,
+//       VistaSpace.s8,
+//     ),
+//     child: Text(
+//       text,
+//       style: Theme.of(context).textTheme.labelLarge
+//           ?.copyWith(color: VistaColors.textSecondary),
+//     ),
+//   );
+// }
+//
+// /// Voce dell'elenco: icona, titolo e una riga di spiegazione. A riposo
+// /// niente fondo; a fuoco superficie più chiara e anello, senza scala.
+// class _Tile extends StatelessWidget {
+//   const _Tile({
+//     required this.icon,
+//     required this.title,
+//     this.subtitle = '',
+//     this.onTap,
+//     this.autofocus = false,
+//     this.trailing,
+//   });
+//
+//   final IconData icon;
+//   final String title;
+//   final String subtitle;
+//   final VoidCallback? onTap;
+//   final bool autofocus;
+//
+//   /// Al posto della freccia (es. un interruttore).
+//   final Widget? trailing;
+//
+//   @override
+//   Widget build(BuildContext context) {
+//     final t = Theme.of(context).textTheme;
+//     return Padding(
+//       padding: const EdgeInsets.only(bottom: VistaSpace.s4),
+//       child: VistaCenterOnFocus(
+//         child: VistaFocusable(
+//           autofocus: autofocus,
+//           kind: VistaFocusKind.flat,
+//           radius: VistaRadius.card,
+//           fill: VistaColors.transparent,
+//           activeFill: VistaColors.surfaceHigh,
+//           onTap: onTap ?? () {},
+//           child: Padding(
+//             padding: const EdgeInsets.symmetric(
+//               horizontal: VistaSpace.s16,
+//               vertical: VistaSpace.s12,
+//             ),
+//             child: Row(
+//               children: [
+//                 Icon(icon, color: VistaColors.textSecondary),
+//                 const SizedBox(width: VistaSpace.s16),
+//                 Expanded(
+//                   child: Column(
+//                     crossAxisAlignment: CrossAxisAlignment.start,
+//                     children: [
+//                       Text(title, style: t.titleSmall),
+//                       if (subtitle.isNotEmpty) ...[
+//                         const SizedBox(height: VistaSpace.s4),
+//                         Text(
+//                           subtitle,
+//                           style: t.bodySmall?.copyWith(
+//                             color: VistaColors.textSecondary,
+//                           ),
+//                         ),
+//                       ],
+//                     ],
+//                   ),
+//                 ),
+//                 if (trailing != null) ...[
+//                   const SizedBox(width: VistaSpace.s16),
+//                   trailing!,
+//                 ] else if (onTap != null)
+//                   const Icon(
+//                     Icons.chevron_right_rounded,
+//                     color: VistaColors.textSecondary,
+//                   ),
+//               ],
+//             ),
+//           ),
+//         ),
+//       ),
+//     );
+//   }
+// }
