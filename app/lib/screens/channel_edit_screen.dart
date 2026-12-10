@@ -8,11 +8,14 @@ import '../data/source_store.dart';
 import '../theme.dart';
 import '../widgets/channel_dialogs.dart';
 import '../widgets/channel_logo.dart';
-import '../widgets/focus_card.dart';
+// import '../widgets/focus_card.dart';
 import '../widgets/list_titles.dart';
 import '../widgets/tv_text_field.dart';
+import '../widgets/vista_controls.dart';
+import '../widgets/vista_focus.dart';
 import 'channel_admin_common.dart';
 import 'channel_pickers.dart';
+import 'shell.dart' show EmptyState, showToast;
 
 // =============================================================================
 // Modifica di un canale
@@ -74,13 +77,18 @@ class _ChannelEditScreenState extends State<ChannelEditScreen> {
     }
   }
 
+  //   void _toast(String text) {
+  //     if (!mounted) return;
+  //     ScaffoldMessenger.of(context)
+  //       ..hideCurrentSnackBar()
+  //       ..showSnackBar(
+  //         SnackBar(content: Text(text), duration: VistaMotion.toast),
+  //       );
+  //   }
+
   void _toast(String text) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(content: Text(text), duration: VistaMotion.toast),
-      );
+    showToast(context, text);
   }
 
   void _rename() {
@@ -142,6 +150,62 @@ class _ChannelEditScreenState extends State<ChannelEditScreen> {
     );
   }
 
+  //   @override
+  //   Widget build(BuildContext context) {
+  //     return Scaffold(
+  //       body: SafeArea(
+  //         child: ValueListenableBuilder(
+  //           valueListenable: _store.library,
+  //           builder: (context, _, _) {
+  //             final c = _channel;
+  //             if (c == null) {
+  //               return Center(
+  //                 child: Column(
+  //                   mainAxisSize: MainAxisSize.min,
+  //                   children: [
+  //                     const Text(
+  //                       'Questo canale non c\'è più: forse è stato unito a un altro.',
+  //                     ),
+  //                     const SizedBox(height: 16),
+  //                     FilledButton(
+  //                       autofocus: true,
+  //                       onPressed: () => Navigator.of(context).pop(),
+  //                       child: const Text('Indietro'),
+  //                     ),
+  //                   ],
+  //                 ),
+  //               );
+  //             }
+  //             return Stack(
+  //               children: [
+  //                 ListView(
+  //                   padding: adminPagePadding(context),
+  //                   children: [
+  //                     _header(c),
+  //                     _section('Visibilità', _visibilitySection(c)),
+  //                     if (AppScope.of(context).parental.enabled)
+  //                       _section('PIN', _lockSection(c)),
+  //                     _section('Numero e categoria', _placeSection(c)),
+  //                     _section('Nome', _nameSection(c)),
+  //                     _section('Icona', _logoSection(c)),
+  //                     _section('Guida TV', _epgSection(c)),
+  //                     _section('Raggruppa', _mergeSection(c)),
+  //                   ],
+  //                 ),
+  //                 if (_busy)
+  //                   const Positioned(
+  //                     top: 16,
+  //                     right: 16,
+  //                     child: CircularProgressIndicator(),
+  //                   ),
+  //               ],
+  //             );
+  //           },
+  //         ),
+  //       ),
+  //     );
+  //   }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -151,21 +215,13 @@ class _ChannelEditScreenState extends State<ChannelEditScreen> {
           builder: (context, _, _) {
             final c = _channel;
             if (c == null) {
-              return Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text(
-                      'Questo canale non c\'è più: forse è stato unito a un altro.',
-                    ),
-                    const SizedBox(height: 16),
-                    FilledButton(
-                      autofocus: true,
-                      onPressed: () => Navigator.of(context).pop(),
-                      child: const Text('Indietro'),
-                    ),
-                  ],
-                ),
+              return EmptyState(
+                icon: Icons.link_off_rounded,
+                title: 'Questo canale non c\'è più',
+                message: 'Forse è stato unito a un altro.',
+                action: 'Indietro',
+                onAction: () => Navigator.of(context).pop(),
+                autofocus: true,
               );
             }
             return Stack(
@@ -186,9 +242,16 @@ class _ChannelEditScreenState extends State<ChannelEditScreen> {
                 ),
                 if (_busy)
                   const Positioned(
-                    top: 16,
-                    right: 16,
-                    child: CircularProgressIndicator(),
+                    top: VistaSpace.s16,
+                    right: VistaSpace.s16,
+                    child: SizedBox(
+                      width: VistaSize.spinner,
+                      height: VistaSize.spinner,
+                      child: CircularProgressIndicator(
+                        strokeWidth: VistaSize.spinnerStroke,
+                        color: VistaColors.accent,
+                      ),
+                    ),
                   ),
               ],
             );
@@ -198,20 +261,69 @@ class _ChannelEditScreenState extends State<ChannelEditScreen> {
     );
   }
 
+  //   Widget _header(Channel c) {
+  //     final t = Theme.of(context).textTheme;
+  //     return Row(
+  //       children: [
+  //         ChannelLogo(channel: c, size: 88),
+  //         const SizedBox(width: 20),
+  //         Expanded(
+  //           child: Column(
+  //             crossAxisAlignment: CrossAxisAlignment.start,
+  //             children: [
+  //               Text(
+  //                 c.name,
+  //                 style: t.headlineMedium?.copyWith(fontWeight: FontWeight.w800),
+  //               ),
+  //               Text(
+  //                 [
+  //                   if (c.renamed) 'nome originale "${displayName(c.key)}"',
+  //                   c.streams.length == 1
+  //                       ? '1 flusso'
+  //                       : '${c.streams.length} flussi',
+  //                   cleanGroupName(c.group),
+  //                 ].join(' · '),
+  //                 style: t.bodyMedium?.copyWith(color: VistaColors.textSecondary),
+  //               ),
+  //             ],
+  //           ),
+  //         ),
+  //       ],
+  //     );
+  //   }
+  //
+  //   Widget _section(String title, List<Widget> children) {
+  //     final t = Theme.of(context).textTheme;
+  //     return Padding(
+  //       padding: const EdgeInsets.only(top: 28),
+  //       child: VistaPanel(
+  //         padding: const EdgeInsets.all(20),
+  //         child: Column(
+  //           crossAxisAlignment: CrossAxisAlignment.stretch,
+  //           children: [
+  //             Text(
+  //               title,
+  //               style: t.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+  //             ),
+  //             const SizedBox(height: 12),
+  //             ...children,
+  //           ],
+  //         ),
+  //       ),
+  //     );
+  //   }
+
   Widget _header(Channel c) {
     final t = Theme.of(context).textTheme;
     return Row(
       children: [
-        ChannelLogo(channel: c, size: 88),
-        const SizedBox(width: 20),
+        ChannelLogo(channel: c, size: VistaSize.channelHeaderLogo),
+        const SizedBox(width: VistaSpace.s24),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                c.name,
-                style: t.headlineMedium?.copyWith(fontWeight: FontWeight.w800),
-              ),
+              Text(c.name, style: t.headlineMedium),
               Text(
                 [
                   if (c.renamed) 'nome originale "${displayName(c.key)}"',
@@ -232,17 +344,14 @@ class _ChannelEditScreenState extends State<ChannelEditScreen> {
   Widget _section(String title, List<Widget> children) {
     final t = Theme.of(context).textTheme;
     return Padding(
-      padding: const EdgeInsets.only(top: 28),
+      padding: const EdgeInsets.only(top: VistaSpace.s32),
       child: VistaPanel(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.all(VistaSpace.s24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              title,
-              style: t.titleLarge?.copyWith(fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 12),
+            Text(title, style: t.titleLarge),
+            const SizedBox(height: VistaSpace.s16),
             ...children,
           ],
         ),
@@ -250,42 +359,94 @@ class _ChannelEditScreenState extends State<ChannelEditScreen> {
     );
   }
 
+  Widget _note(String text) => Text(
+    text,
+    style: Theme.of(context).textTheme.bodySmall
+        ?.copyWith(color: VistaColors.textSecondary),
+  );
+
+  //   List<Widget> _visibilitySection(Channel c) => c.groupHidden
+  //       ? [
+  //           Text(
+  //             'Nascosto perché è nascosta la categoria '
+  //             '"${cleanGroupName(c.group)}".',
+  //             style: Theme.of(context).textTheme.bodySmall
+  //                 ?.copyWith(color: VistaColors.textSecondary),
+  //           ),
+  //           const SizedBox(height: 12),
+  //           Align(
+  //             alignment: Alignment.centerLeft,
+  //             child: FilledButton(
+  //               autofocus: true,
+  //               onPressed: _busy
+  //                   ? null
+  //                   : () => _save(
+  //                       (p) => p.setGroupHidden(c.group, false),
+  //                       'Categoria "${cleanGroupName(c.group)}" di nuovo visibile.',
+  //                     ),
+  //               child: const Text('Mostra la categoria'),
+  //             ),
+  //           ),
+  //         ]
+  //       : [
+  //           Text(
+  //             c.hidden
+  //                 ? 'Nascosto: non compare in Live né nella guida.'
+  //                 : 'Visibile in Live e nella guida.',
+  //             style: Theme.of(context).textTheme.bodySmall
+  //                 ?.copyWith(color: VistaColors.textSecondary),
+  //           ),
+  //           const SizedBox(height: 12),
+  //           Align(
+  //             alignment: Alignment.centerLeft,
+  //             child: FilledButton(
+  //               autofocus: true,
+  //               onPressed: _busy
+  //                   ? null
+  //                   : () => _save(
+  //                       (p) => p.setHidden(widget.channelKey, !c.hidden),
+  //                       c.hidden
+  //                           ? 'Canale di nuovo visibile.'
+  //                           : 'Canale nascosto.',
+  //                     ),
+  //               child: Text(c.hidden ? 'Mostra il canale' : 'Nascondi il canale'),
+  //             ),
+  //           ),
+  //         ];
+
   List<Widget> _visibilitySection(Channel c) => c.groupHidden
       ? [
-          Text(
+          _note(
             'Nascosto perché è nascosta la categoria '
             '"${cleanGroupName(c.group)}".',
-            style: Theme.of(context).textTheme.bodySmall
-                ?.copyWith(color: VistaColors.textSecondary),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: VistaSpace.s16),
           Align(
             alignment: Alignment.centerLeft,
-            child: FilledButton(
+            child: VistaButton.primary(
               autofocus: true,
+              label: 'Mostra la categoria',
               onPressed: _busy
                   ? null
                   : () => _save(
                       (p) => p.setGroupHidden(c.group, false),
                       'Categoria "${cleanGroupName(c.group)}" di nuovo visibile.',
                     ),
-              child: const Text('Mostra la categoria'),
             ),
           ),
         ]
       : [
-          Text(
+          _note(
             c.hidden
                 ? 'Nascosto: non compare in Live né nella guida.'
                 : 'Visibile in Live e nella guida.',
-            style: Theme.of(context).textTheme.bodySmall
-                ?.copyWith(color: VistaColors.textSecondary),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: VistaSpace.s16),
           Align(
             alignment: Alignment.centerLeft,
-            child: FilledButton(
+            child: VistaButton.primary(
               autofocus: true,
+              label: c.hidden ? 'Mostra il canale' : 'Nascondi il canale',
               onPressed: _busy
                   ? null
                   : () => _save(
@@ -294,7 +455,6 @@ class _ChannelEditScreenState extends State<ChannelEditScreen> {
                           ? 'Canale di nuovo visibile.'
                           : 'Canale nascosto.',
                     ),
-              child: Text(c.hidden ? 'Mostra il canale' : 'Nascondi il canale'),
             ),
           ),
         ];
@@ -347,29 +507,80 @@ class _ChannelEditScreenState extends State<ChannelEditScreen> {
     );
   }
 
+  //   List<Widget> _lockSection(Channel c) {
+  //     final parental = AppScope.of(context).parental;
+  //     final own = parental.lockedChannels.contains(c.key);
+  //     final byGroup = parental.lockedGroups.contains(c.group);
+  //     return [
+  //       Text(
+  //         byGroup
+  //             ? 'Protetto perché è protetta la categoria '
+  //                   '"${cleanGroupName(c.group)}".'
+  //             : (own ? 'Per guardarlo serve il PIN.' : 'Chiunque può guardarlo.'),
+  //         style: Theme.of(context).textTheme.bodySmall
+  //             ?.copyWith(color: VistaColors.textSecondary),
+  //       ),
+  //       if (!byGroup) ...[
+  //         const SizedBox(height: 12),
+  //         Align(
+  //           alignment: Alignment.centerLeft,
+  //           child: OutlinedButton.icon(
+  //             onPressed: () => _toggleLock(c),
+  //             icon: Icon(
+  //               own ? Icons.lock_open_rounded : Icons.lock_outline_rounded,
+  //             ),
+  //             label: Text(own ? 'Togli il PIN' : 'Proteggi col PIN'),
+  //           ),
+  //         ),
+  //       ],
+  //     ];
+  //   }
+  //
+  //   List<Widget> _placeSection(Channel c) => [
+  //     Text(
+  //       'Canale ${c.number}${c.renumbered ? ' (numero scelto da te)' : ''} · '
+  //       'categoria "${c.group.isEmpty ? 'Senza categoria' : cleanGroupName(c.group)}"',
+  //       style: Theme.of(context).textTheme.bodySmall
+  //           ?.copyWith(color: VistaColors.textSecondary),
+  //     ),
+  //     const SizedBox(height: 12),
+  //     Wrap(
+  //       spacing: 10,
+  //       runSpacing: 10,
+  //       children: [
+  //         OutlinedButton.icon(
+  //           onPressed: _busy ? null : () => _changeNumber(c),
+  //           icon: const Icon(Icons.pin_outlined),
+  //           label: const Text('Cambia numero'),
+  //         ),
+  //         OutlinedButton.icon(
+  //           onPressed: _busy ? null : () => _changeGroup(c),
+  //           icon: const Icon(Icons.drive_file_move_outline),
+  //           label: const Text('Sposta in categoria'),
+  //         ),
+  //       ],
+  //     ),
+  //   ];
+
   List<Widget> _lockSection(Channel c) {
     final parental = AppScope.of(context).parental;
     final own = parental.lockedChannels.contains(c.key);
     final byGroup = parental.lockedGroups.contains(c.group);
     return [
-      Text(
+      _note(
         byGroup
             ? 'Protetto perché è protetta la categoria '
                   '"${cleanGroupName(c.group)}".'
             : (own ? 'Per guardarlo serve il PIN.' : 'Chiunque può guardarlo.'),
-        style: Theme.of(context).textTheme.bodySmall
-            ?.copyWith(color: VistaColors.textSecondary),
       ),
       if (!byGroup) ...[
-        const SizedBox(height: 12),
+        const SizedBox(height: VistaSpace.s16),
         Align(
           alignment: Alignment.centerLeft,
-          child: OutlinedButton.icon(
+          child: VistaButton.tonal(
+            icon: own ? Icons.lock_open_rounded : Icons.lock_outline_rounded,
+            label: own ? 'Togli il PIN' : 'Proteggi col PIN',
             onPressed: () => _toggleLock(c),
-            icon: Icon(
-              own ? Icons.lock_open_rounded : Icons.lock_outline_rounded,
-            ),
-            label: Text(own ? 'Togli il PIN' : 'Proteggi col PIN'),
           ),
         ),
       ],
@@ -377,30 +588,54 @@ class _ChannelEditScreenState extends State<ChannelEditScreen> {
   }
 
   List<Widget> _placeSection(Channel c) => [
-    Text(
+    _note(
       'Canale ${c.number}${c.renumbered ? ' (numero scelto da te)' : ''} · '
       'categoria "${c.group.isEmpty ? 'Senza categoria' : cleanGroupName(c.group)}"',
-      style: Theme.of(context).textTheme.bodySmall
-          ?.copyWith(color: VistaColors.textSecondary),
     ),
-    const SizedBox(height: 12),
+    const SizedBox(height: VistaSpace.s16),
     Wrap(
-      spacing: 10,
-      runSpacing: 10,
+      spacing: VistaSpace.s12,
+      runSpacing: VistaSpace.s12,
       children: [
-        OutlinedButton.icon(
+        VistaButton.tonal(
+          icon: Icons.pin_outlined,
+          label: 'Cambia numero',
           onPressed: _busy ? null : () => _changeNumber(c),
-          icon: const Icon(Icons.pin_outlined),
-          label: const Text('Cambia numero'),
         ),
-        OutlinedButton.icon(
+        VistaButton.tonal(
+          icon: Icons.drive_file_move_outline,
+          label: 'Sposta in categoria',
           onPressed: _busy ? null : () => _changeGroup(c),
-          icon: const Icon(Icons.drive_file_move_outline),
-          label: const Text('Sposta in categoria'),
         ),
       ],
     ),
   ];
+
+  //   List<Widget> _nameSection(Channel c) => [
+  //     TvTextField(
+  //       controller: _name,
+  //       enabled: !_busy,
+  //       hint: 'Nome del canale',
+  //       textInputAction: TextInputAction.done,
+  //       onSubmitted: (_) => _rename(),
+  //     ),
+  //     const SizedBox(height: 12),
+  //     Wrap(
+  //       spacing: 10,
+  //       runSpacing: 10,
+  //       children: [
+  //         FilledButton(
+  //           onPressed: _busy ? null : _rename,
+  //           child: const Text('Salva nome'),
+  //         ),
+  //         if (c.renamed)
+  //           OutlinedButton(
+  //             onPressed: _busy ? null : _resetName,
+  //             child: const Text('Ripristina il nome originale'),
+  //           ),
+  //       ],
+  //     ),
+  //   ];
 
   List<Widget> _nameSection(Channel c) => [
     TvTextField(
@@ -410,84 +645,170 @@ class _ChannelEditScreenState extends State<ChannelEditScreen> {
       textInputAction: TextInputAction.done,
       onSubmitted: (_) => _rename(),
     ),
-    const SizedBox(height: 12),
+    const SizedBox(height: VistaSpace.s16),
     Wrap(
-      spacing: 10,
-      runSpacing: 10,
+      spacing: VistaSpace.s12,
+      runSpacing: VistaSpace.s12,
       children: [
-        FilledButton(
+        VistaButton.primary(
+          label: 'Salva nome',
           onPressed: _busy ? null : _rename,
-          child: const Text('Salva nome'),
         ),
         if (c.renamed)
-          OutlinedButton(
+          VistaButton.tonal(
+            label: 'Ripristina il nome originale',
             onPressed: _busy ? null : _resetName,
-            child: const Text('Ripristina il nome originale'),
           ),
       ],
     ),
   ];
 
+  //   List<Widget> _logoSection(Channel c) {
+  //     final t = Theme.of(context).textTheme;
+  //     final results = ChannelLogos.tvLogos.search(_query, limit: 30);
+  //     return [
+  //       Text(
+  //         'Loghi di tv-logos (GitHub) che corrispondono alla ricerca, '
+  //         'oppure un link a un\'immagine.',
+  //         style: t.bodySmall?.copyWith(color: VistaColors.textSecondary),
+  //       ),
+  //       const SizedBox(height: 12),
+  //       TvTextField(
+  //         controller: _logoSearch,
+  //         hint: 'Cerca fra i loghi, es. Rai 1',
+  //         textInputAction: TextInputAction.search,
+  //         onSubmitted: (v) => setState(() => _query = v),
+  //       ),
+  //       const SizedBox(height: 10),
+  //       Align(
+  //         alignment: Alignment.centerLeft,
+  //         child: OutlinedButton(
+  //           onPressed: () => setState(() => _query = _logoSearch.text),
+  //           child: const Text('Cerca'),
+  //         ),
+  //       ),
+  //       const SizedBox(height: 14),
+  //       if (ChannelLogos.tvLogos.index.isEmpty)
+  //         Text(
+  //           'Elenco dei loghi non ancora scaricato da GitHub: riprova tra poco.',
+  //           style: t.bodySmall?.copyWith(color: VistaColors.textSecondary),
+  //         )
+  //       else if (results.isEmpty)
+  //         Text(
+  //           'Nessun logo trovato per "$_query".',
+  //           style: t.bodySmall?.copyWith(color: VistaColors.textSecondary),
+  //         )
+  //       else
+  //         Wrap(
+  //           spacing: 12,
+  //           runSpacing: 12,
+  //           children: [
+  //             for (final url in results)
+  //               SizedBox(
+  //                 width: 96,
+  //                 height: 96,
+  //                 child: FocusCard(
+  //                   radius: VistaRadius.panel,
+  //                   selected: c.customLogo == url,
+  //                   padding: const EdgeInsets.all(12),
+  //                   onTap: () => _setLogo(url),
+  //                   child: Image(
+  //                     image: ResizeImage(CachedNetImage(url), width: 192),
+  //                     fit: BoxFit.contain,
+  //                     errorBuilder: (_, _, _) =>
+  //                         const Icon(Icons.broken_image_outlined),
+  //                   ),
+  //                 ),
+  //               ),
+  //           ],
+  //         ),
+  //       const SizedBox(height: 18),
+  //       TvTextField(
+  //         controller: _logoUrl,
+  //         hint: 'https://… link a un\'immagine',
+  //         keyboardType: TextInputType.url,
+  //         textInputAction: TextInputAction.done,
+  //         onSubmitted: (_) => _useLogoUrl(),
+  //       ),
+  //       const SizedBox(height: 12),
+  //       Wrap(
+  //         spacing: 10,
+  //         runSpacing: 10,
+  //         children: [
+  //           OutlinedButton(
+  //             onPressed: _busy ? null : _useLogoUrl,
+  //             child: const Text('Usa questo link'),
+  //           ),
+  //           if (c.customLogo.isNotEmpty)
+  //             OutlinedButton(
+  //               onPressed: _busy ? null : () => _setLogo(''),
+  //               child: const Text('Logo automatico'),
+  //             ),
+  //         ],
+  //       ),
+  //     ];
+  //   }
+
   List<Widget> _logoSection(Channel c) {
-    final t = Theme.of(context).textTheme;
     final results = ChannelLogos.tvLogos.search(_query, limit: 30);
     return [
-      Text(
+      _note(
         'Loghi di tv-logos (GitHub) che corrispondono alla ricerca, '
         'oppure un link a un\'immagine.',
-        style: t.bodySmall?.copyWith(color: VistaColors.textSecondary),
       ),
-      const SizedBox(height: 12),
+      const SizedBox(height: VistaSpace.s16),
       TvTextField(
         controller: _logoSearch,
         hint: 'Cerca fra i loghi, es. Rai 1',
         textInputAction: TextInputAction.search,
         onSubmitted: (v) => setState(() => _query = v),
       ),
-      const SizedBox(height: 10),
+      const SizedBox(height: VistaSpace.s12),
       Align(
         alignment: Alignment.centerLeft,
-        child: OutlinedButton(
+        child: VistaButton.tonal(
+          label: 'Cerca',
           onPressed: () => setState(() => _query = _logoSearch.text),
-          child: const Text('Cerca'),
         ),
       ),
-      const SizedBox(height: 14),
+      const SizedBox(height: VistaSpace.s16),
       if (ChannelLogos.tvLogos.index.isEmpty)
-        Text(
+        _note(
           'Elenco dei loghi non ancora scaricato da GitHub: riprova tra poco.',
-          style: t.bodySmall?.copyWith(color: VistaColors.textSecondary),
         )
       else if (results.isEmpty)
-        Text(
-          'Nessun logo trovato per "$_query".',
-          style: t.bodySmall?.copyWith(color: VistaColors.textSecondary),
-        )
+        _note('Nessun logo trovato per "$_query".')
       else
         Wrap(
-          spacing: 12,
-          runSpacing: 12,
+          spacing: VistaSpace.s12,
+          runSpacing: VistaSpace.s12,
           children: [
             for (final url in results)
               SizedBox(
-                width: 96,
-                height: 96,
-                child: FocusCard(
-                  radius: VistaRadius.panel,
-                  selected: c.customLogo == url,
-                  padding: const EdgeInsets.all(12),
+                width: VistaSize.logoChoice,
+                height: VistaSize.logoChoice,
+                child: VistaFocusable(
+                  radius: VistaRadius.card,
+                  fill: c.customLogo == url
+                      ? VistaColors.surfaceSelected
+                      : VistaColors.surfaceHigh,
+                  activeFill: VistaColors.surfaceSelected,
+                  semanticLabel: 'Usa questo logo',
                   onTap: () => _setLogo(url),
-                  child: Image(
-                    image: ResizeImage(CachedNetImage(url), width: 192),
-                    fit: BoxFit.contain,
-                    errorBuilder: (_, _, _) =>
-                        const Icon(Icons.broken_image_outlined),
+                  child: Padding(
+                    padding: const EdgeInsets.all(VistaSpace.s12),
+                    child: Image(
+                      image: ResizeImage(CachedNetImage(url), width: 192),
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, _, _) =>
+                          const Icon(Icons.broken_image_outlined),
+                    ),
                   ),
                 ),
               ),
           ],
         ),
-      const SizedBox(height: 18),
+      const SizedBox(height: VistaSpace.s24),
       TvTextField(
         controller: _logoUrl,
         hint: 'https://… link a un\'immagine',
@@ -495,33 +816,71 @@ class _ChannelEditScreenState extends State<ChannelEditScreen> {
         textInputAction: TextInputAction.done,
         onSubmitted: (_) => _useLogoUrl(),
       ),
-      const SizedBox(height: 12),
+      const SizedBox(height: VistaSpace.s16),
       Wrap(
-        spacing: 10,
-        runSpacing: 10,
+        spacing: VistaSpace.s12,
+        runSpacing: VistaSpace.s12,
         children: [
-          OutlinedButton(
+          VistaButton.tonal(
+            label: 'Usa questo link',
             onPressed: _busy ? null : _useLogoUrl,
-            child: const Text('Usa questo link'),
           ),
           if (c.customLogo.isNotEmpty)
-            OutlinedButton(
+            VistaButton.tonal(
+              label: 'Logo automatico',
               onPressed: _busy ? null : () => _setLogo(''),
-              child: const Text('Logo automatico'),
             ),
         ],
       ),
     ];
   }
 
+  //   List<Widget> _epgSection(Channel c) {
+  //     final t = Theme.of(context).textTheme;
+  //     final guide = AppScope.of(context).epg.guide.value;
+  //     final id = guide.matchedId(c);
+  //     final on = guide.nowOn(c);
+  //     final how = c.epgId.isEmpty ? 'automatico' : 'scelto da te';
+  //     return [
+  //       Text(
+  //         guide.isEmpty
+  //             ? 'Nessuna guida caricata.'
+  //             : id.isEmpty
+  //             ? 'Nessun canale della guida abbinato ($how).'
+  //             : metaLine([
+  //                 'Abbinato a ${guide.channels[id] ?? id} ($how)',
+  //                 if (on != null) 'ora: ${on.title}',
+  //               ]),
+  //         style: t.bodySmall?.copyWith(color: VistaColors.textSecondary),
+  //       ),
+  //       const SizedBox(height: 12),
+  //       Wrap(
+  //         spacing: 10,
+  //         runSpacing: 10,
+  //         children: [
+  //           OutlinedButton(
+  //             onPressed: _busy || guide.isEmpty
+  //                 ? null
+  //                 : () => _pickEpg(guide, id),
+  //             child: const Text('Scegli il canale della guida'),
+  //           ),
+  //           if (c.epgId.isNotEmpty)
+  //             OutlinedButton(
+  //               onPressed: _busy ? null : () => _setEpg(''),
+  //               child: const Text('Abbinamento automatico'),
+  //             ),
+  //         ],
+  //       ),
+  //     ];
+  //   }
+
   List<Widget> _epgSection(Channel c) {
-    final t = Theme.of(context).textTheme;
     final guide = AppScope.of(context).epg.guide.value;
     final id = guide.matchedId(c);
     final on = guide.nowOn(c);
     final how = c.epgId.isEmpty ? 'automatico' : 'scelto da te';
     return [
-      Text(
+      _note(
         guide.isEmpty
             ? 'Nessuna guida caricata.'
             : id.isEmpty
@@ -530,67 +889,108 @@ class _ChannelEditScreenState extends State<ChannelEditScreen> {
                 'Abbinato a ${guide.channels[id] ?? id} ($how)',
                 if (on != null) 'ora: ${on.title}',
               ]),
-        style: t.bodySmall?.copyWith(color: VistaColors.textSecondary),
       ),
-      const SizedBox(height: 12),
+      const SizedBox(height: VistaSpace.s16),
       Wrap(
-        spacing: 10,
-        runSpacing: 10,
+        spacing: VistaSpace.s12,
+        runSpacing: VistaSpace.s12,
         children: [
-          OutlinedButton(
+          VistaButton.tonal(
+            label: 'Scegli il canale della guida',
             onPressed: _busy || guide.isEmpty
                 ? null
                 : () => _pickEpg(guide, id),
-            child: const Text('Scegli il canale della guida'),
           ),
           if (c.epgId.isNotEmpty)
-            OutlinedButton(
+            VistaButton.tonal(
+              label: 'Abbinamento automatico',
               onPressed: _busy ? null : () => _setEpg(''),
-              child: const Text('Abbinamento automatico'),
             ),
         ],
       ),
     ];
   }
 
+  //   List<Widget> _mergeSection(Channel c) {
+  //     final t = Theme.of(context).textTheme;
+  //     final merged = _store.prefs.mergedInto(c.key);
+  //     return [
+  //       Text(
+  //         'Unisci qui i canali doppi: i loro flussi diventano alternative di '
+  //         'questo canale, ordinate per qualità.',
+  //         style: t.bodySmall?.copyWith(color: VistaColors.textSecondary),
+  //       ),
+  //       const SizedBox(height: 10),
+  //       Text(
+  //         'Voci della lista: ${c.sourceNames.join(' · ')}',
+  //         style: t.bodySmall?.copyWith(color: VistaColors.textSecondary),
+  //       ),
+  //       const SizedBox(height: 14),
+  //       Align(
+  //         alignment: Alignment.centerLeft,
+  //         child: FilledButton(
+  //           onPressed: _busy ? null : _addChannel,
+  //           child: const Text('Unisci un altro canale a questo'),
+  //         ),
+  //       ),
+  //       for (final k in merged) ...[
+  //         const SizedBox(height: 10),
+  //         Row(
+  //           children: [
+  //             Expanded(
+  //               child: Text(
+  //                 'Unito a mano: ${displayName(k)}',
+  //                 style: t.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+  //               ),
+  //             ),
+  //             OutlinedButton(
+  //               onPressed: _busy
+  //                   ? null
+  //                   : () =>
+  //                         _save((p) => p.split(k), '${displayName(k)} separato.'),
+  //               child: const Text('Separa'),
+  //             ),
+  //           ],
+  //         ),
+  //       ],
+  //     ];
+  //   }
+  // }
+
   List<Widget> _mergeSection(Channel c) {
     final t = Theme.of(context).textTheme;
     final merged = _store.prefs.mergedInto(c.key);
     return [
-      Text(
+      _note(
         'Unisci qui i canali doppi: i loro flussi diventano alternative di '
         'questo canale, ordinate per qualità.',
-        style: t.bodySmall?.copyWith(color: VistaColors.textSecondary),
       ),
-      const SizedBox(height: 10),
-      Text(
-        'Voci della lista: ${c.sourceNames.join(' · ')}',
-        style: t.bodySmall?.copyWith(color: VistaColors.textSecondary),
-      ),
-      const SizedBox(height: 14),
+      const SizedBox(height: VistaSpace.s8),
+      _note('Voci della lista: ${c.sourceNames.join(' · ')}'),
+      const SizedBox(height: VistaSpace.s16),
       Align(
         alignment: Alignment.centerLeft,
-        child: FilledButton(
+        child: VistaButton.primary(
+          label: 'Unisci un altro canale a questo',
           onPressed: _busy ? null : _addChannel,
-          child: const Text('Unisci un altro canale a questo'),
         ),
       ),
       for (final k in merged) ...[
-        const SizedBox(height: 10),
+        const SizedBox(height: VistaSpace.s12),
         Row(
           children: [
             Expanded(
               child: Text(
                 'Unito a mano: ${displayName(k)}',
-                style: t.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+                style: t.bodyMedium,
               ),
             ),
-            OutlinedButton(
+            VistaButton.tonal(
+              label: 'Separa',
               onPressed: _busy
                   ? null
                   : () =>
                         _save((p) => p.split(k), '${displayName(k)} separato.'),
-              child: const Text('Separa'),
             ),
           ],
         ),

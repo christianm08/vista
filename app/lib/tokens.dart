@@ -254,6 +254,10 @@ abstract final class VistaSize {
   /// Riga di un canale nelle schermate di gestione: numero e logo.
   static const channelNumber = 40.0;
   static const channelRowLogo = 48.0;
+  static const channelHeaderLogo = 88.0;
+
+  /// Casella di un logo da scegliere nella modifica del canale.
+  static const logoChoice = 96.0;
   static const playerOptions = 400.0;
   static const playerMessage = 420.0;
   static const playerTypedName = 260.0;
