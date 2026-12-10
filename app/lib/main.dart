@@ -213,8 +213,14 @@ class _VistaAppState extends State<VistaApp> with WidgetsBindingObserver {
             },
             const SingleActivator(LogicalKeyboardKey.f11): WindowMode.toggle,
           },
-          child: TvCanvas(
-            child: VistaThemeScope(child: VistaBackground(child: child!)),
+          // child: TvCanvas(
+          //   child: VistaThemeScope(child: VistaBackground(child: child!)),
+          // ),
+          child: MediaQuery.withClampedTextScaling(
+            maxScaleFactor: VistaSize.textScaleMax,
+            child: TvCanvas(
+              child: VistaThemeScope(child: VistaBackground(child: child!)),
+            ),
           ),
         ),
         // Galleria dei componenti, solo per le prove:

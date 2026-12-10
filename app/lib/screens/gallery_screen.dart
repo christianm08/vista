@@ -6,6 +6,7 @@ import '../widgets/vista_controls.dart';
 import '../widgets/vista_focus.dart';
 import '../widgets/vista_nav.dart';
 import '../widgets/vista_row.dart';
+import 'shell.dart' show EmptyState, VistaLoading;
 
 /// Galleria dei componenti: per provarli da soli, con dati finti e senza
 /// toccare liste, account o servizi.
@@ -289,6 +290,39 @@ class _GalleryScreenState extends State<GalleryScreen> {
         itemHeight: VistaPosterCard.heightFor(context, pw, true),
         aspect: VistaPosterCard.aspect,
       ),
+      const _Section(
+        key: ValueKey('states'),
+        title: 'Stati: caricamento, vuoto, errore',
+        child: Wrap(
+          spacing: VistaSpace.s32,
+          runSpacing: VistaSpace.s32,
+          children: [
+            SizedBox(
+              width: VistaSize.dialogNarrow,
+              height: VistaSize.dialogNarrow,
+              child: VistaLoading(label: 'Carico i canali'),
+            ),
+            SizedBox(
+              width: VistaSize.dialogList,
+              height: VistaSize.dialogNarrow,
+              child: EmptyState(
+                icon: Icons.tv_off_rounded,
+                title: 'Nessun canale qui',
+                message: 'Aggiungi canali ai preferiti per vederli in questa categoria.',
+              ),
+            ),
+            SizedBox(
+              width: VistaSize.dialogList,
+              height: VistaSize.dialogNarrow,
+              child: EmptyState.error(
+                title: 'Non riesco a caricare la guida',
+                message: 'Controlla la connessione e riprova.',
+                onAction: _noop,
+              ),
+            ),
+          ],
+        ),
+      ),
       _Section(
         key: const ValueKey('type'),
         title: 'Tipografia',
@@ -419,3 +453,5 @@ class _Swatch extends StatelessWidget {
     );
   }
 }
+
+void _noop() {}

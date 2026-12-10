@@ -499,6 +499,40 @@ class EmptyState extends StatelessWidget {
   }
 }
 
+/// Caricamento di una sezione che non ha uno scheletro con le sue misure.
+class VistaLoading extends StatelessWidget {
+  const VistaLoading({super.key, this.label = ''});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const SizedBox(
+            width: VistaSize.spinner,
+            height: VistaSize.spinner,
+            child: CircularProgressIndicator(
+              strokeWidth: VistaSize.spinnerStroke,
+              color: VistaColors.accent,
+            ),
+          ),
+          if (label.isNotEmpty) ...[
+            const SizedBox(height: VistaSpace.s16),
+            Text(
+              label,
+              style: t.bodyMedium?.copyWith(color: VistaColors.textSecondary),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 /// Avvisi brevi in basso.
 void showToast(BuildContext context, String text) {
   ScaffoldMessenger.of(context)

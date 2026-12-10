@@ -614,7 +614,7 @@ class VistaPageTransitionsBuilder extends PageTransitionsBuilder {
   );
 }
 
-class VistaPageTransition extends StatelessWidget {
+class VistaPageTransition extends StatefulWidget {
   const VistaPageTransition({
     super.key,
     required this.animation,
@@ -627,30 +627,69 @@ class VistaPageTransition extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    final reduce = MediaQuery.disableAnimationsOf(context);
+  State<VistaPageTransition> createState() => _VistaPageTransitionState();
+}
+
+class _VistaPageTransitionState extends State<VistaPageTransition> {
+  late CurvedAnimation _enter;
+  late CurvedAnimation _exit;
+
+  void _curves() {
     const split = VistaMotion.pageExitFraction;
-    final enter = CurvedAnimation(
-      parent: animation,
+    _enter = CurvedAnimation(
+      parent: widget.animation,
       curve: const Interval(split, 1, curve: VistaMotion.enter),
     );
-    final exit = CurvedAnimation(
-      parent: secondaryAnimation,
+    _exit = CurvedAnimation(
+      parent: widget.secondaryAnimation,
       curve: const Interval(0, split, curve: VistaMotion.exit),
     );
-    return FadeTransition(
-      opacity: ReverseAnimation(exit),
-      child: FadeTransition(
-        opacity: enter,
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _curves();
+  }
+
+  @override
+  void didUpdateWidget(VistaPageTransition old) {
+    super.didUpdateWidget(old);
+    if (old.animation != widget.animation ||
+        old.secondaryAnimation != widget.secondaryAnimation) {
+      _enter.dispose();
+      _exit.dispose();
+      _curves();
+    }
+  }
+
+  @override
+  void dispose() {
+    _enter.dispose();
+    _exit.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reduce = VistaMotion.reduced(context);
+    // return FadeTransition(
+    //   opacity: ReverseAnimation(exit),
+    //   child: FadeTransition(
+    //     opacity: enter,
+    //     child: reduce ? child : AnimatedBuilder(...Transform.translate...),
+    //   ),
+    // );
+    return AnimatedBuilder(
+      animation: Listenable.merge([_enter, _exit]),
+      child: widget.child,
+      builder: (_, c) => Opacity(
+        opacity: _enter.value * (1 - _exit.value),
         child: reduce
-            ? child
-            : AnimatedBuilder(
-                animation: enter,
-                builder: (_, c) => Transform.translate(
-                  offset: Offset(0, (1 - enter.value) * VistaMotion.pageSlide),
-                  child: c,
-                ),
-                child: child,
+            ? c
+            : Transform.translate(
+                offset: Offset(0, (1 - _enter.value) * VistaMotion.pageSlide),
+                child: c,
               ),
       ),
     );

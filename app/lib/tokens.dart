@@ -158,6 +158,20 @@ abstract final class VistaSize {
   /// Da questa larghezza le card crescono (finestre grandi su PC).
   static const largeMinWidth = 1600.0;
 
+  /// Da questa larghezza le schermate di gestione passano a due colonne.
+  static const mediumMinWidth = 900.0;
+
+  /// Oltre questa scala del testo di sistema i riquadri a altezza fissa
+  /// sbordano: il testo cresce fino qui.
+  static const textScaleMax = 1.3;
+
+  /// Indicatore di caricamento: a tutta pagina e dentro un pulsante o un
+  /// riquadro.
+  static const spinner = 32.0;
+  static const spinnerSmall = 18.0;
+  static const spinnerStroke = 3.0;
+  static const spinnerStrokeSmall = 2.0;
+
   /// Tela della TV: l'app si disegna larga così e si scala sullo schermo.
   static const tvCanvasWidth = 1280.0;
 
@@ -356,6 +370,17 @@ abstract final class VistaMotion {
   static const enter = Easing.emphasizedDecelerate;
   static const exit = Easing.emphasizedAccelerate;
   static const standard = Easing.standard;
+
+  /// Dissolvenza di overlay e pannelli (AnimatedOpacity).
+  static const overlayCurve = Easing.standard;
+
+  /// `true` se il sistema chiede di ridurre le animazioni.
+  static bool reduced(BuildContext context) =>
+      MediaQuery.disableAnimationsOf(context);
+
+  /// [d] normalmente, una dissolvenza breve con le animazioni ridotte.
+  static Duration fade(BuildContext context, Duration d) =>
+      reduced(context) ? reducedFade : d;
 }
 
 /// Uno stile di testo, come numeri: font, corpo, interlinea in punti.
