@@ -3,10 +3,11 @@ import 'package:vista_resolver/vista_resolver.dart';
 
 import '../data/source_store.dart';
 import '../theme.dart';
-import '../widgets/focus_card.dart';
+// import '../widgets/focus_card.dart';
 import '../widgets/tv_text_field.dart';
 import '../widgets/vista_focus.dart';
 import 'channel_admin_common.dart';
+import 'shell.dart' show EmptyState;
 
 // =============================================================================
 // Scelta del canale da unire
@@ -63,7 +64,8 @@ class _ChannelPickerScreenState extends State<ChannelPickerScreen> {
                       'Quale canale unire?',
                       'Diventerà parte di ${displayName(widget.exclude)}.',
                     ),
-                    const SizedBox(height: 16),
+                    // const SizedBox(height: 16),
+                    const SizedBox(height: VistaSpace.s16),
                     TvTextField(controller: _search, hint: 'Cerca un canale'),
                   ],
                 ),
@@ -71,15 +73,24 @@ class _ChannelPickerScreenState extends State<ChannelPickerScreen> {
             ),
             SliverPadding(
               padding: adminPagePadding(context).copyWith(top: 0),
-              sliver: SliverList.separated(
-                itemCount: channels.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 10),
-                itemBuilder: (_, i) => ChannelRow(
-                  channel: channels[i],
-                  autofocus: i == 0,
-                  onTap: () => Navigator.of(context).pop(channels[i].key),
-                ),
-              ),
+              sliver: channels.isEmpty
+                  ? const SliverToBoxAdapter(
+                      child: EmptyState(
+                        icon: Icons.search_off_rounded,
+                        title: 'Nessun canale trovato',
+                      ),
+                    )
+                  : SliverList.separated(
+                      itemCount: channels.length,
+                      // separatorBuilder: (_, _) => const SizedBox(height: 10),
+                      separatorBuilder: (_, _) =>
+                          const SizedBox(height: VistaSpace.s8),
+                      itemBuilder: (_, i) => ChannelRow(
+                        channel: channels[i],
+                        autofocus: i == 0,
+                        onTap: () => Navigator.of(context).pop(channels[i].key),
+                      ),
+                    ),
             ),
           ],
         ),
@@ -164,7 +175,8 @@ class _EpgPickerScreenState extends State<EpgPickerScreen> {
                         'Quale canale della guida?',
                         '${_all.length} canali nelle guide caricate.',
                       ),
-                      const SizedBox(height: 16),
+                      // const SizedBox(height: 16),
+                      const SizedBox(height: VistaSpace.s16),
                       TvTextField(
                         controller: _search,
                         hint: 'Cerca per nome o id',
@@ -175,49 +187,61 @@ class _EpgPickerScreenState extends State<EpgPickerScreen> {
               ),
               SliverPadding(
                 padding: adminPagePadding(context).copyWith(top: 0),
-                sliver: SliverList.separated(
-                  itemCount: shown.length,
-                  separatorBuilder: (_, _) =>
-                      const SizedBox(height: VistaSpace.s8),
-                  itemBuilder: (_, i) {
-                    final MapEntry(key: id, value: name) = shown[i];
-                    return VistaCenterOnFocus(
-                      child: FocusCard(
-                        autofocus: i == 0,
-                        radius: VistaRadius.card,
-                        focusScale: 1.0,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: VistaSpace.s16,
-                          vertical: VistaSpace.s12,
+                sliver: shown.isEmpty
+                    ? const SliverToBoxAdapter(
+                        child: EmptyState(
+                          icon: Icons.search_off_rounded,
+                          title: 'Nessun canale trovato',
                         ),
-                        onTap: () => Navigator.of(context).pop(id),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: t.titleSmall,
-                            ),
-                            Text(
-                              metaLine([
-                                if (id == widget.current) 'attuale',
-                                id,
-                                _onAir(id, now),
-                              ]),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: t.bodySmall?.copyWith(
-                                color: VistaColors.textSecondary,
+                      )
+                    : SliverList.separated(
+                        itemCount: shown.length,
+                        separatorBuilder: (_, _) =>
+                            const SizedBox(height: VistaSpace.s8),
+                        itemBuilder: (_, i) {
+                          final MapEntry(key: id, value: name) = shown[i];
+                          return VistaCenterOnFocus(
+                            // child: FocusCard(autofocus: i == 0, focusScale: 1.0, padding: ... onTap: ... child: Column(...)),
+                            child: VistaFocusable(
+                              autofocus: i == 0,
+                              kind: VistaFocusKind.flat,
+                              radius: VistaRadius.card,
+                              fill: VistaColors.surface,
+                              activeFill: VistaColors.surfaceHigh,
+                              onTap: () => Navigator.of(context).pop(id),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: VistaSpace.s16,
+                                  vertical: VistaSpace.s12,
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: t.titleSmall,
+                                    ),
+                                    Text(
+                                      metaLine([
+                                        if (id == widget.current) 'attuale',
+                                        id,
+                                        _onAir(id, now),
+                                      ]),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: t.bodySmall?.copyWith(
+                                        color: VistaColors.textSecondary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
-                          ],
-                        ),
+                          );
+                        },
                       ),
-                    );
-                  },
-                ),
               ),
             ],
           ),
