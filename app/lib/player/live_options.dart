@@ -34,6 +34,8 @@ List<PlayerOptionSection> liveOptionSections({
   required VoidCallback onPrevious,
   required VoidCallback onMultiview,
   required VoidCallback onToggleFavorite,
+  required bool statsOn,
+  required VoidCallback onToggleStats,
 }) {
   final favorite = user.isFavorite(UserKey.channel(channel.key));
   final software = user.softwareDecode(channel.key);
@@ -110,6 +112,15 @@ List<PlayerOptionSection> liveOptionSections({
           user.setSoftwareDecode(channel.key, !software);
           onClose();
           onReopen();
+        },
+      ),
+      PlayerOption(
+        icon: Icons.speed_rounded,
+        label: statsOn ? 'Nascondi i dati tecnici' : 'Mostra i dati tecnici',
+        detail: 'Decodifica, fotogrammi al secondo e fotogrammi persi',
+        onTap: () {
+          onClose();
+          onToggleStats();
         },
       ),
       if (previous != null)

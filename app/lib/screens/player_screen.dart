@@ -19,6 +19,7 @@ import '../player/live_recording.dart';
 import '../player/options_panel.dart';
 import '../player/platform_player.dart';
 import '../player/stream_picker.dart';
+import '../player/video_stats.dart';
 import '../player/video.dart';
 import 'multiview_screen.dart';
 import 'vod_player_screen.dart' show PlayerBackButton;
@@ -88,6 +89,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   bool _list = false;
   bool _playing = false;
   String? _message;
+  bool _stats = false;
   int? _height;
   DateTime _now = DateTime.now();
 
@@ -545,6 +547,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     onPrevious: _goPrevious,
     onMultiview: _openMultiview,
     onToggleFavorite: _toggleFavorite,
+    statsOn: _stats,
+    onToggleStats: () => setState(() => _stats = !_stats),
   );
 
   // --- tasti -------------------------------------------------------------------
@@ -684,6 +688,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   if (!_playing && _message == null)
                     const Center(child: CircularProgressIndicator()),
                   if (_message != null) _buildMessage(),
+                  if (_stats) VideoStatsOverlay(player: _player),
                   if (!_number.isEmpty)
                     TypedChannelNumber(
                       typed: _number.typed,
