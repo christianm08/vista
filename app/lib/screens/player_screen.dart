@@ -21,7 +21,8 @@ import '../player/platform_player.dart';
 import '../player/stream_picker.dart';
 import '../player/video.dart';
 import 'multiview_screen.dart';
-import 'vod_player_screen.dart' show PlayerBackButton;
+// import 'vod_player_screen.dart' show PlayerBackButton;
+import '../widgets/player_chrome.dart';
 import '../theme.dart';
 
 /// Riproduzione dal vivo a schermo intero con cambio flusso automatico.
@@ -783,19 +784,22 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
   }
 
-  Widget _buildMessage() {
-    return Center(
-      child: Container(
-        padding: const EdgeInsets.all(VistaSpace.s24),
-        decoration: BoxDecoration(
-          color: VistaColors.surface,
-          borderRadius: BorderRadius.circular(VistaRadius.panel),
-        ),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: VistaSize.playerMessage),
-          child: Text(_message!, textAlign: TextAlign.center),
-        ),
-      ),
-    );
-  }
+  // Versione precedente di _buildMessage (ora PlayerMessage):
+  //   Widget _buildMessage() {
+  //     return Center(
+  //       child: Container(
+  //         padding: const EdgeInsets.all(VistaSpace.s24),
+  //         decoration: BoxDecoration(
+  //           color: VistaColors.surface,
+  //           borderRadius: BorderRadius.circular(VistaRadius.panel),
+  //         ),
+  //         child: ConstrainedBox(
+  //           constraints: const BoxConstraints(maxWidth: VistaSize.playerMessage),
+  //           child: Text(_message!, textAlign: TextAlign.center),
+  //         ),
+  //       ),
+  //     );
+  //   }
+
+  Widget _buildMessage() => PlayerMessage(_message!);
 }

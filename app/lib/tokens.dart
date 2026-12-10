@@ -189,6 +189,9 @@ abstract final class VistaSize {
   /// Barra di avanzamento.
   static const progress = 4.0;
 
+  /// Zona toccabile della barra di avanzamento del player.
+  static const seekTouch = 24.0;
+
   /// Icone.
   static const icon = 24.0;
   static const iconSmall = 20.0;

@@ -17,7 +17,8 @@ import '../widgets/epg_guide.dart' show hhmm;
 import '../widgets/focus_card.dart';
 import '../widgets/tv_text_field.dart';
 import '../widgets/vista_controls.dart';
-import 'vod_player_screen.dart' show PlayerBackButton;
+// import 'vod_player_screen.dart' show PlayerBackButton;
+import '../widgets/player_chrome.dart' show PlayerBackButton;
 
 /// Un riquadro del Multiview: un canale col suo player.
 class _Tile {
