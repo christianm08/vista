@@ -6,7 +6,7 @@ import '../widgets/vista_controls.dart';
 import '../widgets/vista_focus.dart';
 import '../widgets/vista_nav.dart';
 import '../widgets/vista_row.dart';
-import 'shell.dart' show EmptyState, VistaLoading;
+import 'shell.dart' show EmptyState, VistaLoading, showToast;
 
 /// Galleria dei componenti: per provarli da soli, con dati finti e senza
 /// toccare liste, account o servizi.
@@ -55,11 +55,12 @@ class _GalleryScreenState extends State<GalleryScreen> {
   final _saved = <int>{3, 7};
 
   void _open(String what) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(duration: VistaMotion.toast, content: Text('Aperto: $what')),
-      );
+//     ScaffoldMessenger.of(context)
+//       ..hideCurrentSnackBar()
+//       ..showSnackBar(
+//         SnackBar(duration: VistaMotion.toast, content: Text('Aperto: $what')),
+//       );
+    showToast(context, 'Aperto: $what');
   }
 
   void _toggleSaved(int i) => setState(() {

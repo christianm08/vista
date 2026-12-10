@@ -174,7 +174,8 @@ class _RecordingsScreenState extends State<RecordingsScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Cancellare la registrazione?'),
+        // title: const Text('Cancellare la registrazione?'),
+        title: const Text('Eliminare la registrazione?'),
         content: Text(
           '${RecordingService.label(f)}\nIl file verrà eliminato e non si potrà recuperare.',
         ),
@@ -186,7 +187,8 @@ class _RecordingsScreenState extends State<RecordingsScreen> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Cancella'),
+            // child: const Text('Cancella'),
+            child: const Text('Elimina'),
           ),
         ],
       ),
@@ -577,7 +579,8 @@ class _RecordingsScreenState extends State<RecordingsScreen> {
                         title: RecordingService.label(f),
                         subtitle:
                             '${(f.lengthSync() / (1024 * 1024)).toStringAsFixed(0)} MB',
-                        action: 'Cancella',
+                        // action: 'Cancella',
+                        action: 'Elimina',
                         onTap: () => _play(f),
                         onAction: () => _delete(f),
                       ),

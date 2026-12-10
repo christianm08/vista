@@ -896,7 +896,9 @@ void toggleMyList(BuildContext context, String key, String title) {
   showToast(
     context,
     user.isFavorite(key)
-        ? '$title aggiunto alla tua lista'
-        : '$title tolto dalla tua lista',
+        // ? '$title aggiunto alla tua lista'
+        // : '$title tolto dalla tua lista',
+        ? '$title aggiunto alla mia lista'
+        : '$title tolto dalla mia lista',
   );
 }

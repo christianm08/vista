@@ -495,7 +495,8 @@ class _LiveScreenState extends State<LiveScreen> {
             child: channels.isEmpty
                 ? const EmptyState(
                     icon: Icons.live_tv_outlined,
-                    title: 'Nessun canale qui',
+                    // title: 'Nessun canale qui',
+                    title: 'Nessun canale in questa categoria',
                     message: 'Scegli un\'altra categoria.',
                   )
                 : Stack(
@@ -652,7 +653,8 @@ class _LiveScreenState extends State<LiveScreen> {
             hasScrollBody: false,
             child: EmptyState(
               icon: Icons.live_tv_outlined,
-              title: 'Nessun canale qui',
+              // title: 'Nessun canale qui',
+              title: 'Nessun canale in questa categoria',
             ),
           )
         else

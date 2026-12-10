@@ -7,24 +7,31 @@ import '../theme.dart';
 import 'vista_cards.dart';
 import 'vista_focus.dart';
 import 'vista_row.dart';
+import '../screens/shell.dart' show showToast;
 
 void toggleSavedTitle(BuildContext context, TmdbTitle t) {
   final user = AppScope.of(context).user;
   user.toggleSaved(
     SavedTitle(key: t.key, title: t.title, poster: t.poster, year: t.year),
   );
-  ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        duration: VistaMotion.toast,
-        content: Text(
-          user.isFavorite(t.key)
-              ? '${t.title} aggiunto alla tua lista'
-              : '${t.title} tolto dalla tua lista',
-        ),
-      ),
-    );
+//   ScaffoldMessenger.of(context)
+//     ..hideCurrentSnackBar()
+//     ..showSnackBar(
+//       SnackBar(
+//         duration: VistaMotion.toast,
+//         content: Text(
+//           user.isFavorite(t.key)
+//               ? '${t.title} aggiunto alla tua lista'
+//               : '${t.title} tolto dalla tua lista',
+//         ),
+//       ),
+//     );
+  showToast(
+    context,
+    user.isFavorite(t.key)
+        ? '${t.title} aggiunto alla mia lista'
+        : '${t.title} tolto dalla mia lista',
+  );
 }
 
 /// Locandina di un titolo TMDB con i componenti nuovi: etichetta "IPTV" se

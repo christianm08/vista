@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'shell.dart' show showToast;
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -120,11 +121,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   void _notify(String text) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(duration: VistaMotion.toast, content: Text(text)),
-      );
+//     ScaffoldMessenger.of(context)
+//       ..hideCurrentSnackBar()
+//       ..showSnackBar(
+//         SnackBar(duration: VistaMotion.toast, content: Text(text)),
+//       );
+    showToast(context, text);
   }
 
   bool _isFavorite(Channel c) => _user.isFavorite(UserKey.channel(c.key));

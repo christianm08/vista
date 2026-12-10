@@ -193,8 +193,12 @@ class SectionTitle extends StatelessWidget {
 }
 
 /// Metadati su una riga separati da "·" (anno · genere · durata).
+// String metaLine(Iterable<String?> parts) =>
+    // parts.where((p) => p != null && p.trim().isNotEmpty).join('  ·  ');
 String metaLine(Iterable<String?> parts) =>
     parts.where((p) => p != null && p.trim().isNotEmpty).join('  ·  ');
+
+String plural(int n, String one, String many) => n == 1 ? '1 $one' : '$n $many';
 
 /// Durata leggibile: "1 h 45 min", "45 min".
 String formatDuration(Duration d) {

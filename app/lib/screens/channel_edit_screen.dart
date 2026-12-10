@@ -438,8 +438,10 @@ class _ChannelEditScreenState extends State<ChannelEditScreen> {
       : [
           _note(
             c.hidden
-                ? 'Nascosto: non compare in Live né nella guida.'
-                : 'Visibile in Live e nella guida.',
+                // ? 'Nascosto: non compare in Live né nella guida.'
+                // : 'Visibile in Live e nella guida.',
+                ? 'Nascosto: non compare nella TV in diretta né nella Guida TV.'
+                : 'Visibile nella TV in diretta e nella Guida TV.',
           ),
           const SizedBox(height: VistaSpace.s16),
           Align(

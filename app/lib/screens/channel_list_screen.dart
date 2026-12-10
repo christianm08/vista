@@ -239,7 +239,8 @@ class _ChannelSettingsScreenState extends State<ChannelSettingsScreen> {
       final n = list.length;
       _toast(
         hide
-            ? (n == 1 ? '1 canale nascosto.' : '$n canali nascosti.')
+            // ? (n == 1 ? '1 canale nascosto.' : '$n canali nascosti.')
+            ? '${plural(n, 'canale nascosto', 'canali nascosti')}.'
             : (n == 1
                   ? '1 canale di nuovo visibile.'
                   : '$n canali di nuovo visibili.'),

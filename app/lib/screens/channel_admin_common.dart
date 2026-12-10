@@ -105,9 +105,11 @@ class ChannelRow extends StatelessWidget {
     final c = channel;
     final notes = [
       if (c.renamed) 'era "${displayName(c.key)}"',
-      c.sourceNames.length == 1 ? '1 voce' : '${c.sourceNames.length} voci',
+      // c.sourceNames.length == 1 ? '1 voce' : '${c.sourceNames.length} voci',
+      plural(c.sourceNames.length, 'voce', 'voci'),
       if (mergedCount > 0)
-        mergedCount == 1 ? '1 canale unito' : '$mergedCount canali uniti',
+        // mergedCount == 1 ? '1 canale unito' : '$mergedCount canali uniti',
+        plural(mergedCount, 'canale unito', 'canali uniti'),
       cleanGroupName(c.group),
     ];
     // Versione precedente del corpo (FocusCard, valori a mano):

@@ -344,7 +344,8 @@ class _CatalogScreenState extends State<CatalogScreen> {
                     ),
                     const SizedBox(width: VistaSpace.s12),
                     Text(
-                      items.length == 1 ? '1 titolo' : '${items.length} titoli',
+                      // items.length == 1 ? '1 titolo' : '${items.length} titoli',
+                      plural(items.length, 'titolo', 'titoli'),
                       style: t.labelLarge?.copyWith(
                         color: VistaColors.textSecondary,
                         fontFeatures: const [FontFeature.tabularFigures()],
@@ -457,8 +458,10 @@ class _CatalogScreenState extends State<CatalogScreen> {
                   ? Icons.bookmark_outline_rounded
                   : Icons.movie_outlined,
               title: mine
-                  ? 'La tua lista è vuota'
-                  : 'Niente in questa categoria',
+                  // ? 'La tua lista è vuota'
+                  // : 'Niente in questa categoria',
+                  ? 'La mia lista è vuota'
+                  : 'Nessun titolo in questa categoria',
               message: mine
                   ? 'Tieni premuto su un titolo (o il tasto Menu) per '
                         'aggiungerlo.'

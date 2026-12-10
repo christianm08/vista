@@ -313,7 +313,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               if (epg.customUri.value != null)
                 TextButton(
                   onPressed: () => Navigator.pop(ctx, (true, null)),
-                  child: const Text('Rimuovi link'),
+                  // child: const Text('Rimuovi link'),
+                  child: const Text('Togli il link'),
                 ),
               TextButton(
                 onPressed: () => Navigator.pop(ctx),

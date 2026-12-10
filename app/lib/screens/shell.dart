@@ -244,14 +244,15 @@ class _AppShellState extends State<AppShell> {
       return;
     }
     _lastBack = now;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(
-          duration: VistaMotion.toast,
-          content: Text('Premi di nuovo Indietro per uscire'),
-        ),
-      );
+//     ScaffoldMessenger.of(context)
+//       ..hideCurrentSnackBar()
+//       ..showSnackBar(
+//         const SnackBar(
+//           duration: VistaMotion.toast,
+//           content: Text('Premi di nuovo Indietro per uscire'),
+//         ),
+//       );
+    showToast(context, 'Premi di nuovo Indietro per uscire');
   }
 
   // --- interfaccia -----------------------------------------------------------
