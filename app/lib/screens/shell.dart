@@ -359,12 +359,21 @@ class _AppShellState extends State<AppShell> {
                 ),
                 child: child,
               ),
-              child: Focus(
-                canRequestFocus: false,
-                skipTraversal: true,
-                onKeyEvent: _contentKey,
-                // Tablet: niente contenuto sotto la barra di stato.
-                child: SafeArea(bottom: false, left: false, child: _content),
+              //               child: Focus(
+              //                 canRequestFocus: false,
+              //                 skipTraversal: true,
+              //                 onKeyEvent: _contentKey,
+              //                 // Tablet: niente contenuto sotto la barra di stato.
+              //                 child: SafeArea(bottom: false, left: false, child: _content),
+              //               ),
+              child: RepaintBoundary(
+                child: Focus(
+                  canRequestFocus: false,
+                  skipTraversal: true,
+                  onKeyEvent: _contentKey,
+                  // Tablet: niente contenuto sotto la barra di stato.
+                  child: SafeArea(bottom: false, left: false, child: _content),
+                ),
               ),
             ),
           ),
