@@ -51,6 +51,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // Calcoli costosi sulle liste grandi, rifatti solo al cambio di catalogo.
   Catalog? _memoFor;
+  List<Movie>? _moviesFor;
+  List<Series>? _seriesFor;
   List<Movie> _recentMovies = const [];
   List<Series> _recentSeries = const [];
   List<(String, List<Movie>)> _movieGroups = const [];
@@ -90,6 +92,11 @@ class _HomeScreenState extends State<HomeScreen> {
         if (!ch.hidden) ch,
     ];
     _channelsByKey = {for (final ch in _channels) ch.key: ch};
+    if (identical(_moviesFor, c.movies) && identical(_seriesFor, c.series)) {
+      return;
+    }
+    _moviesFor = c.movies;
+    _seriesFor = c.series;
     _moviesById = {for (final m in c.movies) m.id: m};
     _seriesById = {for (final s in c.series) s.id: s};
     // "Aggiunti di recente": per data se la fonte la dà, altrimenti gli

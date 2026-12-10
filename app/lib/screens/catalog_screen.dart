@@ -85,7 +85,8 @@ class _CatalogScreenState extends State<CatalogScreen> {
   String _group = _all;
   _Sort _sort = _Sort.recent;
 
-  Catalog? _memoFor;
+  // Catalog? _memoFor;
+  Object? _memoFor;
   List<_Item> _items = const [];
   List<(String, int)> _groups = const [];
 
@@ -99,8 +100,10 @@ class _CatalogScreenState extends State<CatalogScreen> {
   String get _title => _movies ? 'Film' : 'Serie TV';
 
   void _memo(Catalog c) {
-    if (identical(_memoFor, c)) return;
-    _memoFor = c;
+    // if (identical(_memoFor, c)) return;
+    final list = _movies ? c.movies : c.series;
+    if (identical(_memoFor, list)) return;
+    _memoFor = list;
     _shownFor = null;
     _items = _movies
         ? [for (final m in c.movies) _Item.movie(m)]

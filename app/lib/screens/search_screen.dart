@@ -55,6 +55,8 @@ class _SearchScreenState extends State<SearchScreen> {
 
   // Titoli già normalizzati, ricalcolati solo al cambio di catalogo.
   Catalog? _memoFor;
+  List<Movie>? _moviesFor;
+  List<Series>? _seriesFor;
   List<String> _channelText = const [];
   List<String> _movieText = const [];
   List<String> _seriesText = const [];
@@ -66,6 +68,11 @@ class _SearchScreenState extends State<SearchScreen> {
     if (identical(_memoFor, c)) return;
     _memoFor = c;
     _channelText = [for (final ch in c.live.channels) _fold(ch.name)];
+    if (identical(_moviesFor, c.movies) && identical(_seriesFor, c.series)) {
+      return;
+    }
+    _moviesFor = c.movies;
+    _seriesFor = c.series;
     _movieText = [for (final m in c.movies) _fold(m.title)];
     _seriesText = [for (final s in c.series) _fold(s.title)];
   }
