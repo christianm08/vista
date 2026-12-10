@@ -70,7 +70,9 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
   final _focus = FocusNode(debugLabel: 'vod');
 
   late int _index = widget.initialIndex;
+  //   Duration _position = Duration.zero;
   Duration _position = Duration.zero;
+  final _tick = ValueNotifier<int>(0);
   Duration _duration = Duration.zero;
   bool _playing = false;
   bool _buffering = true;
@@ -130,7 +132,8 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
           // quando cambia il secondo mostrato (o dopo un salto).
           final redraw = p.inSeconds != _position.inSeconds;
           _position = p;
-          if (redraw) setState(() {});
+          //           if (redraw) setState(() {});
+          if (redraw) _tick.value++;
           if (_playing) _saveProgress();
         }),
       )
@@ -185,6 +188,7 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
 
   @override
   void dispose() {
+    _tick.dispose();
     // Dopo lo smontaggio: chi ascolta (la home) può ridisegnarsi senza
     // toccare un albero bloccato.
     Future.microtask(() => _saveProgress(force: true));
@@ -284,7 +288,9 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
     if (target < Duration.zero) target = Duration.zero;
     if (target > _duration) target = _duration - const Duration(seconds: 1);
     _player.seek(target);
-    setState(() => _position = target);
+    //     setState(() => _position = target);
+    _position = target;
+    _tick.value++;
     _showOverlay();
   }
 
@@ -595,8 +601,9 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
   Widget _controls() {
     final t = Theme.of(context).textTheme;
     final wide = MediaQuery.sizeOf(context).width >= VistaSize.mediumMinWidth;
-    final total = _duration.inMilliseconds;
-    final progress = total == 0 ? 0.0 : _position.inMilliseconds / total;
+    //     final total = _duration.inMilliseconds;
+    //     final progress = total == 0 ? 0.0 : _position.inMilliseconds / total;
+    //     return SafeArea(
     return SafeArea(
       child: Padding(
         padding: EdgeInsets.all(wide ? VistaSpace.s48 : VistaSpace.s16),
@@ -662,25 +669,46 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
                   ],
                 ),
                 const SizedBox(height: VistaSpace.s12),
-                _SeekBar(progress: progress, onSeek: _seekToFraction),
-                const SizedBox(height: VistaSpace.s8),
-                Row(
-                  children: [
-                    Text(_fmt(_position), style: t.bodySmall),
-                    const Spacer(),
-                    if (wide)
-                      Text(
-                        '◀ ▶ 10 s · OK pausa · ▼ audio e sottotitoli',
-                        style: t.bodySmall?.copyWith(
-                          color: VistaColors.textSecondary,
+                //                 _SeekBar(progress: progress, onSeek: _seekToFraction),
+                //                 const SizedBox(height: VistaSpace.s8),
+                //                 Row(
+                //                   children: [
+                //                     Text(_fmt(_position), style: t.bodySmall),
+                ValueListenableBuilder<int>(
+                  valueListenable: _tick,
+                  builder: (_, _, _) {
+                    final total = _duration.inMilliseconds;
+                    final progress = total == 0
+                        ? 0.0
+                        : _position.inMilliseconds / total;
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _SeekBar(progress: progress, onSeek: _seekToFraction),
+                        const SizedBox(height: VistaSpace.s8),
+                        Row(
+                          children: [
+                            Text(_fmt(_position), style: t.bodySmall),
+                            const Spacer(),
+                            if (wide)
+                              Text(
+                                '◀ ▶ 10 s · OK pausa · ▼ audio e sottotitoli',
+                                style: t.bodySmall?.copyWith(
+                                  color: VistaColors.textSecondary,
+                                ),
+                              ),
+                            const Spacer(),
+                            Text(
+                              _duration == Duration.zero
+                                  ? '--:--'
+                                  : _fmt(_duration),
+                              style: t.bodySmall,
+                            ),
+                          ],
                         ),
-                      ),
-                    const Spacer(),
-                    Text(
-                      _duration == Duration.zero ? '--:--' : _fmt(_duration),
-                      style: t.bodySmall,
-                    ),
-                  ],
+                      ],
+                    );
+                  },
                 ),
               ],
             ),

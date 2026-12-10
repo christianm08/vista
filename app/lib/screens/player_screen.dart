@@ -90,6 +90,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   bool _playing = false;
   String? _message;
   int? _height;
+  int? _userSeen;
   DateTime _now = DateTime.now();
 
   late final _number = ChannelNumberEntry(
@@ -145,6 +146,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     PlayerPlatform.enterVideo();
     _user = AppScope.of(context).user;
     _user.addListener(_onUserChanged);
+    _userSeen = Object.hash(_user.picture, _user.favorites.length);
     PlayerPlatform.setAutoPip(true);
     PlayerPlatform.pip.addListener(_onPip);
     PlayerPlatform.canPip().then((v) {
@@ -170,7 +172,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
       ..add(
         _player.stream.height.listen((h) {
           if (h != null && h > 0) _onFrames();
-          if (mounted) setState(() => _height = h);
+          //           if (mounted) setState(() => _height = h);
+          if (mounted && h != _height) setState(() => _height = h);
         }),
       )
       ..add(
@@ -201,7 +204,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   /// Formato dell'immagine cambiato (anche da un altro player).
+  //   void _onUserChanged() {
+  //     if (mounted) setState(() {});
+  //   }
   void _onUserChanged() {
+    final seen = Object.hash(_user.picture, _user.favorites.length);
+    if (seen == _userSeen) return;
+    _userSeen = seen;
     if (mounted) setState(() {});
   }
 
