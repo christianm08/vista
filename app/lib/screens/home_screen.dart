@@ -64,7 +64,12 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     _titles.addListener(_refreshPreview);
     _clock = Timer.periodic(const Duration(seconds: 30), (_) {
-      if (mounted) setState(() => _now = DateTime.now());
+      // Nascosta (sotto il player) non si ridisegna: il tempo serve al video.
+      // getValuesNotifier legge senza legarsi ai cambi di pagina; al ritorno l'ora
+      // si aggiorna al giro successivo (al massimo 30 s dopo).
+      if (mounted && TickerMode.getValuesNotifier(context).value.enabled) {
+        setState(() => _now = DateTime.now());
+      }
     });
   }
 

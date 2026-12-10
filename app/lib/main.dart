@@ -30,6 +30,7 @@ Future<void> main() async {
     ..maximumSizeBytes = 192 << 20
     ..maximumSize = 2000;
   await Future.wait([ChannelLogos.init(), Device.init()]);
+  PlayerPlatform.restoreOrientation();
   final user = UserStore();
   final tmdb = TmdbStore();
   final parental = ParentalStore();

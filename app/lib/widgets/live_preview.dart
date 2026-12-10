@@ -6,6 +6,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
 import '../app_scope.dart';
+import '../player/stream_picker.dart';
 import '../player/video.dart';
 import '../theme.dart';
 import 'channel_logo.dart';
@@ -35,7 +36,7 @@ class _LivePreviewState extends State<LivePreview> {
   Timer? _debounce;
   Timer? _watchdog;
   String? _key;
-  int _stream = 0;
+  StreamPicker? _picker;
   bool _playing = false;
   bool _failed = false;
 
@@ -72,7 +73,11 @@ class _LivePreviewState extends State<LivePreview> {
       });
       _player?.stop();
     }
-    _debounce = Timer(_settle, () => _open(c, 0));
+    // Nel riquadro piccolo basta un flusso più leggero: meno da decodificare.
+    _picker = c.streams.isEmpty
+        ? null
+        : StreamPicker(c.streams, maxRank: screenMaxRank(smaller: true));
+    _debounce = Timer(_settle, () => _open(c));
   }
 
   void _ensurePlayer() {
@@ -100,25 +105,25 @@ class _LivePreviewState extends State<LivePreview> {
       ..add(p.stream.error.listen((_) => _next()));
   }
 
-  void _open(Channel c, int stream) {
-    if (!mounted || !widget.enabled || c.streams.isEmpty) return;
+  void _open(Channel c) {
+    final picker = _picker;
+    if (!mounted || !widget.enabled || picker == null) return;
     _ensurePlayer();
     _key = c.key;
-    _stream = stream;
     setState(() {
       _playing = false;
       _failed = false;
     });
     _watchdog?.cancel();
     _watchdog = Timer(_stall, _next);
-    _player!.open(streamMedia(context, c.streams[stream].url));
+    _player!.open(streamMedia(context, picker.current.url));
   }
 
   void _next() {
     final c = widget.channel;
     if (!mounted || c == null || c.key != _key) return;
-    if (_stream + 1 < c.streams.length) {
-      _open(c, _stream + 1);
+    if (_picker?.fail() ?? false) {
+      _open(c);
     } else {
       _watchdog?.cancel();
       _player?.stop();

@@ -104,12 +104,14 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
         image: _item.image,
         seriesId: _item.seriesId,
       ),
+      notify: force,
     );
   }
 
   @override
   void initState() {
     super.initState();
+    PlayerPlatform.enterVideo();
     _user = AppScope.of(context).user;
     PlayerPlatform.setAutoPip(true);
     PlayerPlatform.pip.addListener(_onPip);
@@ -183,6 +185,7 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
     // toccare un albero bloccato.
     Future.microtask(() => _saveProgress(force: true));
     _overlayTimer?.cancel();
+    PlayerPlatform.exitVideo();
     PlayerPlatform.pip.removeListener(_onPip);
     PlayerPlatform.setAutoPip(false);
     PlayerPlatform.exitPip();

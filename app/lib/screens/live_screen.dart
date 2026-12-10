@@ -67,7 +67,12 @@ class _LiveScreenState extends State<LiveScreen> {
   void initState() {
     super.initState();
     _clock = Timer.periodic(const Duration(seconds: 30), (_) {
-      if (mounted) setState(() => _now = DateTime.now());
+      // Nascosta (sotto il player) non si ridisegna: il tempo serve al video.
+      // getValuesNotifier legge senza legarsi ai cambi di pagina; al ritorno l'ora
+      // si aggiorna al giro successivo (al massimo 30 s dopo).
+      if (mounted && TickerMode.getValuesNotifier(context).value.enabled) {
+        setState(() => _now = DateTime.now());
+      }
     });
     final user = AppScope.of(context).user;
     // Si parte dai preferiti, se ce ne sono.
@@ -155,7 +160,10 @@ class _LiveScreenState extends State<LiveScreen> {
     setState(() => _previewOn = false);
     await Nav.playChannel(context, list, c);
     if (!mounted) return;
-    setState(() => _previewOn = true);
+    setState(() {
+      _previewOn = true;
+      _now = DateTime.now();
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _gridFocus.context != null) _gridFocus.requestFocus();
     });

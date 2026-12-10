@@ -36,6 +36,34 @@ void main() {
     expect(p.exhausted, isFalse);
   });
 
+  test(
+    'Auto rispetta il limite dello schermo e poi prova anche i più alti',
+    () {
+      final p = StreamPicker(
+        streams([Quality.uhd4k, Quality.fhd, Quality.hd]),
+        maxRank: Quality.fhd.rank,
+      );
+      expect(p.current.quality, Quality.fhd);
+      expect(p.fail(), isTrue);
+      expect(p.current.quality, Quality.hd);
+      expect(p.fail(), isTrue);
+      expect(p.current.quality, Quality.uhd4k);
+      expect(p.fail(), isFalse);
+      p.reset();
+      expect(p.current.quality, Quality.fhd);
+    },
+  );
+
+  test('nessun flusso entro il limite: si parte dal più leggero', () {
+    final p = StreamPicker(
+      streams([Quality.uhd4k, Quality.fhd]),
+      maxRank: Quality.sd.rank,
+    );
+    expect(p.current.quality, Quality.fhd);
+    expect(p.fail(), isTrue);
+    expect(p.current.quality, Quality.uhd4k);
+  });
+
   test('qualità reale dall\'altezza', () {
     expect(qualityFromHeight(2160), '4K');
     expect(qualityFromHeight(1080), 'FHD');

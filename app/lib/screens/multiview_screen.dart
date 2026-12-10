@@ -8,6 +8,7 @@ import 'package:vista_resolver/vista_resolver.dart';
 
 import '../app_scope.dart';
 import '../data/window_mode.dart';
+import '../player/platform_player.dart';
 import '../player/stream_picker.dart';
 import '../player/video.dart';
 import '../theme.dart';
@@ -20,7 +21,11 @@ import 'vod_player_screen.dart' show PlayerBackButton;
 
 /// Un riquadro del Multiview: un canale col suo player.
 class _Tile {
-  _Tile(this.channel) : picker = StreamPicker(channel.streams) {
+  _Tile(this.channel)
+    : picker = StreamPicker(
+        channel.streams,
+        maxRank: screenMaxRank(smaller: true),
+      ) {
     video = vistaVideoController(player);
   }
 
@@ -80,11 +85,17 @@ class _MultiviewScreenState extends State<MultiviewScreen> {
   @override
   void initState() {
     super.initState();
+    PlayerPlatform.enterVideo();
     for (final c in widget.initial.take(MultiviewScreen.maxTiles)) {
       _add(c);
     }
     _clock = Timer.periodic(const Duration(seconds: 30), (_) {
-      if (mounted) setState(() => _now = DateTime.now());
+      // Nascosta (sotto il player) non si ridisegna: il tempo serve al video.
+      // getValuesNotifier legge senza legarsi ai cambi di pagina; al ritorno l'ora
+      // si aggiorna al giro successivo (al massimo 30 s dopo).
+      if (mounted && TickerMode.getValuesNotifier(context).value.enabled) {
+        setState(() => _now = DateTime.now());
+      }
     });
     // Si parte su "Aggiungi": il motivo per aprire il Multiview. Di nuovo
     // a fine animazione, quando la route ha davvero il focus.
@@ -105,6 +116,7 @@ class _MultiviewScreenState extends State<MultiviewScreen> {
 
   @override
   void dispose() {
+    PlayerPlatform.exitVideo();
     _clock.cancel();
     for (final t in _tiles) {
       t.dispose();
@@ -181,7 +193,7 @@ class _MultiviewScreenState extends State<MultiviewScreen> {
     if (c == null || !mounted) return;
     setState(() {
       t.channel = c;
-      t.picker = StreamPicker(c.streams);
+      t.picker = StreamPicker(c.streams, maxRank: screenMaxRank(smaller: true));
     });
     _open(t);
     t.focus.requestFocus();

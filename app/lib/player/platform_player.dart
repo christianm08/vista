@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 
 import '../data/window_mode.dart';
+import '../theme.dart';
 
 /// Funzioni del player legate al sistema: Picture-in-Picture su Android,
 /// finestra mini sempre in primo piano su Windows, player esterno.
@@ -62,6 +63,41 @@ abstract final class PlayerPlatform {
     }
   }
 
+  static int _videoScreens = 0;
+
+  /// Telefono Android: lato corto sotto i 600 dp (tablet e TV esclusi).
+  static bool get _phone {
+    if (!_android || Device.isTv) return false;
+    final v = WidgetsBinding.instance.platformDispatcher.views.first;
+    return v.physicalSize.shortestSide / v.devicePixelRatio < 600;
+  }
+
+  /// Apertura di un player: su telefono e tablet il video va in orizzontale.
+  /// I player si aprono anche uno sull'altro (player → Multiview), quindi si
+  /// contano e l'orientamento torna com'era solo all'uscita dall'ultimo.
+  static void enterVideo() {
+    if (!_android || Device.isTv) return;
+    if (_videoScreens++ == 0) {
+      SystemChrome.setPreferredOrientations(const [
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]);
+    }
+  }
+
+  static void exitVideo() {
+    if (_videoScreens == 0) return;
+    if (--_videoScreens == 0) restoreOrientation();
+  }
+
+  /// Fuori dai player: telefono in verticale, tablet libero di ruotare.
+  static void restoreOrientation() {
+    if (!_android || Device.isTv) return;
+    SystemChrome.setPreferredOrientations(
+      _phone ? const [DeviceOrientation.portraitUp] : const [],
+    );
+  }
+
   /// Windows: torna alla finestra normale (su Android ci pensa il sistema).
   static Future<void> exitPip() async {
     if (!_windows || !pip.value) return;
@@ -86,9 +122,22 @@ abstract final class PlayerPlatform {
 
   static bool get hasExternalPlayer => _android || _windows;
 
+  /// Solo indirizzi di rete: l'URL viene dalla playlist (non fidata) e finisce
+  /// come argomento di VLC o in un Intent, quindi `--opzione` o `file:` no.
+  @visibleForTesting
+  static bool isStreamUrl(String url) {
+    final u = Uri.tryParse(url.trim());
+    return u != null &&
+        u.hasAuthority &&
+        const {'http', 'https', 'rtmp', 'rtmps', 'rtsp', 'udp'}.contains(
+          u.scheme.toLowerCase(),
+        );
+  }
+
   /// Apre il flusso in un altro player: su Android si sceglie l'app, su
   /// Windows si usa VLC se c'è. `false` se non c'è nessun player.
   static Future<bool> openExternal(String url, String title) async {
+    if (!isStreamUrl(url)) return false;
     if (_android) {
       try {
         return await _device.invokeMethod<bool>('openVideo', {
@@ -108,6 +157,7 @@ abstract final class PlayerPlatform {
       if (vlc == null) return false;
       await Process.start(vlc, [
         '--meta-title=$title',
+        '--',
         url,
       ], mode: ProcessStartMode.detached);
       return true;

@@ -59,6 +59,9 @@ class _SearchScreenState extends State<SearchScreen> {
   List<String> _movieText = const [];
   List<String> _seriesText = const [];
 
+  // Titoli dei programmi normalizzati una volta sola (migliaia per ricerca).
+  final _programmeText = Expando<String>();
+
   void _memo(Catalog c) {
     if (identical(_memoFor, c)) return;
     _memoFor = c;
@@ -214,7 +217,9 @@ class _SearchScreenState extends State<SearchScreen> {
         if (ch.hidden) continue;
         for (final p in guide.forChannel(ch, now: now)) {
           if (p.stop.isBefore(now) || p.start.isAfter(until)) continue;
-          if (_matches(_fold(p.title), tokens)) programmes.add((ch, p));
+          if (_matches(_programmeText[p] ??= _fold(p.title), tokens)) {
+            programmes.add((ch, p));
+          }
         }
       }
       programmes.sort((a, b) => a.$2.start.compareTo(b.$2.start));

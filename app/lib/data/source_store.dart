@@ -324,8 +324,8 @@ class SourceStore {
 
   Future<Catalog> _build(VistaSource s, String cached) => switch (s) {
     M3uSource() => _isolateM3u(cached, prefs.merges),
-    XtreamSource() => _isolateXtream(
-      XtreamData.fromJson(jsonDecode(cached) as Map<String, dynamic>),
+    XtreamSource() => isolateXtream(
+      cached,
       s.credentials,
       s.liveExtension,
       prefs.merges,
@@ -345,7 +345,7 @@ class SourceStore {
         final data = await _xtream(
           XtreamClient(credentials, (u) => _get(u, s.userAgent)).fetchData,
         );
-        await _store(s, jsonEncode(data.toJson()));
+        await _store(s, await isolateEncode(data));
     }
   }
 
@@ -609,13 +609,26 @@ class SourceStore {
   static Future<Catalog> _isolateM3u(String text, Map<String, String> merges) =>
       Isolate.run(() => buildM3uCatalog(parseM3u(text), merges: merges));
 
-  static Future<Catalog> _isolateXtream(
-    XtreamData data,
+  // Statiche e testate: una funzione che cattura lo store fa fallire
+  // Isolate.run solo a runtime, e l'aggiornamento si ferma senza avvisi.
+  @visibleForTesting
+  static Future<String> isolateEncode(XtreamData data) =>
+      Isolate.run(() => jsonEncode(data.toJson()));
+
+  /// Anche il JSON della cache (diversi MB con molti film) si legge nell'isolate.
+  @visibleForTesting
+  static Future<Catalog> isolateXtream(
+    String cached,
     XtreamCredentials creds,
     String ext,
     Map<String, String> merges,
   ) => Isolate.run(
-    () => buildXtreamCatalog(data, creds, liveExtension: ext, merges: merges),
+    () => buildXtreamCatalog(
+      XtreamData.fromJson(jsonDecode(cached) as Map<String, dynamic>),
+      creds,
+      liveExtension: ext,
+      merges: merges,
+    ),
   );
 
   static Catalog _withPrefs(Catalog c, ChannelPrefs prefs) => Catalog(

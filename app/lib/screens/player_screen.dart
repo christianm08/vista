@@ -141,6 +141,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   void initState() {
     super.initState();
+    PlayerPlatform.enterVideo();
     _user = AppScope.of(context).user;
     _user.addListener(_onUserChanged);
     PlayerPlatform.setAutoPip(true);
@@ -210,6 +211,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     PlayerPlatform.pip.removeListener(_onPip);
     PlayerPlatform.setAutoPip(false);
     PlayerPlatform.exitPip();
+    PlayerPlatform.exitVideo();
     _watchdog?.cancel();
     _retryTimer?.cancel();
     _number.dispose();
@@ -253,7 +255,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => _user.channelWatched(key),
     );
-    _picker = StreamPicker(_channel.streams);
+    _picker = StreamPicker(_channel.streams, maxRank: screenMaxRank());
     _showBanner();
     _openFresh();
   }
