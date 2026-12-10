@@ -367,6 +367,9 @@ abstract final class VistaMotion {
   static const searchDebounce = Duration(milliseconds: 250);
   static const toast = Duration(seconds: 2);
 
+  /// Avvisi che chiedono di essere letti (spazio finito, registrazione saltata).
+  static const toastLong = Duration(seconds: 8);
+
   static const enter = Easing.emphasizedDecelerate;
   static const exit = Easing.emphasizedAccelerate;
   static const standard = Easing.standard;

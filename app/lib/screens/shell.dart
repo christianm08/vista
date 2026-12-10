@@ -534,10 +534,14 @@ class VistaLoading extends StatelessWidget {
 }
 
 /// Avvisi brevi in basso.
-void showToast(BuildContext context, String text) {
-  ScaffoldMessenger.of(context)
+void showToast(BuildContext context, String text, {Duration? duration}) {
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  if (messenger == null) return;
+  messenger
     ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(text), duration: VistaMotion.toast));
+    ..showSnackBar(
+      SnackBar(content: Text(text), duration: duration ?? VistaMotion.toast),
+    );
 }
 
 /// Per le schermate che vogliono la fonte corrente.
