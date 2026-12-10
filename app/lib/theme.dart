@@ -4,7 +4,7 @@ import 'dart:ui' show PointerDeviceKind;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
+// import 'package:google_fonts/google_fonts.dart';
 
 import 'data/image_cache.dart';
 import 'tokens.dart';
@@ -262,8 +262,16 @@ class NetImage extends StatelessWidget {
 
 // ===== Tema ==================================================================
 
-TextStyle _style(VistaTextSpec s, Color color) => GoogleFonts.getFont(
-  s.family,
+// TextStyle _style(VistaTextSpec s, Color color) => GoogleFonts.getFont(
+//   s.family,
+//   fontSize: s.size,
+//   height: s.lineHeight / s.size,
+//   fontWeight: s.weight,
+//   letterSpacing: s.tracking,
+//   color: color,
+// );
+TextStyle _style(VistaTextSpec s, Color color) => TextStyle(
+  fontFamily: s.family,
   fontSize: s.size,
   height: s.lineHeight / s.size,
   fontWeight: s.weight,

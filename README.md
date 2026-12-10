@@ -192,7 +192,6 @@ tuo indirizzo IP:
 - [TMDB](https://www.themoviedb.org/), solo se inserisci una tua chiave (che gli viene inviata);
 - [epg.lat](https://epg.lat), per la guida TV;
 - GitHub (`raw.githubusercontent.com`, `api.github.com`), per i loghi dei canali;
-- Google Fonts, per scaricare i caratteri.
 
 Non ci sono analisi, pubblicità né segnalazione degli arresti.
 

@@ -125,7 +125,8 @@ Cleared in the full pass: no TLS-bypass (`badCertificateCallback` absent); backu
 |---|---|---|---|
 | S1, S2 | `PlayerPlatform.isStreamUrl` blocks non-network URLs in `openExternal`; VLC gets `--` before the URL | `test/stream_url_test.dart` (opzioni, `file:`, `content:` rifiutati); analyze clean, 42 test OK | not committed |
 | Legal 1 | README section "Privacy" lists every service contacted | read-through | not committed |
+| Legal 1 (fonts) | Bricolage Grotesque and Instrument Sans bundled in `app/assets/fonts`, `google_fonts` removed: no more contact with Google | analyze clean; weight check in a throwaway test | commit on ui-polish |
 
 ## Still open
-- Optional: bundle fonts so Google is never contacted; the same note in the Settings screen.
+- Optional: the same privacy note in the Settings screen.
 - S3, LICENSE file, libmpv licence: owner.
