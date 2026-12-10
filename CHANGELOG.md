@@ -2,6 +2,14 @@
 
 Le versioni seguono [Semantic Versioning](https://semver.org/lang/it/). Le date sono quelle di pubblicazione.
 
+## 2.5.1 (dicembre 2026)
+
+Solo la build di release; nessuna funzione cambia rispetto alla 2.5.0.
+
+### Release
+- APK firmato con una chiave di release e ridotto da 94 a 57 MB: solo ARM a 64 e 32 bit (gli emulatori x86 non sono più supportati), codice offuscato e ridotto (R8).
+- Build Windows con codice offuscato. Nessuna chiave TMDB, nessuna galleria dei componenti né opzioni di sviluppo nei file pubblicati.
+
 ## 2.5.0 (dicembre 2026)
 
 Rifinitura dell'interfaccia, navigazione con le frecce e velocità. Nessuna funzione tolta.
@@ -25,10 +33,6 @@ Rifinitura dell'interfaccia, navigazione con le frecce e velocità. Nessuna funz
 - Avvio più rapido: indice dei loghi dopo il primo fotogramma, cache lette in un isolate, fonti caricate in parallelo.
 - La guida TV non viene rianalizzata quando si nasconde o si rinomina un canale; l'indice della guida si calcola in un isolate.
 - Meno ridisegni: un solo aggiornamento dei fuochi per fotogramma, il player non si ricostruisce a ogni cambio canale, il player film ridisegna solo la barra ogni secondo, righe della guida isolate.
-
-### Release
-- APK firmato con una chiave di release e ridotto da 94 a 57 MB: solo ARM a 64 e 32 bit (gli emulatori x86 non sono più supportati), codice offuscato e ridotto (R8).
-- Build Windows con codice offuscato. Nessuna chiave TMDB, nessuna galleria dei componenti né opzioni di sviluppo nei file pubblicati.
 
 ### Codice
 - `channel_settings_screen.dart` diviso in quattro file senza cambiare il comportamento.
