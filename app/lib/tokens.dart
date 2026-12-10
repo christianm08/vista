@@ -256,6 +256,9 @@ abstract final class VistaSize {
   static const channelRowLogo = 48.0;
   static const channelHeaderLogo = 88.0;
 
+  /// Colonna delle categorie nella gestione canali (schermi larghi).
+  static const categoryColumn = 300.0;
+
   /// Casella di un logo da scegliere nella modifica del canale.
   static const logoChoice = 96.0;
   static const playerOptions = 400.0;
