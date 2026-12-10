@@ -218,6 +218,7 @@ class PipView extends StatelessWidget {
             child: VistaIconButton(
               icon: Icons.open_in_full_rounded,
               tooltip: 'Torna alla finestra normale (Esc)',
+              fill: VistaScrims.onVideo,
               onPressed: PlayerPlatform.exitPip,
             ),
           ),

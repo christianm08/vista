@@ -110,6 +110,11 @@ class _PlayerOptionsPanelState extends State<PlayerOptionsPanel> {
             ),
             AnimatedPositioned(
               duration: duration,
+              onEnd: () {
+                if (!widget.open && mounted) {
+                  setState(() => _shown = const []);
+                }
+              },
               curve: open ? VistaMotion.enter : VistaMotion.exit,
               right: open ? 0 : -width,
               top: 0,

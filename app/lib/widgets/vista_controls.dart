@@ -110,10 +110,13 @@ class VistaIconButton extends StatefulWidget {
     required this.onPressed,
     this.autofocus = false,
     this.focusNode,
+    this.fill = VistaColors.surfaceHigh,
   });
 
   final IconData icon;
   final String tooltip;
+
+  final Color fill;
   final VoidCallback? onPressed;
   final bool autofocus;
   final FocusNode? focusNode;
@@ -143,10 +146,10 @@ class _VistaIconButtonState extends State<VistaIconButton> {
           autofocus: widget.autofocus,
           focusNode: widget.focusNode,
           statesController: _states,
-          style: const ButtonStyle(
-            backgroundColor: WidgetStatePropertyAll(VistaColors.surfaceHigh),
-            foregroundColor: WidgetStatePropertyAll(VistaColors.text),
-            minimumSize: WidgetStatePropertyAll(size),
+          style: ButtonStyle(
+            backgroundColor: WidgetStatePropertyAll(widget.fill),
+            foregroundColor: const WidgetStatePropertyAll(VistaColors.text),
+            minimumSize: const WidgetStatePropertyAll(size),
             fixedSize: WidgetStatePropertyAll(size),
             padding: WidgetStatePropertyAll(EdgeInsets.zero),
             shape: WidgetStatePropertyAll(CircleBorder()),
