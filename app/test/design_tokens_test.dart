@@ -25,6 +25,7 @@ const _migrated = [
   'lib/screens/player_screen.dart',
   'lib/widgets/epg_guide.dart',
   'lib/widgets/live_preview.dart',
+  'lib/screens/multiview_screen.dart',
   'lib/screens/vod_player_screen.dart',
   'lib/widgets/player_chrome.dart',
   'lib/screens/recordings_screen.dart',
@@ -71,6 +72,7 @@ const _allowed = [
   'Duration(seconds: 30)', // orologio della guida
   'Duration(minutes: ', // orari dei programmi
   'Duration(seconds: 12)', // flusso bloccato
+  'Duration(seconds: 15)',
   'Duration(seconds: seconds)',
   'Duration(seconds: 1)',
   'Duration(seconds: 2)', // il video avanza davvero

@@ -241,6 +241,9 @@ abstract final class VistaSize {
   static const playerChannelList = 360.0;
   static const playerChannelRow = 64.0;
   static const playerChannelLogo = 40.0;
+
+  /// Logo nel riquadro del Multiview che non ha ancora il video.
+  static const multiviewLogo = 48.0;
   static const playerOptions = 400.0;
   static const playerMessage = 420.0;
   static const playerTypedName = 260.0;
