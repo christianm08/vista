@@ -81,6 +81,14 @@ void main() {
     });
   }
 
+  test('EpgGuide con indice calcolato a parte abbina allo stesso modo', () async {
+    final data = await parseXmltv(chunks(utf8.encode(xmltv)));
+    final guide = EpgGuide([data], indexes: [EpgGuide.indexFor(data)]);
+    final rai1 = channel('IT: Rai 1 [4K-Q]', tvgId: 'Rai1.it@HD');
+    expect(guide.nowOn(rai1, now: now)!.title, "L'Eredità");
+    expect(guide.nowOn(channel('Canale 5 FHD'), now: now)!.title, 'Striscia la notizia');
+  });
+
   test('EpgGuide abbina per tvg-id, id semplificato e nome', () async {
     final data = await parseXmltv(chunks(utf8.encode(xmltv)));
     final guide = EpgGuide([data]);

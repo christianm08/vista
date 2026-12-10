@@ -340,7 +340,9 @@ class UserStore extends ChangeNotifier {
     _changed();
   }
 
-  void saveProgress(WatchProgress p) {
+  /// Con [notify] false si salva senza ridisegnare chi ascolta: durante la
+  /// visione le schermate sotto il player non devono rubare tempo al video.
+  void saveProgress(WatchProgress p, {bool notify = true}) {
     if (p.duration <= Duration.zero) return;
     _progress[p.key] = p;
     if (_progress.length > _maxProgress) {
@@ -350,7 +352,7 @@ class UserStore extends ChangeNotifier {
         _progress.remove(o.key);
       }
     }
-    _changed();
+    _changed(notify: notify);
   }
 
   void clearProgress(String key) {
@@ -362,8 +364,8 @@ class UserStore extends ChangeNotifier {
     _changed();
   }
 
-  void _changed() {
-    notifyListeners();
+  void _changed({bool notify = true}) {
+    if (notify) notifyListeners();
     // Durante la visione l'avanzamento arriva spesso: si scrive al massimo
     // ogni 2 secondi.
     _saveTimer?.cancel();

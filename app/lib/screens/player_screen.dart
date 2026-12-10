@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'shell.dart' show showToast;
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -21,7 +22,8 @@ import '../player/platform_player.dart';
 import '../player/stream_picker.dart';
 import '../player/video.dart';
 import 'multiview_screen.dart';
-import 'vod_player_screen.dart' show PlayerBackButton;
+// import 'vod_player_screen.dart' show PlayerBackButton;
+import '../widgets/player_chrome.dart';
 import '../theme.dart';
 
 /// Riproduzione dal vivo a schermo intero con cambio flusso automatico.
@@ -89,6 +91,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   bool _playing = false;
   String? _message;
   int? _height;
+  int? _userSeen;
   DateTime _now = DateTime.now();
 
   late final _number = ChannelNumberEntry(
@@ -118,11 +121,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   void _notify(String text) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(duration: VistaMotion.toast, content: Text(text)),
-      );
+//     ScaffoldMessenger.of(context)
+//       ..hideCurrentSnackBar()
+//       ..showSnackBar(
+//         SnackBar(duration: VistaMotion.toast, content: Text(text)),
+//       );
+    showToast(context, text);
   }
 
   bool _isFavorite(Channel c) => _user.isFavorite(UserKey.channel(c.key));
@@ -141,8 +145,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   void initState() {
     super.initState();
+    PlayerPlatform.enterVideo();
     _user = AppScope.of(context).user;
     _user.addListener(_onUserChanged);
+    _userSeen = Object.hash(_user.picture, _user.favorites.length);
     PlayerPlatform.setAutoPip(true);
     PlayerPlatform.pip.addListener(_onPip);
     PlayerPlatform.canPip().then((v) {
@@ -168,7 +174,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
       ..add(
         _player.stream.height.listen((h) {
           if (h != null && h > 0) _onFrames();
-          if (mounted) setState(() => _height = h);
+          //           if (mounted) setState(() => _height = h);
+          if (mounted && h != _height) setState(() => _height = h);
         }),
       )
       ..add(
@@ -199,7 +206,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   /// Formato dell'immagine cambiato (anche da un altro player).
+  //   void _onUserChanged() {
+  //     if (mounted) setState(() {});
+  //   }
   void _onUserChanged() {
+    final seen = Object.hash(_user.picture, _user.favorites.length);
+    if (seen == _userSeen) return;
+    _userSeen = seen;
     if (mounted) setState(() {});
   }
 
@@ -210,6 +223,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     PlayerPlatform.pip.removeListener(_onPip);
     PlayerPlatform.setAutoPip(false);
     PlayerPlatform.exitPip();
+    PlayerPlatform.exitVideo();
     _watchdog?.cancel();
     _retryTimer?.cancel();
     _number.dispose();
@@ -253,7 +267,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => _user.channelWatched(key),
     );
-    _picker = StreamPicker(_channel.streams);
+    _picker = StreamPicker(_channel.streams, maxRank: screenMaxRank());
     _showBanner();
     _openFresh();
   }
@@ -525,7 +539,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final i = picked == null ? -1 : _channels.indexOf(picked);
     _tuneChannel(i >= 0 ? i : _channelIndex);
     // Dopo l'animazione di ritorno la route è di nuovo in primo piano.
-    Future.delayed(const Duration(milliseconds: 350), _focusRoot);
+    // Future.delayed(const Duration(milliseconds: 350), _focusRoot);
+    Future.delayed(VistaMotion.sharedElement, _focusRoot);
   }
 
   List<PlayerOptionSection> _optionSections() => liveOptionSections(
@@ -781,19 +796,22 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
   }
 
-  Widget _buildMessage() {
-    return Center(
-      child: Container(
-        padding: const EdgeInsets.all(VistaSpace.s24),
-        decoration: BoxDecoration(
-          color: VistaColors.surface,
-          borderRadius: BorderRadius.circular(VistaRadius.panel),
-        ),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: VistaSize.playerMessage),
-          child: Text(_message!, textAlign: TextAlign.center),
-        ),
-      ),
-    );
-  }
+  // Versione precedente di _buildMessage (ora PlayerMessage):
+  //   Widget _buildMessage() {
+  //     return Center(
+  //       child: Container(
+  //         padding: const EdgeInsets.all(VistaSpace.s24),
+  //         decoration: BoxDecoration(
+  //           color: VistaColors.surface,
+  //           borderRadius: BorderRadius.circular(VistaRadius.panel),
+  //         ),
+  //         child: ConstrainedBox(
+  //           constraints: const BoxConstraints(maxWidth: VistaSize.playerMessage),
+  //           child: Text(_message!, textAlign: TextAlign.center),
+  //         ),
+  //       ),
+  //     );
+  //   }
+
+  Widget _buildMessage() => PlayerMessage(_message!);
 }

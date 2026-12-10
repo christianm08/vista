@@ -104,6 +104,14 @@ class _VistaRowState extends State<VistaRow> {
   }
 
   void _itemFocused(int index, Key key) {
+    if (!_inside) {
+      _inside = true;
+      final entry = _entryNode();
+      if (entry != null && !entry.hasPrimaryFocus && !_isKeyed(entry, key)) {
+        entry.requestFocus();
+        return;
+      }
+    }
     _remembered = key;
     if (!_scroll.hasClients) return;
     final p = _scroll.position;
@@ -137,18 +145,50 @@ class _VistaRowState extends State<VistaRow> {
     }
   }
 
-  /// Il fuoco entra nella riga da fuori: torna sull'ultimo elemento visto.
-  void _rowFocusChanged(bool has) {
-    if (!has) return;
-    final slot = _remembered == null ? null : _slots[_remembered];
-    final primary = FocusManager.instance.primaryFocus;
-    if (slot == null || slot.context == null || primary == null) return;
-    if (primary == slot || primary.ancestors.contains(slot)) return;
-    final target = slot.descendants
+  bool _inside = false;
+
+  FocusNode? _focusableOf(Key? key) {
+    final slot = key == null ? null : _slots[key];
+    if (slot == null || slot.context == null) return null;
+    return slot.descendants
         .where((n) => n.canRequestFocus && !n.skipTraversal)
         .firstOrNull;
-    target?.requestFocus();
   }
+
+  bool _isKeyed(FocusNode node, Key key) {
+    final slot = _slots[key];
+    return slot != null && node.ancestors.contains(slot);
+  }
+
+  FocusNode? _entryNode() {
+    final remembered = _focusableOf(_remembered);
+    if (remembered != null) return remembered;
+    if (!_scroll.hasClients || !_scroll.position.hasContentDimensions) {
+      return null;
+    }
+    final first = (_scroll.position.pixels / _extent).round().clamp(
+      0,
+      widget.itemCount - 1,
+    );
+    return _focusableOf(widget.itemKey(first));
+  }
+
+  /// Il fuoco entra nella riga da fuori: torna sull'ultimo elemento visto.
+  void _rowFocusChanged(bool has) {
+    if (!has) _inside = false;
+  }
+
+  // void _rowFocusChanged(bool has) {
+  //   if (!has) return;
+  //   final slot = _remembered == null ? null : _slots[_remembered];
+  //   final primary = FocusManager.instance.primaryFocus;
+  //   if (slot == null || slot.context == null || primary == null) return;
+  //   if (primary == slot || primary.ancestors.contains(slot)) return;
+  //   final target = slot.descendants
+  //       .where((n) => n.canRequestFocus && !n.skipTraversal)
+  //       .firstOrNull;
+  //   target?.requestFocus();
+  // }
 
   int? _indexOf(Key key) {
     for (var i = 0; i < widget.itemCount; i++) {
@@ -393,25 +433,27 @@ class _VistaRowsPageState extends State<VistaRowsPage> {
         ],
       ),
     );
-    return FocusTraversalGroup(
-      policy: VistaTraversalPolicy(),
-      child: widget.header == null
-          ? ClipRect(clipper: const _TopClipper(), child: rows)
-          : Stack(
-              children: [
-                Positioned.fill(
-                  top: widget.headerHeight,
-                  child: ClipRect(clipper: const _TopClipper(), child: rows),
-                ),
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  top: 0,
-                  height: widget.headerHeight,
-                  child: widget.header!,
-                ),
-              ],
-            ),
+    return VistaScrollManaged(
+      child: FocusTraversalGroup(
+        policy: VistaTraversalPolicy(),
+        child: widget.header == null
+            ? ClipRect(clipper: const _TopClipper(), child: rows)
+            : Stack(
+                children: [
+                  Positioned.fill(
+                    top: widget.headerHeight,
+                    child: ClipRect(clipper: const _TopClipper(), child: rows),
+                  ),
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    top: 0,
+                    height: widget.headerHeight,
+                    child: widget.header!,
+                  ),
+                ],
+              ),
+      ),
     );
   }
 }

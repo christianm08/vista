@@ -11,6 +11,7 @@ import '../widgets/vista_cards.dart';
 import '../widgets/vista_controls.dart';
 import '../widgets/vista_detail.dart';
 import '../widgets/vista_row.dart';
+import 'shell.dart' show showToast;
 
 /// Scheda di un film o di una serie della lista IPTV: backdrop, titolo,
 /// metadati, azioni, dove altro si guarda e, per le serie, stagioni ed
@@ -186,18 +187,22 @@ class _TitleScreenState extends State<TitleScreen> {
   void _toggleList() {
     final user = AppScope.of(context).user;
     user.toggleFavorite(_key);
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          duration: VistaMotion.toast,
-          content: Text(
-            user.isFavorite(_key)
-                ? 'Aggiunto alla tua lista'
-                : 'Tolto dalla tua lista',
-          ),
-        ),
-      );
+//     ScaffoldMessenger.of(context)
+//       ..hideCurrentSnackBar()
+//       ..showSnackBar(
+//         SnackBar(
+//           duration: VistaMotion.toast,
+//           content: Text(
+//             user.isFavorite(_key)
+//                 ? 'Aggiunto alla tua lista'
+//                 : 'Tolto dalla tua lista',
+//           ),
+//         ),
+//       );
+    showToast(
+      context,
+      user.isFavorite(_key) ? 'Aggiunto alla mia lista' : 'Tolto dalla mia lista',
+    );
   }
 
   @override
@@ -266,7 +271,8 @@ class _TitleScreenState extends State<TitleScreen> {
         : (m?.rating ?? s?.rating ?? '');
     final seasons = _episodes == null || _seasons.isEmpty
         ? null
-        : (_seasons.length == 1 ? '1 stagione' : '${_seasons.length} stagioni');
+        // : (_seasons.length == 1 ? '1 stagione' : '${_seasons.length} stagioni');
+        : plural(_seasons.length, 'stagione', 'stagioni');
     return metaLine([
       if (year != null) '$year',
       ?seasons,
@@ -298,7 +304,8 @@ class _TitleScreenState extends State<TitleScreen> {
       // Finché Riproduci è spento (episodi in arrivo) il fuoco sta qui.
       autofocus: !_isMovie && _startEpisode(user) == null,
       icon: fav ? Icons.bookmark_rounded : Icons.bookmark_add_outlined,
-      label: fav ? 'Nella tua lista' : 'La mia lista',
+      // label: fav ? 'Nella tua lista' : 'La mia lista',
+      label: fav ? 'Nella mia lista' : 'La mia lista',
       onPressed: _toggleList,
     );
   }

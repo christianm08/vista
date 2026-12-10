@@ -263,13 +263,23 @@ class SourceStore {
     _sources = await _readSources();
     if (_sources.isEmpty) return null;
     final errors = <String>[];
-    for (final s in _sources) {
-      try {
-        if (!await _loadCached(s)) await _download(s);
-      } on SourceException catch (e) {
-        errors.add('${s.displayName}: ${e.message}');
-      }
-    }
+    //     for (final s in _sources) {
+    //       try {
+    //         if (!await _loadCached(s)) await _download(s);
+    //       } on SourceException catch (e) {
+    //         errors.add('${s.displayName}: ${e.message}');
+    //       }
+    //     }
+    await Future.wait([
+      for (final s in _sources)
+        () async {
+          try {
+            if (!await _loadCached(s)) await _download(s);
+          } on SourceException catch (e) {
+            errors.add('${s.displayName}: ${e.message}');
+          }
+        }(),
+    ]);
     if (_parts.isEmpty) {
       throw SourceException(
         errors.isEmpty ? 'Nessun contenuto nelle fonti salvate.' : errors.first,
@@ -318,14 +328,51 @@ class SourceStore {
   Future<bool> _loadCached(VistaSource s) async {
     final f = await _cacheOf(s);
     if (!await f.exists()) return false;
-    _parts[s.id] = await _build(s, await f.readAsString());
+    //     _parts[s.id] = await _build(s, await f.readAsString());
+    //     return true;
+    //   }
+    _parts[s.id] = await _buildFromFile(s, f.path);
     return true;
+  }
+
+  /// Come [_build], ma il file lo legge l'isolate: il testo (decine di MB)
+  /// non passa dal thread dell'interfaccia.
+  Future<Catalog> _buildFromFile(VistaSource s, String path) {
+    final merges = prefs.merges;
+    return switch (s) {
+      M3uSource() => Isolate.run(
+        () => buildM3uCatalog(
+          parseM3u(File(path).readAsStringSync()),
+          merges: merges,
+        ),
+      ),
+      XtreamSource() => _xtreamFromFile(path, s, merges),
+    };
+  }
+
+  static Future<Catalog> _xtreamFromFile(
+    String path,
+    XtreamSource s,
+    Map<String, String> merges,
+  ) {
+    final creds = s.credentials;
+    final ext = s.liveExtension;
+    return Isolate.run(
+      () => buildXtreamCatalog(
+        XtreamData.fromJson(
+          jsonDecode(File(path).readAsStringSync()) as Map<String, dynamic>,
+        ),
+        creds,
+        liveExtension: ext,
+        merges: merges,
+      ),
+    );
   }
 
   Future<Catalog> _build(VistaSource s, String cached) => switch (s) {
     M3uSource() => _isolateM3u(cached, prefs.merges),
-    XtreamSource() => _isolateXtream(
-      XtreamData.fromJson(jsonDecode(cached) as Map<String, dynamic>),
+    XtreamSource() => isolateXtream(
+      cached,
       s.credentials,
       s.liveExtension,
       prefs.merges,
@@ -345,7 +392,7 @@ class SourceStore {
         final data = await _xtream(
           XtreamClient(credentials, (u) => _get(u, s.userAgent)).fetchData,
         );
-        await _store(s, jsonEncode(data.toJson()));
+        await _store(s, await isolateEncode(data));
     }
   }
 
@@ -609,13 +656,26 @@ class SourceStore {
   static Future<Catalog> _isolateM3u(String text, Map<String, String> merges) =>
       Isolate.run(() => buildM3uCatalog(parseM3u(text), merges: merges));
 
-  static Future<Catalog> _isolateXtream(
-    XtreamData data,
+  // Statiche e testate: una funzione che cattura lo store fa fallire
+  // Isolate.run solo a runtime, e l'aggiornamento si ferma senza avvisi.
+  @visibleForTesting
+  static Future<String> isolateEncode(XtreamData data) =>
+      Isolate.run(() => jsonEncode(data.toJson()));
+
+  /// Anche il JSON della cache (diversi MB con molti film) si legge nell'isolate.
+  @visibleForTesting
+  static Future<Catalog> isolateXtream(
+    String cached,
     XtreamCredentials creds,
     String ext,
     Map<String, String> merges,
   ) => Isolate.run(
-    () => buildXtreamCatalog(data, creds, liveExtension: ext, merges: merges),
+    () => buildXtreamCatalog(
+      XtreamData.fromJson(jsonDecode(cached) as Map<String, dynamic>),
+      creds,
+      liveExtension: ext,
+      merges: merges,
+    ),
   );
 
   static Catalog _withPrefs(Catalog c, ChannelPrefs prefs) => Catalog(

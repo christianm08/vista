@@ -111,7 +111,8 @@ enum RecordQuality {
 /// Cosa fare quando le registrazioni arrivano al limite di spazio.
 enum WhenFull {
   stop('Ferma la registrazione'),
-  deleteOldest('Cancella le più vecchie');
+  // deleteOldest('Cancella le più vecchie');
+  deleteOldest('Elimina le più vecchie');
 
   const WhenFull(this.label);
   final String label;

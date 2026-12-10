@@ -46,6 +46,8 @@ class EpgStore {
   Future<void>? _settings;
   int _generation = 0;
 
+  String? _loadedUris;
+
   void dispose() => sources.library.removeListener(_onLibrary);
 
   Future<void> _ensureSettings() => _settings ??= _readSettings();
@@ -123,6 +125,13 @@ class EpgStore {
 
   void _onLibrary() {
     final lib = sources.library.value;
+    if (lib != null &&
+        lib.catalog.live.channels.isNotEmpty &&
+        _loadedUris != null &&
+        !guide.value.isEmpty &&
+        _loadedUris == urisFor(lib).join('|')) {
+      return;
+    }
     final gen = ++_generation;
     if (lib == null || lib.catalog.live.channels.isEmpty) {
       guide.value = EpgGuide.empty;
@@ -149,6 +158,7 @@ class EpgStore {
 
     // 1. Subito quello che c'è in cache.
     await _publish(gen, uris, files);
+    if (gen == _generation) _loadedUris = uris.join('|');
 
     // 2. Poi riscarica i file vecchi o di un'altra fonte.
     var changed = false;
@@ -167,30 +177,51 @@ class EpgStore {
     final shift = this.shift.value;
     final custom = customUri.value != null;
     final data = <EpgData>[];
+    final indexes = <Map<String, List<String>>>[];
     for (var i = 0; i < files.length; i++) {
       final f = files[i];
       if (!await f.exists() || !await _sameSource(f, uris[i])) {
         data.add(EpgData.empty);
+        indexes.add(const {});
         continue;
       }
       final path = f.path;
+      //       try {
+      //         data.add(
+      //           await Isolate.run(
+      //             () => parseXmltv(
+      //               File(path).openRead(),
+      //               from: from,
+      //               to: to,
+      //               shift: shift,
+      //             ),
+      //           ),
+      //         );
+      //       } catch (_) {
+      //         data.add(EpgData.empty);
+      //       }
+      //     }
+
       try {
-        data.add(
-          await Isolate.run(
-            () => parseXmltv(
-              File(path).openRead(),
-              from: from,
-              to: to,
-              shift: shift,
-            ),
-          ),
-        );
+        final (d, index) = await Isolate.run(() async {
+          final parsed = await parseXmltv(
+            File(path).openRead(),
+            from: from,
+            to: to,
+            shift: shift,
+          );
+          return (parsed, EpgGuide.indexFor(parsed));
+        });
+        data.add(d);
+        indexes.add(index);
       } catch (_) {
         data.add(EpgData.empty);
+        indexes.add(const {});
       }
     }
     if (gen != _generation) return;
-    guide.value = EpgGuide(data);
+    // guide.value = EpgGuide(data);
+    guide.value = EpgGuide(data, indexes: indexes);
     status.value = _describe(data, custom: custom);
   }
 

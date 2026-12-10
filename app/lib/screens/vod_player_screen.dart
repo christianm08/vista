@@ -13,6 +13,10 @@ import '../player/options_panel.dart';
 import '../player/platform_player.dart';
 import '../player/video.dart';
 import '../theme.dart';
+import '../widgets/player_chrome.dart';
+import '../widgets/vista_cards.dart';
+import '../widgets/vista_controls.dart';
+import 'shell.dart' show VistaLoading, showToast;
 
 /// Un film o un episodio da riprodurre.
 class VodItem {
@@ -66,7 +70,9 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
   final _focus = FocusNode(debugLabel: 'vod');
 
   late int _index = widget.initialIndex;
+  //   Duration _position = Duration.zero;
   Duration _position = Duration.zero;
+  final _tick = ValueNotifier<int>(0);
   Duration _duration = Duration.zero;
   bool _playing = false;
   bool _buffering = true;
@@ -104,12 +110,14 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
         image: _item.image,
         seriesId: _item.seriesId,
       ),
+      notify: force,
     );
   }
 
   @override
   void initState() {
     super.initState();
+    PlayerPlatform.enterVideo();
     _user = AppScope.of(context).user;
     PlayerPlatform.setAutoPip(true);
     PlayerPlatform.pip.addListener(_onPip);
@@ -124,7 +132,8 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
           // quando cambia il secondo mostrato (o dopo un salto).
           final redraw = p.inSeconds != _position.inSeconds;
           _position = p;
-          if (redraw) setState(() {});
+          //           if (redraw) setState(() {});
+          if (redraw) _tick.value++;
           if (_playing) _saveProgress();
         }),
       )
@@ -179,10 +188,12 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
 
   @override
   void dispose() {
+    _tick.dispose();
     // Dopo lo smontaggio: chi ascolta (la home) può ridisegnarsi senza
     // toccare un albero bloccato.
     Future.microtask(() => _saveProgress(force: true));
     _overlayTimer?.cancel();
+    PlayerPlatform.exitVideo();
     PlayerPlatform.pip.removeListener(_onPip);
     PlayerPlatform.setAutoPip(false);
     PlayerPlatform.exitPip();
@@ -207,14 +218,12 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
     _player.pause();
     final ok = await PlayerPlatform.openExternal(_item.url, _item.title);
     if (!ok && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            Platform.isWindows
-                ? 'Installa VLC per aprire i titoli con un altro player.'
-                : 'Nessun altro player installato.',
-          ),
-        ),
+      // ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(...)));
+      showToast(
+        context,
+        Platform.isWindows
+            ? 'Installa VLC per aprire i titoli con un altro player.'
+            : 'Nessun altro player installato.',
       );
     }
   }
@@ -279,7 +288,9 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
     if (target < Duration.zero) target = Duration.zero;
     if (target > _duration) target = _duration - const Duration(seconds: 1);
     _player.seek(target);
-    setState(() => _position = target);
+    //     setState(() => _position = target);
+    _position = target;
+    _tick.value++;
     _showOverlay();
   }
 
@@ -393,28 +404,38 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
                   fit: StackFit.expand,
                   children: [
                     formattedVideo(_video, _user?.picture ?? PictureFormat.fit),
-                    if (_buffering && _error == null)
-                      const Center(child: CircularProgressIndicator()),
-                    if (_error != null) _message(_error!),
+                    // if (_buffering && _error == null)
+                    //   const Center(child: CircularProgressIndicator()),
+                    if (_buffering && _error == null) const VistaLoading(),
+                    // if (_error != null) _message(_error!),
+                    if (_error != null) PlayerMessage(_error!),
                     AnimatedOpacity(
                       opacity: _overlay ? 1 : 0,
-                      duration: VistaMotion.overlayFade,
-                      child: IgnorePointer(
-                        ignoring: !_overlay,
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            _controls(),
-                            if (!Device.isTv)
+                      // duration: VistaMotion.overlayFade,
+                      duration: VistaMotion.fade(
+                        context,
+                        VistaMotion.overlayFade,
+                      ),
+                      curve: VistaMotion.overlayCurve,
+                      child: ExcludeFocus(
+                        excluding: !_overlay,
+                        child: IgnorePointer(
+                          ignoring: !_overlay,
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              _controls(),
+                              if (!Device.isTv)
+                                const Align(
+                                  alignment: Alignment.topLeft,
+                                  child: PlayerBackButton(),
+                                ),
                               const Align(
-                                alignment: Alignment.topLeft,
-                                child: PlayerBackButton(),
+                                alignment: Alignment.topRight,
+                                child: FullScreenButton(),
                               ),
-                            const Align(
-                              alignment: Alignment.topRight,
-                              child: FullScreenButton(),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -465,47 +486,150 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
     );
   }
 
-  Widget _message(String text) => Center(
-    child: VistaPanel(
-      padding: const EdgeInsets.all(24),
-      fill: VistaScrims.onVideo,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 460),
-        child: Text(text, textAlign: TextAlign.center),
-      ),
-    ),
-  );
+  // Versione precedente di _message e _controls (icone con GestureDetector, valori a mano):
+  //   Widget _message(String text) => Center(
+  //     child: VistaPanel(
+  //       padding: const EdgeInsets.all(24),
+  //       fill: VistaScrims.onVideo,
+  //       child: ConstrainedBox(
+  //         constraints: const BoxConstraints(maxWidth: 460),
+  //         child: Text(text, textAlign: TextAlign.center),
+  //       ),
+  //     ),
+  //   );
+  //
+  //   Widget _controls() {
+  //     final t = Theme.of(context).textTheme;
+  //     final wide = MediaQuery.sizeOf(context).width >= 900;
+  //     final total = _duration.inMilliseconds;
+  //     final progress = total == 0 ? 0.0 : _position.inMilliseconds / total;
+  //     return SafeArea(
+  //       child: Padding(
+  //         padding: EdgeInsets.all(wide ? 40 : 16),
+  //         child: Align(
+  //           alignment: Alignment.bottomCenter,
+  //           child: VistaPanel(
+  //             radius: VistaRadius.card,
+  //             fill: VistaScrims.onVideo,
+  //             padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
+  //             child: Column(
+  //               mainAxisSize: MainAxisSize.min,
+  //               crossAxisAlignment: CrossAxisAlignment.start,
+  //               children: [
+  //                 Row(
+  //                   children: [
+  //                     GestureDetector(
+  //                       onTap: _togglePlay,
+  //                       child: Icon(
+  //                         _playing
+  //                             ? Icons.pause_rounded
+  //                             : Icons.play_arrow_rounded,
+  //                         size: 40,
+  //                       ),
+  //                     ),
+  //                     const SizedBox(width: 12),
+  //                     Expanded(
+  //                       child: Column(
+  //                         crossAxisAlignment: CrossAxisAlignment.start,
+  //                         children: [
+  //                           Text(
+  //                             _item.title,
+  //                             maxLines: 1,
+  //                             overflow: TextOverflow.ellipsis,
+  //                             style: t.titleLarge?.copyWith(
+  //                               fontWeight: FontWeight.w800,
+  //                             ),
+  //                           ),
+  //                           if (_item.subtitle.isNotEmpty)
+  //                             Text(
+  //                               _item.subtitle,
+  //                               maxLines: 1,
+  //                               overflow: TextOverflow.ellipsis,
+  //                               style: t.bodySmall?.copyWith(
+  //                                 color: VistaColors.textSecondary,
+  //                               ),
+  //                             ),
+  //                         ],
+  //                       ),
+  //                     ),
+  //                     GestureDetector(
+  //                       onTap: _openTracks,
+  //                       child: const Padding(
+  //                         padding: EdgeInsets.only(left: 12),
+  //                         child: Icon(Icons.subtitles_outlined, size: 28),
+  //                       ),
+  //                     ),
+  //                     if (_hasNext)
+  //                       GestureDetector(
+  //                         onTap: () => _openAt(_index + 1),
+  //                         child: const Padding(
+  //                           padding: EdgeInsets.only(left: 12),
+  //                           child: Icon(Icons.skip_next_rounded, size: 32),
+  //                         ),
+  //                       ),
+  //                   ],
+  //                 ),
+  //                 const SizedBox(height: 14),
+  //                 _SeekBar(progress: progress, onSeek: _seekToFraction),
+  //                 const SizedBox(height: 8),
+  //                 Row(
+  //                   children: [
+  //                     Text(_fmt(_position), style: t.bodySmall),
+  //                     const Spacer(),
+  //                     if (wide)
+  //                       Text(
+  //                         '◀ ▶ 10 s · OK pausa · ▼ audio e sottotitoli',
+  //                         style: t.bodySmall?.copyWith(
+  //                           color: VistaColors.textSecondary,
+  //                         ),
+  //                       ),
+  //                     const Spacer(),
+  //                     Text(
+  //                       _duration == Duration.zero ? '--:--' : _fmt(_duration),
+  //                       style: t.bodySmall,
+  //                     ),
+  //                   ],
+  //                 ),
+  //               ],
+  //             ),
+  //           ),
+  //         ),
+  //       ),
+  //     );
+  //   }
 
   Widget _controls() {
     final t = Theme.of(context).textTheme;
-    final wide = MediaQuery.sizeOf(context).width >= 900;
-    final total = _duration.inMilliseconds;
-    final progress = total == 0 ? 0.0 : _position.inMilliseconds / total;
+    final wide = MediaQuery.sizeOf(context).width >= VistaSize.mediumMinWidth;
+    //     final total = _duration.inMilliseconds;
+    //     final progress = total == 0 ? 0.0 : _position.inMilliseconds / total;
+    //     return SafeArea(
     return SafeArea(
       child: Padding(
-        padding: EdgeInsets.all(wide ? 40 : 16),
+        padding: EdgeInsets.all(wide ? VistaSpace.s48 : VistaSpace.s16),
         child: Align(
           alignment: Alignment.bottomCenter,
           child: VistaPanel(
             radius: VistaRadius.card,
             fill: VistaScrims.onVideo,
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
+            padding: const EdgeInsets.symmetric(
+              horizontal: VistaSpace.s24,
+              vertical: VistaSpace.s16,
+            ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
-                    GestureDetector(
-                      onTap: _togglePlay,
-                      child: Icon(
-                        _playing
-                            ? Icons.pause_rounded
-                            : Icons.play_arrow_rounded,
-                        size: 40,
-                      ),
+                    VistaIconButton(
+                      icon: _playing
+                          ? Icons.pause_rounded
+                          : Icons.play_arrow_rounded,
+                      tooltip: _playing ? 'Pausa' : 'Riproduci',
+                      onPressed: _togglePlay,
                     ),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: VistaSpace.s12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -514,9 +638,7 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
                             _item.title,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: t.titleLarge?.copyWith(
-                              fontWeight: FontWeight.w800,
-                            ),
+                            style: t.titleLarge,
                           ),
                           if (_item.subtitle.isNotEmpty)
                             Text(
@@ -530,43 +652,63 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
                         ],
                       ),
                     ),
-                    GestureDetector(
-                      onTap: _openTracks,
-                      child: const Padding(
-                        padding: EdgeInsets.only(left: 12),
-                        child: Icon(Icons.subtitles_outlined, size: 28),
-                      ),
+                    const SizedBox(width: VistaSpace.s8),
+                    VistaIconButton(
+                      icon: Icons.subtitles_outlined,
+                      tooltip: 'Audio e sottotitoli',
+                      onPressed: _openTracks,
                     ),
-                    if (_hasNext)
-                      GestureDetector(
-                        onTap: () => _openAt(_index + 1),
-                        child: const Padding(
-                          padding: EdgeInsets.only(left: 12),
-                          child: Icon(Icons.skip_next_rounded, size: 32),
-                        ),
+                    if (_hasNext) ...[
+                      const SizedBox(width: VistaSpace.s8),
+                      VistaIconButton(
+                        icon: Icons.skip_next_rounded,
+                        tooltip: 'Episodio successivo',
+                        onPressed: () => _openAt(_index + 1),
                       ),
+                    ],
                   ],
                 ),
-                const SizedBox(height: 14),
-                _SeekBar(progress: progress, onSeek: _seekToFraction),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Text(_fmt(_position), style: t.bodySmall),
-                    const Spacer(),
-                    if (wide)
-                      Text(
-                        '◀ ▶ 10 s · OK pausa · ▼ audio e sottotitoli',
-                        style: t.bodySmall?.copyWith(
-                          color: VistaColors.textSecondary,
+                const SizedBox(height: VistaSpace.s12),
+                //                 _SeekBar(progress: progress, onSeek: _seekToFraction),
+                //                 const SizedBox(height: VistaSpace.s8),
+                //                 Row(
+                //                   children: [
+                //                     Text(_fmt(_position), style: t.bodySmall),
+                ValueListenableBuilder<int>(
+                  valueListenable: _tick,
+                  builder: (_, _, _) {
+                    final total = _duration.inMilliseconds;
+                    final progress = total == 0
+                        ? 0.0
+                        : _position.inMilliseconds / total;
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _SeekBar(progress: progress, onSeek: _seekToFraction),
+                        const SizedBox(height: VistaSpace.s8),
+                        Row(
+                          children: [
+                            Text(_fmt(_position), style: t.bodySmall),
+                            const Spacer(),
+                            if (wide)
+                              Text(
+                                '◀ ▶ 10 s · OK pausa · ▼ audio e sottotitoli',
+                                style: t.bodySmall?.copyWith(
+                                  color: VistaColors.textSecondary,
+                                ),
+                              ),
+                            const Spacer(),
+                            Text(
+                              _duration == Duration.zero
+                                  ? '--:--'
+                                  : _fmt(_duration),
+                              style: t.bodySmall,
+                            ),
+                          ],
                         ),
-                      ),
-                    const Spacer(),
-                    Text(
-                      _duration == Duration.zero ? '--:--' : _fmt(_duration),
-                      style: t.bodySmall,
-                    ),
-                  ],
+                      ],
+                    );
+                  },
                 ),
               ],
             ),
@@ -585,6 +727,68 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
   }
 }
 
+// Versione precedente di _SeekBar (altezze a mano) e di PlayerBackButton (ora in widgets/player_chrome.dart):
+// /// Barra di avanzamento: si tocca o si trascina per saltare.
+// class _SeekBar extends StatelessWidget {
+//   const _SeekBar({required this.progress, required this.onSeek});
+//   final double progress;
+//   final ValueChanged<double> onSeek;
+//
+//   @override
+//   Widget build(BuildContext context) {
+//     return LayoutBuilder(
+//       builder: (context, c) {
+//         void seek(double dx) => onSeek(dx / c.maxWidth);
+//         return GestureDetector(
+//           behavior: HitTestBehavior.opaque,
+//           onTapUp: (d) => seek(d.localPosition.dx),
+//           onHorizontalDragUpdate: (d) => seek(d.localPosition.dx),
+//           child: SizedBox(
+//             height: 20,
+//             child: Center(
+//               child: ClipRRect(
+//                 borderRadius: BorderRadius.circular(VistaRadius.full),
+//                 child: SizedBox(
+//                   height: 6,
+//                   child: Stack(
+//                     fit: StackFit.expand,
+//                     children: [
+//                       const ColoredBox(color: VistaColors.surfaceSelected),
+//                       FractionallySizedBox(
+//                         alignment: Alignment.centerLeft,
+//                         widthFactor: progress.clamp(0.0, 1.0),
+//                         child: const ColoredBox(color: VistaColors.accent),
+//                       ),
+//                     ],
+//                   ),
+//                 ),
+//               ),
+//             ),
+//           ),
+//         );
+//       },
+//     );
+//   }
+// }
+//
+// /// Freccia "Indietro" per mouse e tocco (su TV c'è il tasto del telecomando).
+// class PlayerBackButton extends StatelessWidget {
+//   const PlayerBackButton({super.key});
+//
+//   @override
+//   Widget build(BuildContext context) => SafeArea(
+//     child: Padding(
+//       padding: const EdgeInsets.all(12),
+//       child: IconButton(
+//         tooltip: 'Indietro',
+//         style: IconButton.styleFrom(backgroundColor: VistaScrims.onVideo),
+//         onPressed: () => Navigator.of(context).maybePop(),
+//         icon: const Icon(Icons.arrow_back_rounded),
+//       ),
+//     ),
+//   );
+// }
+
 /// Barra di avanzamento: si tocca o si trascina per saltare.
 class _SeekBar extends StatelessWidget {
   const _SeekBar({required this.progress, required this.onSeek});
@@ -601,47 +805,11 @@ class _SeekBar extends StatelessWidget {
           onTapUp: (d) => seek(d.localPosition.dx),
           onHorizontalDragUpdate: (d) => seek(d.localPosition.dx),
           child: SizedBox(
-            height: 20,
-            child: Center(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(VistaRadius.full),
-                child: SizedBox(
-                  height: 6,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      const ColoredBox(color: VistaColors.surfaceSelected),
-                      FractionallySizedBox(
-                        alignment: Alignment.centerLeft,
-                        widthFactor: progress.clamp(0.0, 1.0),
-                        child: const ColoredBox(color: VistaColors.accent),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
+            height: VistaSize.seekTouch,
+            child: Center(child: VistaProgressBar(progress)),
           ),
         );
       },
     );
   }
-}
-
-/// Freccia "Indietro" per mouse e tocco (su TV c'è il tasto del telecomando).
-class PlayerBackButton extends StatelessWidget {
-  const PlayerBackButton({super.key});
-
-  @override
-  Widget build(BuildContext context) => SafeArea(
-    child: Padding(
-      padding: const EdgeInsets.all(12),
-      child: IconButton(
-        tooltip: 'Indietro',
-        style: IconButton.styleFrom(backgroundColor: VistaScrims.onVideo),
-        onPressed: () => Navigator.of(context).maybePop(),
-        icon: const Icon(Icons.arrow_back_rounded),
-      ),
-    ),
-  );
 }

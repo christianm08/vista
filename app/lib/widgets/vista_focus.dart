@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
@@ -41,13 +44,70 @@ extension on VistaFocusKind {
 class VistaTraversalPolicy extends ReadingOrderTraversalPolicy {
   VistaTraversalPolicy() : super(requestFocusCallback: _focusOnly);
 
+  @override
+  bool inDirection(FocusNode currentNode, TraversalDirection direction) {
+    final scope = currentNode.nearestScope;
+    if (scope != null) invalidateScopeData(scope);
+    return super.inDirection(currentNode, direction);
+  }
+
   static void _focusOnly(
     FocusNode node, {
     ScrollPositionAlignmentPolicy? alignmentPolicy,
     double? alignment,
     Duration? duration,
     Curve? curve,
-  }) => node.requestFocus();
+  }) {
+    node.requestFocus();
+    final context = node.context;
+    if (context == null ||
+        context.getInheritedWidgetOfExactType<_ScrollManaged>() != null) {
+      return;
+    }
+    _revealNearest(context);
+  }
+
+  static void _revealNearest(BuildContext context) {
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.attached) return;
+    final viewport = RenderAbstractViewport.maybeOf(box);
+    final position = Scrollable.maybeOf(context)?.position;
+    if (viewport == null ||
+        position == null ||
+        !position.hasContentDimensions) {
+      return;
+    }
+    const margin = VistaSpace.s16;
+    final top = viewport.getOffsetToReveal(box, 0).offset - margin;
+    final bottom = viewport.getOffsetToReveal(box, 1).offset + margin;
+    final target = (bottom > top ? top : position.pixels.clamp(bottom, top))
+        .clamp(position.minScrollExtent, position.maxScrollExtent);
+    if (target == position.pixels) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      position.jumpTo(target);
+    } else {
+      position.animateTo(
+        target,
+        duration: VistaMotion.rowScroll,
+        curve: VistaMotion.enter,
+      );
+    }
+  }
+}
+
+class _ScrollManaged extends InheritedWidget {
+  const _ScrollManaged({required super.child});
+
+  @override
+  bool updateShouldNotify(_ScrollManaged old) => false;
+}
+
+class VistaScrollManaged extends StatelessWidget {
+  const VistaScrollManaged({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => _ScrollManaged(child: child);
 }
 
 /// Molla che, ferma, vale esattamente il suo obiettivo: a riposo ogni
@@ -325,19 +385,31 @@ class VistaFocusable extends StatefulWidget {
 var _keyboardFocusCount = 0;
 final _keyboardFocusShown = ValueNotifier<bool>(false);
 
+// void _countKeyboardFocus(int delta) {
+//   _keyboardFocusCount += delta;
+//   // Notifica solo quando si passa da "nessuno" a "qualcuno" e viceversa:
+//   // spostando il fuoco non si ricostruiscono tutte le card.
+//   void notify() => _keyboardFocusShown.value = _keyboardFocusCount > 0;
+//   // Durante build e smontaggio (es. si lascia una pagina con una card a
+//   // fuoco) l'albero è bloccato: si notifica a fine frame.
+//   if (SchedulerBinding.instance.schedulerPhase ==
+//       SchedulerPhase.persistentCallbacks) {
+//     SchedulerBinding.instance.addPostFrameCallback((_) => notify());
+//   } else {
+//     notify();
+//   }
+// }
+
+var _focusNotifyQueued = false;
+
 void _countKeyboardFocus(int delta) {
   _keyboardFocusCount += delta;
-  // Notifica solo quando si passa da "nessuno" a "qualcuno" e viceversa:
-  // spostando il fuoco non si ricostruiscono tutte le card.
-  void notify() => _keyboardFocusShown.value = _keyboardFocusCount > 0;
-  // Durante build e smontaggio (es. si lascia una pagina con una card a
-  // fuoco) l'albero è bloccato: si notifica a fine frame.
-  if (SchedulerBinding.instance.schedulerPhase ==
-      SchedulerPhase.persistentCallbacks) {
-    SchedulerBinding.instance.addPostFrameCallback((_) => notify());
-  } else {
-    notify();
-  }
+  if (_focusNotifyQueued) return;
+  _focusNotifyQueued = true;
+  scheduleMicrotask(() {
+    _focusNotifyQueued = false;
+    _keyboardFocusShown.value = _keyboardFocusCount > 0;
+  });
 }
 
 class _VistaFocusableState extends State<VistaFocusable> {
@@ -531,20 +603,22 @@ class VistaCenterOnFocus extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Focus(
-    canRequestFocus: false,
-    skipTraversal: true,
-    onFocusChange: (has) {
-      if (!has) return;
-      Scrollable.ensureVisible(
-        context,
-        alignment: 0.5,
-        duration: MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : VistaMotion.rowScroll,
-        curve: VistaMotion.enter,
-      );
-    },
-    child: child,
+  Widget build(BuildContext context) => VistaScrollManaged(
+    child: Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onFocusChange: (has) {
+        if (!has) return;
+        Scrollable.ensureVisible(
+          context,
+          alignment: 0.5,
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : VistaMotion.rowScroll,
+          curve: VistaMotion.enter,
+        );
+      },
+      child: child,
+    ),
   );
 }

@@ -244,14 +244,15 @@ class _AppShellState extends State<AppShell> {
       return;
     }
     _lastBack = now;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(
-          duration: VistaMotion.toast,
-          content: Text('Premi di nuovo Indietro per uscire'),
-        ),
-      );
+//     ScaffoldMessenger.of(context)
+//       ..hideCurrentSnackBar()
+//       ..showSnackBar(
+//         const SnackBar(
+//           duration: VistaMotion.toast,
+//           content: Text('Premi di nuovo Indietro per uscire'),
+//         ),
+//       );
+    showToast(context, 'Premi di nuovo Indietro per uscire');
   }
 
   // --- interfaccia -----------------------------------------------------------
@@ -359,12 +360,21 @@ class _AppShellState extends State<AppShell> {
                 ),
                 child: child,
               ),
-              child: Focus(
-                canRequestFocus: false,
-                skipTraversal: true,
-                onKeyEvent: _contentKey,
-                // Tablet: niente contenuto sotto la barra di stato.
-                child: SafeArea(bottom: false, left: false, child: _content),
+              //               child: Focus(
+              //                 canRequestFocus: false,
+              //                 skipTraversal: true,
+              //                 onKeyEvent: _contentKey,
+              //                 // Tablet: niente contenuto sotto la barra di stato.
+              //                 child: SafeArea(bottom: false, left: false, child: _content),
+              //               ),
+              child: RepaintBoundary(
+                child: Focus(
+                  canRequestFocus: false,
+                  skipTraversal: true,
+                  onKeyEvent: _contentKey,
+                  // Tablet: niente contenuto sotto la barra di stato.
+                  child: SafeArea(bottom: false, left: false, child: _content),
+                ),
               ),
             ),
           ),
@@ -499,11 +509,49 @@ class EmptyState extends StatelessWidget {
   }
 }
 
+/// Caricamento di una sezione che non ha uno scheletro con le sue misure.
+class VistaLoading extends StatelessWidget {
+  const VistaLoading({super.key, this.label = ''});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const SizedBox(
+            width: VistaSize.spinner,
+            height: VistaSize.spinner,
+            child: CircularProgressIndicator(
+              strokeWidth: VistaSize.spinnerStroke,
+              color: VistaColors.accent,
+            ),
+          ),
+          if (label.isNotEmpty) ...[
+            const SizedBox(height: VistaSpace.s16),
+            Text(
+              label,
+              style: t.bodyMedium?.copyWith(color: VistaColors.textSecondary),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 /// Avvisi brevi in basso.
-void showToast(BuildContext context, String text) {
-  ScaffoldMessenger.of(context)
+void showToast(BuildContext context, String text, {Duration? duration}) {
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  if (messenger == null) return;
+  messenger
     ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(text), duration: VistaMotion.toast));
+    ..showSnackBar(
+      SnackBar(content: Text(text), duration: duration ?? VistaMotion.toast),
+    );
 }
 
 /// Per le schermate che vogliono la fonte corrente.

@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
@@ -12,4 +15,33 @@ import 'package:media_kit_video/media_kit_video.dart';
 /// Gli emulatori Android 16 non creano il contesto OpenGL ES che serve a
 /// `vo=gpu`: lì il video resta nero (sui dispositivi veri funziona). Per
 /// vederlo in emulatore avviarlo con `-gpu swiftshader_indirect`.
-VideoController vistaVideoController(Player player) => VideoController(player);
+VideoController vistaVideoController(Player player) {
+  if (!kIsWeb && Platform.isAndroid) _fastRendering(player);
+  return VideoController(player);
+}
+
+/// Su Android ogni fotogramma passa dalla GPU (`vo=gpu`): i filtri di qualità
+/// di mpv (lanczos, dithering, scala in spazio lineare) fanno perdere
+/// fotogrammi alle Mali delle box TV. Equivale al profilo `fast` di mpv.
+const _fastProps = {
+  'scale': 'bilinear',
+  'dscale': 'bilinear',
+  'cscale': 'bilinear',
+  'dither': 'no',
+  'correct-downscaling': 'no',
+  'linear-downscaling': 'no',
+  'sigmoid-upscaling': 'no',
+  'hdr-compute-peak': 'no',
+};
+
+Future<void> _fastRendering(Player player) async {
+  final p = player.platform;
+  if (p is! NativePlayer) return;
+  for (final e in _fastProps.entries) {
+    try {
+      await p.setProperty(e.key, e.value);
+    } catch (_) {
+      // Un'opzione che questo libmpv non conosce non deve fermare le altre.
+    }
+  }
+}

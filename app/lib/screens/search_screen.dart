@@ -55,14 +55,24 @@ class _SearchScreenState extends State<SearchScreen> {
 
   // Titoli già normalizzati, ricalcolati solo al cambio di catalogo.
   Catalog? _memoFor;
+  List<Movie>? _moviesFor;
+  List<Series>? _seriesFor;
   List<String> _channelText = const [];
   List<String> _movieText = const [];
   List<String> _seriesText = const [];
+
+  // Titoli dei programmi normalizzati una volta sola (migliaia per ricerca).
+  final _programmeText = Expando<String>();
 
   void _memo(Catalog c) {
     if (identical(_memoFor, c)) return;
     _memoFor = c;
     _channelText = [for (final ch in c.live.channels) _fold(ch.name)];
+    if (identical(_moviesFor, c.movies) && identical(_seriesFor, c.series)) {
+      return;
+    }
+    _moviesFor = c.movies;
+    _seriesFor = c.series;
     _movieText = [for (final m in c.movies) _fold(m.title)];
     _seriesText = [for (final s in c.series) _fold(s.title)];
   }
@@ -214,7 +224,9 @@ class _SearchScreenState extends State<SearchScreen> {
         if (ch.hidden) continue;
         for (final p in guide.forChannel(ch, now: now)) {
           if (p.stop.isBefore(now) || p.start.isAfter(until)) continue;
-          if (_matches(_fold(p.title), tokens)) programmes.add((ch, p));
+          if (_matches(_programmeText[p] ??= _fold(p.title), tokens)) {
+            programmes.add((ch, p));
+          }
         }
       }
       programmes.sort((a, b) => a.$2.start.compareTo(b.$2.start));
@@ -429,6 +441,7 @@ class _Keyboard extends StatelessWidget {
     );
 
     return FocusTraversalGroup(
+      policy: VistaTraversalPolicy(),
       child: Wrap(
         // Più dell'anello di fuoco: non copre i tasti vicini.
         spacing: VistaSpace.s8,

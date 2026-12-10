@@ -89,7 +89,8 @@ class VistaBackdrop extends StatelessWidget {
                       ? VistaMotion.reducedFade
                       : VistaMotion.backdropFade,
                   switchInCurve: VistaMotion.standard,
-                  switchOutCurve: VistaMotion.standard,
+                  // switchOutCurve: VistaMotion.standard,
+                  switchOutCurve: const Threshold(0),
                   layoutBuilder: (current, previous) => Stack(
                     fit: StackFit.expand,
                     children: [...previous, ?current],

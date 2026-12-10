@@ -3,7 +3,8 @@ import 'package:vista_resolver/vista_resolver.dart';
 
 import '../theme.dart';
 import '../widgets/channel_logo.dart';
-import '../widgets/focus_card.dart';
+// import '../widgets/focus_card.dart';
+import '../widgets/vista_focus.dart';
 
 /// Elenco dei canali sopra il video (OK nel player): si cambia canale senza
 /// uscire.
@@ -126,60 +127,74 @@ class LiveChannelList extends StatelessWidget {
     return Padding(
       // Lo spazio sotto è più largo di quanto sporge l'anello.
       padding: const EdgeInsets.only(bottom: VistaSpace.s8),
-      child: FocusCard(
+      // child: FocusCard(
+      // focusNode: playing ? currentFocus : null,
+      // radius: VistaRadius.chip,
+      // focusScale: 1.0,
+      // // Il canale in onda: un gradino più chiaro, come nella guida.
+      // fill: playing ? VistaColors.surfaceHigh : VistaColors.surface,
+      // padding: const EdgeInsets.symmetric(horizontal: VistaSpace.s8),
+      // onTap: () => onPick(i),
+      // onLongPress: () => onToggleFavorite(c),
+      child: VistaFocusable(
         focusNode: playing ? currentFocus : null,
+        kind: VistaFocusKind.flat,
         radius: VistaRadius.chip,
-        focusScale: 1.0,
         // Il canale in onda: un gradino più chiaro, come nella guida.
         fill: playing ? VistaColors.surfaceHigh : VistaColors.surface,
-        padding: const EdgeInsets.symmetric(horizontal: VistaSpace.s8),
+        activeFill: VistaColors.surfaceSelected,
         onTap: () => onPick(i),
         onLongPress: () => onToggleFavorite(c),
-        child: Row(
-          children: [
-            SizedBox(
-              width: VistaSize.guideNumber,
-              child: Text(
-                '${c.number}',
-                style: t.labelLarge?.copyWith(
-                  color: playing ? VistaColors.text : VistaColors.textSecondary,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: VistaSpace.s8),
+          child: Row(
+            children: [
+              SizedBox(
+                width: VistaSize.guideNumber,
+                child: Text(
+                  '${c.number}',
+                  style: t.labelLarge?.copyWith(
+                    color: playing
+                        ? VistaColors.text
+                        : VistaColors.textSecondary,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
               ),
-            ),
-            ChannelLogo(channel: c, size: VistaSize.playerChannelLogo),
-            const SizedBox(width: VistaSpace.s12),
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    c.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: t.titleSmall,
-                  ),
-                  if (onNow != null)
+              ChannelLogo(channel: c, size: VistaSize.playerChannelLogo),
+              const SizedBox(width: VistaSpace.s12),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     Text(
-                      onNow.title,
+                      c.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: t.bodySmall?.copyWith(
-                        color: VistaColors.textSecondary,
-                      ),
+                      style: t.titleSmall,
                     ),
-                ],
+                    if (onNow != null)
+                      Text(
+                        onNow.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: t.bodySmall?.copyWith(
+                          color: VistaColors.textSecondary,
+                        ),
+                      ),
+                  ],
+                ),
               ),
-            ),
-            if (isFavorite(c))
-              const Icon(
-                Icons.star_rounded,
-                size: VistaSize.iconSmall,
-                color: VistaColors.textSecondary,
-                semanticLabel: 'Preferito',
-              ),
-          ],
+              if (isFavorite(c))
+                const Icon(
+                  Icons.star_rounded,
+                  size: VistaSize.iconSmall,
+                  color: VistaColors.textSecondary,
+                  semanticLabel: 'Preferito',
+                ),
+            ],
+          ),
         ),
       ),
     );

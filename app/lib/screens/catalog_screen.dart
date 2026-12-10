@@ -85,7 +85,8 @@ class _CatalogScreenState extends State<CatalogScreen> {
   String _group = _all;
   _Sort _sort = _Sort.recent;
 
-  Catalog? _memoFor;
+  // Catalog? _memoFor;
+  Object? _memoFor;
   List<_Item> _items = const [];
   List<(String, int)> _groups = const [];
 
@@ -99,8 +100,10 @@ class _CatalogScreenState extends State<CatalogScreen> {
   String get _title => _movies ? 'Film' : 'Serie TV';
 
   void _memo(Catalog c) {
-    if (identical(_memoFor, c)) return;
-    _memoFor = c;
+    // if (identical(_memoFor, c)) return;
+    final list = _movies ? c.movies : c.series;
+    if (identical(_memoFor, list)) return;
+    _memoFor = list;
     _shownFor = null;
     _items = _movies
         ? [for (final m in c.movies) _Item.movie(m)]
@@ -341,7 +344,8 @@ class _CatalogScreenState extends State<CatalogScreen> {
                     ),
                     const SizedBox(width: VistaSpace.s12),
                     Text(
-                      items.length == 1 ? '1 titolo' : '${items.length} titoli',
+                      // items.length == 1 ? '1 titolo' : '${items.length} titoli',
+                      plural(items.length, 'titolo', 'titoli'),
                       style: t.labelLarge?.copyWith(
                         color: VistaColors.textSecondary,
                         fontFeatures: const [FontFeature.tabularFigures()],
@@ -454,8 +458,10 @@ class _CatalogScreenState extends State<CatalogScreen> {
                   ? Icons.bookmark_outline_rounded
                   : Icons.movie_outlined,
               title: mine
-                  ? 'La tua lista è vuota'
-                  : 'Niente in questa categoria',
+                  // ? 'La tua lista è vuota'
+                  // : 'Niente in questa categoria',
+                  ? 'La mia lista è vuota'
+                  : 'Nessun titolo in questa categoria',
               message: mine
                   ? 'Tieni premuto su un titolo (o il tasto Menu) per '
                         'aggiungerlo.'
@@ -524,61 +530,63 @@ class _Category extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     final fg = selected ? VistaColors.text : VistaColors.textBody;
-    return Focus(
-      canRequestFocus: false,
-      skipTraversal: true,
-      // Il fuoco non fa scorrere da solo (VistaTraversalPolicy): l'elenco
-      // porta al centro la voce a fuoco.
-      onFocusChange: (has) {
-        if (!has) return;
-        Scrollable.ensureVisible(
-          context,
-          alignment: 0.5,
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : VistaMotion.rowScroll,
-          curve: VistaMotion.enter,
-        );
-      },
-      child: Semantics(
-        selected: selected,
-        child: VistaFocusable(
-          focusNode: focusNode,
-          kind: VistaFocusKind.flat,
-          radius: VistaRadius.chip,
-          fill: selected ? VistaColors.surfaceHigh : VistaColors.transparent,
-          activeFill: VistaColors.surfaceSelected,
-          onTap: onTap,
-          child: SizedBox(
-            height: VistaSize.minTouch,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: VistaSpace.s12),
-              child: Row(
-                children: [
-                  if (icon != null) ...[
-                    Icon(icon, size: VistaSize.iconSmall, color: fg),
-                    const SizedBox(width: VistaSpace.s12),
-                  ],
-                  Expanded(
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: t.labelLarge?.copyWith(
-                        color: fg,
-                        fontWeight: selected ? VistaType.strong : null,
+    return VistaScrollManaged(
+      child: Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        // Il fuoco non fa scorrere da solo (VistaTraversalPolicy): l'elenco
+        // porta al centro la voce a fuoco.
+        onFocusChange: (has) {
+          if (!has) return;
+          Scrollable.ensureVisible(
+            context,
+            alignment: 0.5,
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : VistaMotion.rowScroll,
+            curve: VistaMotion.enter,
+          );
+        },
+        child: Semantics(
+          selected: selected,
+          child: VistaFocusable(
+            focusNode: focusNode,
+            kind: VistaFocusKind.flat,
+            radius: VistaRadius.chip,
+            fill: selected ? VistaColors.surfaceHigh : VistaColors.transparent,
+            activeFill: VistaColors.surfaceSelected,
+            onTap: onTap,
+            child: SizedBox(
+              height: VistaSize.minTouch,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: VistaSpace.s12),
+                child: Row(
+                  children: [
+                    if (icon != null) ...[
+                      Icon(icon, size: VistaSize.iconSmall, color: fg),
+                      const SizedBox(width: VistaSpace.s12),
+                    ],
+                    Expanded(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: t.labelLarge?.copyWith(
+                          color: fg,
+                          fontWeight: selected ? VistaType.strong : null,
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: VistaSpace.s8),
-                  Text(
-                    '$count',
-                    style: t.labelMedium?.copyWith(
-                      color: VistaColors.textSecondary,
-                      fontFeatures: const [FontFeature.tabularFigures()],
+                    const SizedBox(width: VistaSpace.s8),
+                    Text(
+                      '$count',
+                      style: t.labelMedium?.copyWith(
+                        color: VistaColors.textSecondary,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

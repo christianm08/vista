@@ -182,16 +182,19 @@ Future<EpgData> parseXmltv(
 
 /// `20261110203000 +0100` → istante UTC.
 DateTime? parseXmltvTime(String s) {
-  final m = RegExp(r'^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})?\s*([+-]\d{4})?')
-      .firstMatch(s.trim());
+  final m =
+      RegExp(r'^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})?\s*([+-]\d{4})?')
+          .firstMatch(s.trim());
   if (m == null) return null;
   int g(int i) => int.parse(m.group(i)!);
-  var t = DateTime.utc(g(1), g(2), g(3), g(4), g(5), m.group(6) == null ? 0 : g(6));
+  var t =
+      DateTime.utc(g(1), g(2), g(3), g(4), g(5), m.group(6) == null ? 0 : g(6));
   final tz = m.group(7);
   if (tz != null) {
     final sign = tz.startsWith('-') ? -1 : 1;
     final offset = Duration(
-        hours: int.parse(tz.substring(1, 3)), minutes: int.parse(tz.substring(3)));
+        hours: int.parse(tz.substring(1, 3)),
+        minutes: int.parse(tz.substring(3)));
     t = sign > 0 ? t.subtract(offset) : t.add(offset);
   }
   return t;
@@ -199,24 +202,48 @@ DateTime? parseXmltvTime(String s) {
 
 /// Una o più guide in ordine di priorità, con l'abbinamento ai canali.
 class EpgGuide {
-  EpgGuide(this.sources) {
-    for (final s in sources) {
-      final index = <String, List<String>>{};
-      void add(String key, String id) {
-        if (key.isEmpty) return;
-        final ids = index.putIfAbsent(key, () => []);
-        if (!ids.contains(id)) ids.add(id);
-      }
+//   EpgGuide(this.sources) {
+//     for (final s in sources) {
+//       final index = <String, List<String>>{};
+//       void add(String key, String id) {
+//         if (key.isEmpty) return;
+//         final ids = index.putIfAbsent(key, () => []);
+//         if (!ids.contains(id)) ids.add(id);
+//       }
+//
+//       for (final id in {...s.programmes.keys, ...s.names.keys}) {
+//         index.putIfAbsent('#${id.toLowerCase()}', () => [id]);
+//         add(epgIdKey(id), id);
+//         for (final n in s.names[id] ?? const <String>[]) {
+//           add(epgNameKey(n), id);
+//         }
+//       }
+//       _indexes.add(index);
+//     }
+//   }
 
-      for (final id in {...s.programmes.keys, ...s.names.keys}) {
-        index.putIfAbsent('#${id.toLowerCase()}', () => [id]);
-        add(epgIdKey(id), id);
-        for (final n in s.names[id] ?? const <String>[]) {
-          add(epgNameKey(n), id);
-        }
-      }
-      _indexes.add(index);
+  EpgGuide(this.sources, {List<Map<String, List<String>>>? indexes}) {
+    _indexes.addAll(indexes ?? [for (final s in sources) indexFor(s)]);
+  }
+
+  /// Indice chiave → id XMLTV di una guida; costoso con migliaia di canali,
+  /// quindi si può calcolare in un isolate e passarlo al costruttore.
+  static Map<String, List<String>> indexFor(EpgData s) {
+    final index = <String, List<String>>{};
+    void add(String key, String id) {
+      if (key.isEmpty) return;
+      final ids = index.putIfAbsent(key, () => []);
+      if (!ids.contains(id)) ids.add(id);
     }
+
+    for (final id in {...s.programmes.keys, ...s.names.keys}) {
+      index.putIfAbsent('#${id.toLowerCase()}', () => [id]);
+      add(epgIdKey(id), id);
+      for (final n in s.names[id] ?? const <String>[]) {
+        add(epgNameKey(n), id);
+      }
+    }
+    return index;
   }
 
   static final empty = EpgGuide(const []);

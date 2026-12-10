@@ -17,6 +17,7 @@ import '../widgets/vista_cards.dart';
 import '../widgets/vista_controls.dart';
 import 'channel_settings_screen.dart';
 import 'shell.dart';
+import '../widgets/vista_focus.dart';
 
 /// Categorie speciali in cima all'elenco.
 const _all = '\u0000tutti';
@@ -67,7 +68,12 @@ class _LiveScreenState extends State<LiveScreen> {
   void initState() {
     super.initState();
     _clock = Timer.periodic(const Duration(seconds: 30), (_) {
-      if (mounted) setState(() => _now = DateTime.now());
+      // Nascosta (sotto il player) non si ridisegna: il tempo serve al video.
+      // getValuesNotifier legge senza legarsi ai cambi di pagina; al ritorno l'ora
+      // si aggiorna al giro successivo (al massimo 30 s dopo).
+      if (mounted && TickerMode.getValuesNotifier(context).value.enabled) {
+        setState(() => _now = DateTime.now());
+      }
     });
     final user = AppScope.of(context).user;
     // Si parte dai preferiti, se ce ne sono.
@@ -155,7 +161,10 @@ class _LiveScreenState extends State<LiveScreen> {
     setState(() => _previewOn = false);
     await Nav.playChannel(context, list, c);
     if (!mounted) return;
-    setState(() => _previewOn = true);
+    setState(() {
+      _previewOn = true;
+      _now = DateTime.now();
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _gridFocus.context != null) _gridFocus.requestFocus();
     });
@@ -487,7 +496,8 @@ class _LiveScreenState extends State<LiveScreen> {
             child: channels.isEmpty
                 ? const EmptyState(
                     icon: Icons.live_tv_outlined,
-                    title: 'Nessun canale qui',
+                    // title: 'Nessun canale qui',
+                    title: 'Nessun canale in questa categoria',
                     message: 'Scegli un\'altra categoria.',
                   )
                 : Stack(
@@ -585,21 +595,22 @@ class _LiveScreenState extends State<LiveScreen> {
             final (g, n) = groups[i];
             // Il fuoco non fa scorrere da solo (VistaTraversalPolicy): la
             // fila porta in vista il chip a fuoco.
-            return Focus(
-              canRequestFocus: false,
-              skipTraversal: true,
-              onFocusChange: (has) {
-                if (has) {
-                  Scrollable.ensureVisible(
-                    context,
-                    alignment: 0.5,
-                    duration: MediaQuery.disableAnimationsOf(context)
-                        ? Duration.zero
-                        : VistaMotion.rowScroll,
-                    curve: VistaMotion.enter,
-                  );
-                }
-              },
+            // return Focus(
+            // canRequestFocus: false,
+            // skipTraversal: true,
+            // onFocusChange: (has) {
+            // if (has) {
+            // Scrollable.ensureVisible(
+            // context,
+            // alignment: 0.5,
+            // duration: MediaQuery.disableAnimationsOf(context)
+            // ? Duration.zero
+            // : VistaMotion.rowScroll,
+            // curve: VistaMotion.enter,
+            // );
+            // }
+            // },
+            return VistaCenterOnFocus(
               child: VistaChip(
                 focusNode: _chipNode(g),
                 label: layout.compact ? '${names[g]}  $n' : names[g]!,
@@ -644,7 +655,8 @@ class _LiveScreenState extends State<LiveScreen> {
             hasScrollBody: false,
             child: EmptyState(
               icon: Icons.live_tv_outlined,
-              title: 'Nessun canale qui',
+              // title: 'Nessun canale qui',
+              title: 'Nessun canale in questa categoria',
             ),
           )
         else

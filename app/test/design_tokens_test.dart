@@ -6,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 /// non ancora ridisegnate passano solo il controllo su colori e raggi.
 const _migrated = [
   'lib/theme.dart',
-  'lib/widgets/focus_card.dart',
   'lib/widgets/vista_focus.dart',
   'lib/widgets/vista_cards.dart',
   'lib/widgets/vista_row.dart',
@@ -25,6 +24,23 @@ const _migrated = [
   'lib/screens/player_screen.dart',
   'lib/widgets/epg_guide.dart',
   'lib/widgets/live_preview.dart',
+  'lib/screens/channel_list_screen.dart',
+  'lib/screens/channel_edit_screen.dart',
+  'lib/screens/channel_pickers.dart',
+  'lib/screens/channel_admin_common.dart',
+  'lib/screens/multiview_screen.dart',
+  'lib/screens/vod_player_screen.dart',
+  'lib/widgets/player_chrome.dart',
+  'lib/screens/recordings_screen.dart',
+  'lib/widgets/vista_list.dart',
+  'lib/screens/services_screen.dart',
+  'lib/screens/import_screen.dart',
+  'lib/main.dart',
+  'lib/widgets/channel_tile.dart',
+  'lib/widgets/channel_dialogs.dart',
+  'lib/widgets/tmdb_row.dart',
+  'lib/player/live_options.dart',
+  'lib/player/stream_picker.dart',
   'lib/widgets/channel_logo.dart',
   'lib/player/live_banner.dart',
   'lib/player/live_channel_list.dart',
@@ -38,6 +54,10 @@ const _migrated = [
   'lib/screens/shell.dart',
   'lib/widgets/vista_grid.dart',
   'lib/widgets/tv_text_field.dart',
+  'lib/data/parental_store.dart',
+  'lib/data/window_mode.dart',
+  'lib/player/live_recording.dart',
+  'lib/player/platform_player.dart',
 ];
 
 /// Valori scritti a mano che devono stare solo in lib/tokens.dart.
@@ -59,6 +79,9 @@ const _allowed = [
   'Duration(seconds: 30)', // orologio della guida
   'Duration(minutes: ', // orari dei programmi
   'Duration(seconds: 12)', // flusso bloccato
+  'Duration(seconds: 15)',
+  'Duration(seconds: seconds)',
+  'Duration(seconds: 1)',
   'Duration(seconds: 2)', // il video avanza davvero
   'Duration(seconds: 2 * _attempt)', // nuovo tentativo
   'Duration(milliseconds: 350)', // fuoco dopo il ritorno da Multiview

@@ -4,6 +4,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../theme.dart';
+import '../widgets/vista_controls.dart';
+
 /// Schermo intero della finestra su Windows (canale `vista/window` del
 /// runner). Su Android e TV l'app è già a schermo intero: non fa niente.
 abstract final class WindowMode {
@@ -48,18 +51,19 @@ class FullScreenButton extends StatelessWidget {
       valueListenable: WindowMode.fullScreen,
       builder: (context, on, _) => SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: IconButton(
+          padding: const EdgeInsets.all(VistaSpace.s12),
+          // child: IconButton(
+          //   tooltip: on ? 'Esci dallo schermo intero (F11 o Esc)' : 'Schermo intero (F11)',
+          //   style: IconButton.styleFrom(backgroundColor: const Color(0x80000000)),
+          //   onPressed: WindowMode.toggle,
+          //   icon: Icon(on ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded),
+          // ),
+          child: VistaIconButton(
             tooltip: on
                 ? 'Esci dallo schermo intero (F11 o Esc)'
                 : 'Schermo intero (F11)',
-            style: IconButton.styleFrom(
-              backgroundColor: const Color(0x80000000),
-            ),
             onPressed: WindowMode.toggle,
-            icon: Icon(
-              on ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded,
-            ),
+            icon: on ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded,
           ),
         ),
       ),

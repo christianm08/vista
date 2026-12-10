@@ -51,6 +51,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // Calcoli costosi sulle liste grandi, rifatti solo al cambio di catalogo.
   Catalog? _memoFor;
+  List<Movie>? _moviesFor;
+  List<Series>? _seriesFor;
   List<Movie> _recentMovies = const [];
   List<Series> _recentSeries = const [];
   List<(String, List<Movie>)> _movieGroups = const [];
@@ -64,7 +66,12 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     _titles.addListener(_refreshPreview);
     _clock = Timer.periodic(const Duration(seconds: 30), (_) {
-      if (mounted) setState(() => _now = DateTime.now());
+      // Nascosta (sotto il player) non si ridisegna: il tempo serve al video.
+      // getValuesNotifier legge senza legarsi ai cambi di pagina; al ritorno l'ora
+      // si aggiorna al giro successivo (al massimo 30 s dopo).
+      if (mounted && TickerMode.getValuesNotifier(context).value.enabled) {
+        setState(() => _now = DateTime.now());
+      }
     });
   }
 
@@ -85,6 +92,11 @@ class _HomeScreenState extends State<HomeScreen> {
         if (!ch.hidden) ch,
     ];
     _channelsByKey = {for (final ch in _channels) ch.key: ch};
+    if (identical(_moviesFor, c.movies) && identical(_seriesFor, c.series)) {
+      return;
+    }
+    _moviesFor = c.movies;
+    _seriesFor = c.series;
     _moviesById = {for (final m in c.movies) m.id: m};
     _seriesById = {for (final s in c.series) s.id: s};
     // "Aggiunti di recente": per data se la fonte la dà, altrimenti gli
@@ -884,7 +896,9 @@ void toggleMyList(BuildContext context, String key, String title) {
   showToast(
     context,
     user.isFavorite(key)
-        ? '$title aggiunto alla tua lista'
-        : '$title tolto dalla tua lista',
+        // ? '$title aggiunto alla tua lista'
+        // : '$title tolto dalla tua lista',
+        ? '$title aggiunto alla mia lista'
+        : '$title tolto dalla mia lista',
   );
 }

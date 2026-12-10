@@ -46,6 +46,9 @@ abstract final class VistaColors {
   /// Solo testo e icone degli stati di errore.
   static const error = Color(0xFFFF8A7A);
 
+  /// Pallino della registrazione in corso.
+  static const recording = Color(0xFFFF5A5F);
+
   /// L'unica ombra: sotto l'elemento a fuoco.
   static const focusShadow = Color(0x99000000);
 
@@ -150,6 +153,12 @@ abstract final class VistaRadius {
   static const full = 999.0;
 }
 
+/// Opacità fisse.
+abstract final class VistaOpacity {
+  /// Elemento presente ma spento (canale nascosto).
+  static const dim = 0.45;
+}
+
 /// Misure dei componenti (dimensioni, non spaziature).
 abstract final class VistaSize {
   /// Sotto questa larghezza (e non su TV): layout da telefono.
@@ -157,6 +166,20 @@ abstract final class VistaSize {
 
   /// Da questa larghezza le card crescono (finestre grandi su PC).
   static const largeMinWidth = 1600.0;
+
+  /// Da questa larghezza le schermate di gestione passano a due colonne.
+  static const mediumMinWidth = 900.0;
+
+  /// Oltre questa scala del testo di sistema i riquadri a altezza fissa
+  /// sbordano: il testo cresce fino qui.
+  static const textScaleMax = 1.3;
+
+  /// Indicatore di caricamento: a tutta pagina e dentro un pulsante o un
+  /// riquadro.
+  static const spinner = 32.0;
+  static const spinnerSmall = 18.0;
+  static const spinnerStroke = 3.0;
+  static const spinnerStrokeSmall = 2.0;
 
   /// Tela della TV: l'app si disegna larga così e si scala sullo schermo.
   static const tvCanvasWidth = 1280.0;
@@ -174,6 +197,9 @@ abstract final class VistaSize {
 
   /// Barra di avanzamento.
   static const progress = 4.0;
+
+  /// Zona toccabile della barra di avanzamento del player.
+  static const seekTouch = 24.0;
 
   /// Icone.
   static const icon = 24.0;
@@ -224,6 +250,20 @@ abstract final class VistaSize {
   static const playerChannelList = 360.0;
   static const playerChannelRow = 64.0;
   static const playerChannelLogo = 40.0;
+
+  /// Logo nel riquadro del Multiview che non ha ancora il video.
+  static const multiviewLogo = 48.0;
+
+  /// Riga di un canale nelle schermate di gestione: numero e logo.
+  static const channelNumber = 40.0;
+  static const channelRowLogo = 48.0;
+  static const channelHeaderLogo = 88.0;
+
+  /// Colonna delle categorie nella gestione canali (schermi larghi).
+  static const categoryColumn = 300.0;
+
+  /// Casella di un logo da scegliere nella modifica del canale.
+  static const logoChoice = 96.0;
   static const playerOptions = 400.0;
   static const playerMessage = 420.0;
   static const playerTypedName = 260.0;
@@ -269,6 +309,16 @@ abstract final class VistaSize {
 
   /// Cerca: larghezza massima del campo (telefono e PC).
   static const searchField = 720.0;
+
+  /// Modulo di importazione, schermate a colonna unica.
+  static const formWidth = 560.0;
+
+  /// Servizi di streaming: tessera, logo e campo "Filtra".
+  static const providerTile = 124.0;
+  static const providerTileCompact = 104.0;
+  static const providerLogo = 56.0;
+  static const filterField = 260.0;
+  static const filterFieldCompact = 150.0;
 
   /// Impostazioni: larghezza massima dell'elenco.
   static const settingsList = 820.0;
@@ -353,9 +403,23 @@ abstract final class VistaMotion {
   static const searchDebounce = Duration(milliseconds: 250);
   static const toast = Duration(seconds: 2);
 
+  /// Avvisi che chiedono di essere letti (spazio finito, registrazione saltata).
+  static const toastLong = Duration(seconds: 8);
+
   static const enter = Easing.emphasizedDecelerate;
   static const exit = Easing.emphasizedAccelerate;
   static const standard = Easing.standard;
+
+  /// Dissolvenza di overlay e pannelli (AnimatedOpacity).
+  static const overlayCurve = Easing.standard;
+
+  /// `true` se il sistema chiede di ridurre le animazioni.
+  static bool reduced(BuildContext context) =>
+      MediaQuery.disableAnimationsOf(context);
+
+  /// [d] normalmente, una dissolvenza breve con le animazioni ridotte.
+  static Duration fade(BuildContext context, Duration d) =>
+      reduced(context) ? reducedFade : d;
 }
 
 /// Uno stile di testo, come numeri: font, corpo, interlinea in punti.

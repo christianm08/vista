@@ -1,7 +1,7 @@
 name: vista
 description: "A new Flutter project."
 publish_to: 'none'
-version: 2.0.0+2
+version: 2.5.0+3
 
 environment:
   sdk: ^3.13.7
@@ -11,7 +11,7 @@ dependencies:
   flutter:
     sdk: flutter
   flutter_secure_storage: ^11.2.0
-  google_fonts: ^9.0.0
+  # google_fonts: ^9.0.0
   http: ^1.6.0
   media_kit: ^1.2.6
   media_kit_libs_video: ^1.0.7
@@ -28,3 +28,10 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  fonts:
+    - family: Bricolage Grotesque
+      fonts:
+        - asset: assets/fonts/BricolageGrotesque.ttf
+    - family: Instrument Sans
+      fonts:
+        - asset: assets/fonts/InstrumentSans.ttf

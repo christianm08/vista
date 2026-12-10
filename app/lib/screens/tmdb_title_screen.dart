@@ -121,7 +121,8 @@ class _TmdbTitleScreenState extends State<TmdbTitleScreen> {
     final meta = metaLine([
       if (_t.year != null) '${_t.year}',
       if (d != null && d.seasons.isNotEmpty)
-        d.seasons.length == 1 ? '1 stagione' : '${d.seasons.length} stagioni',
+        // d.seasons.length == 1 ? '1 stagione' : '${d.seasons.length} stagioni',
+        plural(d.seasons.length, 'stagione', 'stagioni'),
       if (d != null && d.genres.isNotEmpty) d.genres.take(3).join(', '),
       if (d?.runtime != null)
         isTv
@@ -224,7 +225,8 @@ class _TmdbTitleScreenState extends State<TmdbTitleScreen> {
         autofocus:
             iptv == null && best == null && (d?.trailerKey.isEmpty ?? true),
         icon: saved ? Icons.bookmark_rounded : Icons.bookmark_add_outlined,
-        label: saved ? 'Nella tua lista' : 'La mia lista',
+        // label: saved ? 'Nella tua lista' : 'La mia lista',
+        label: saved ? 'Nella mia lista' : 'La mia lista',
         onPressed: () => toggleSavedTitle(context, _t),
       ),
       if (d != null && d.imdbUrl.isNotEmpty)

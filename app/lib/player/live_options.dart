@@ -42,7 +42,7 @@ List<PlayerOptionSection> liveOptionSections({
       PlayerOptionSection('Flusso', [
         PlayerOption(
           label: 'Automatico',
-          detail: 'Il migliore che funziona; se si blocca passa al successivo',
+          detail: 'Il migliore per questo schermo; se si blocca passa al successivo',
           selected: picker.auto,
           onTap: () {
             picker.reset();
