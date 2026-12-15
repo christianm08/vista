@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
@@ -244,14 +244,6 @@ class _AppShellState extends State<AppShell> {
       return;
     }
     _lastBack = now;
-//     ScaffoldMessenger.of(context)
-//       ..hideCurrentSnackBar()
-//       ..showSnackBar(
-//         const SnackBar(
-//           duration: VistaMotion.toast,
-//           content: Text('Premi di nuovo Indietro per uscire'),
-//         ),
-//       );
     showToast(context, 'Premi di nuovo Indietro per uscire');
   }
 
@@ -360,13 +352,7 @@ class _AppShellState extends State<AppShell> {
                 ),
                 child: child,
               ),
-              //               child: Focus(
-              //                 canRequestFocus: false,
-              //                 skipTraversal: true,
-              //                 onKeyEvent: _contentKey,
               //                 // Tablet: niente contenuto sotto la barra di stato.
-              //                 child: SafeArea(bottom: false, left: false, child: _content),
-              //               ),
               child: RepaintBoundary(
                 child: Focus(
                   canRequestFocus: false,
@@ -467,21 +453,33 @@ class EmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
+    // Scorre se lo spazio non basta (telefono in orizzontale, pannelli bassi).
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(VistaSpace.s32),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: VistaSize.stateText),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                icon,
-                size: VistaSize.stateIcon,
-                color: error ? VistaColors.error : VistaColors.textSecondary,
+              // Alone dietro l'icona, come in `states/empty_no_data` ed `error_500`.
+              Container(
+                width: VistaSize.stateHalo,
+                height: VistaSize.stateHalo,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: error
+                      ? VistaColors.error.withValues(alpha: 0.12)
+                      : VistaColors.surface,
+                ),
+                child: Icon(
+                  icon,
+                  size: VistaSize.stateIcon,
+                  color: error ? VistaColors.error : VistaColors.textSecondary,
+                ),
               ),
-              const SizedBox(height: VistaSpace.s16),
-              Text(title, textAlign: TextAlign.center, style: t.titleLarge),
+              const SizedBox(height: VistaSpace.s24),
+              Text(title, textAlign: TextAlign.center, style: t.headlineSmall),
               if (message.isNotEmpty) ...[
                 const SizedBox(height: VistaSpace.s8),
                 Text(

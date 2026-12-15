@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
 import '../app_scope.dart';
@@ -12,6 +12,7 @@ import '../widgets/list_titles.dart';
 import '../widgets/tmdb_row.dart';
 import '../widgets/tv_text_field.dart';
 import '../widgets/vista_cards.dart';
+import '../widgets/vista_controls.dart';
 import '../widgets/vista_focus.dart';
 import '../widgets/vista_row.dart';
 import 'home_screen.dart' show toggleMyList;
@@ -52,6 +53,7 @@ class _SearchScreenState extends State<SearchScreen> {
   final _query = TextEditingController();
   Timer? _debounce;
   String _q = '';
+  _Kind _kind = _Kind.all;
 
   // Titoli già normalizzati, ricalcolati solo al cambio di catalogo.
   Catalog? _memoFor;
@@ -261,6 +263,20 @@ class _SearchScreenState extends State<SearchScreen> {
       );
     }
 
+    // Riga di filtri come in search/search_results: solo i tipi con risultati.
+    final counts = {
+      _Kind.channels: channels.length,
+      _Kind.guide: programmes.length,
+      _Kind.movies: movies.length,
+      _Kind.series: series.length,
+    };
+    final kinds = [
+      _Kind.all,
+      for (final k in _Kind.values)
+        if ((counts[k] ?? 0) > 0) k,
+    ];
+    // Il filtro scelto non ha più risultati: si torna a "Tutti".
+    final active = kinds.contains(_kind) ? _kind : _Kind.all;
     final pw = layout.posterWidth;
     final posterH = VistaPosterCard.heightFor(context, pw, true);
     final ww = layout.wideCardWidth;
@@ -274,11 +290,11 @@ class _SearchScreenState extends State<SearchScreen> {
     Widget logo(Channel ch) =>
         ChannelLogo(channel: ch, size: VistaSize.channelLogoCard, boxed: false);
 
-    return VistaRowsPage(
+    final page = VistaRowsPage(
       // Nuova ricerca, pagina nuova: si riparte dalla prima riga.
       key: ValueKey(_q),
       rows: [
-        if (channels.isNotEmpty)
+        if (channels.isNotEmpty && active.shows(_Kind.channels))
           VistaRow(
             key: const ValueKey('channels'),
             title: 'Canali  ·  ${channels.length}',
@@ -299,7 +315,7 @@ class _SearchScreenState extends State<SearchScreen> {
               );
             },
           ),
-        if (shown.isNotEmpty)
+        if (shown.isNotEmpty && active.shows(_Kind.guide))
           VistaRow(
             key: const ValueKey('guide'),
             title: 'Nella guida TV  ·  ${programmes.length}',
@@ -324,7 +340,7 @@ class _SearchScreenState extends State<SearchScreen> {
               );
             },
           ),
-        if (movies.isNotEmpty)
+        if (movies.isNotEmpty && active.shows(_Kind.movies))
           VistaRow(
             key: const ValueKey('movies'),
             title: 'Film  ·  ${movies.length}',
@@ -353,7 +369,7 @@ class _SearchScreenState extends State<SearchScreen> {
               );
             },
           ),
-        if (series.isNotEmpty)
+        if (series.isNotEmpty && active.shows(_Kind.series))
           VistaRow(
             key: const ValueKey('series'),
             title: 'Serie TV  ·  ${series.length}',
@@ -381,7 +397,32 @@ class _SearchScreenState extends State<SearchScreen> {
               );
             },
           ),
-        ?online,
+        if (active == _Kind.all) ?online,
+      ],
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: EdgeInsets.symmetric(horizontal: layout.gutter),
+          child: Row(
+            children: [
+              for (final k in kinds) ...[
+                VistaChip(
+                  key: ValueKey(k),
+                  label: k == _Kind.all ? k.label : '${k.label}  ${counts[k]}',
+                  selected: active == k,
+                  onSelected: () => setState(() => _kind = k),
+                ),
+                const SizedBox(width: VistaSpace.s8),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: VistaSpace.s8),
+        Expanded(child: page),
       ],
     );
   }
@@ -398,6 +439,19 @@ class _SearchScreenState extends State<SearchScreen> {
     }
     return '${l.day}/${l.month}';
   }
+}
+
+enum _Kind {
+  all('Tutti'),
+  channels('Canali'),
+  guide('Guida TV'),
+  movies('Film'),
+  series('Serie TV');
+
+  const _Kind(this.label);
+  final String label;
+
+  bool shows(_Kind k) => this == _Kind.all || this == k;
 }
 
 /// Tastiera a schermo per il telecomando (TV): lettere, cifre, spazio,

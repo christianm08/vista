@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../theme.dart';
 import 'vista_focus.dart';
@@ -178,42 +178,57 @@ class _VistaRailState extends State<VistaRail>
                     VistaSpace.s16,
                     VistaSpace.s32 + layout.safe.bottom,
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const Align(
-                        alignment: Alignment.centerLeft,
-                        child: SizedBox(
-                          width: VistaSize.railItemWidth,
-                          child: Center(
-                            child: VistaMark(size: VistaSize.railMark),
+                  // Con poca altezza (telefono in orizzontale) la barra scorre
+                  // invece di andare in overflow.
+                  child: LayoutBuilder(
+                    builder: (_, c) => SingleChildScrollView(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(minHeight: c.maxHeight),
+                        child: IntrinsicHeight(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              const Align(
+                                alignment: Alignment.centerLeft,
+                                child: SizedBox(
+                                  width: VistaSize.railItemWidth,
+                                  child: Center(
+                                    child: VistaMark(size: VistaSize.railMark),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: VistaSpace.s32),
+                              for (var i = 0; i < widget.items.length; i++) ...[
+                                if (i > 0)
+                                  const SizedBox(height: VistaSpace.s8),
+                                item(i),
+                              ],
+                              const Spacer(),
+                              if (widget.footer != null)
+                                item(widget.items.length),
+                              if (widget.caption.isNotEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.only(
+                                    left: VistaSpace.s16,
+                                    top: VistaSpace.s8,
+                                  ),
+                                  child: FadeTransition(
+                                    opacity: _curve,
+                                    child: Text(
+                                      widget.caption,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall,
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
                       ),
-                      const SizedBox(height: VistaSpace.s32),
-                      for (var i = 0; i < widget.items.length; i++) ...[
-                        if (i > 0) const SizedBox(height: VistaSpace.s8),
-                        item(i),
-                      ],
-                      const Spacer(),
-                      if (widget.footer != null) item(widget.items.length),
-                      if (widget.caption.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(
-                            left: VistaSpace.s16,
-                            top: VistaSpace.s8,
-                          ),
-                          child: FadeTransition(
-                            opacity: _curve,
-                            child: Text(
-                              widget.caption,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                          ),
-                        ),
-                    ],
+                    ),
                   ),
                 ),
               ),

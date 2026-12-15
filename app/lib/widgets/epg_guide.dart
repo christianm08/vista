@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
@@ -347,20 +347,7 @@ class _EpgGridState extends State<EpgGrid> {
                           itemCount: widget.channels.length,
                           // Sopra la prima riga, spazio per l'anello.
                           padding: const EdgeInsets.only(top: GuideMetrics.gap),
-                          //                           itemBuilder: (_, i) => _Row(
-                          //                             key: ValueKey(widget.channels[i].key),
-                          //                             channel: widget.channels[i],
-                          //                             programmes: _programmes(widget.channels[i]),
-                          //                             minutes: _metrics.minutes,
-                          //                             windowStart: _windowStart,
-                          //                             pxPerMinute: px,
-                          //                             now: widget.now,
-                          //                             selected: i == _row,
-                          //                             focused: _focused,
-                          //                             cursor: _cursor,
-                          //                             onTap: (at) => _tapRow(i, at),
                           //                             onLongPress: () =>
-                          //                                 widget.onEdit(widget.channels[i]),
                           itemBuilder: (_, i) => RepaintBoundary(
                             key: ValueKey(widget.channels[i].key),
                             child: _Row(

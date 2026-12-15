@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../theme.dart';
 import 'vista_focus.dart';
@@ -55,7 +55,9 @@ class VistaListTile extends StatelessWidget {
           autofocus: autofocus,
           kind: VistaFocusKind.flat,
           radius: VistaRadius.card,
-          fill: VistaColors.transparent,
+          // Riga come card su superficie, come le sezioni raggruppate del
+          // template must_haves/settings_page/sectioned_settings_page.
+          fill: VistaColors.surface,
           activeFill: VistaColors.surfaceHigh,
           onTap: onTap ?? () {},
           child: Padding(

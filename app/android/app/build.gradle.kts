@@ -55,6 +55,8 @@ android {
 
     buildTypes {
         release {
+            // Senza key.properties si firma con la chiave di debug (prove locali);
+            // per un APK/AAB di release il controllo sotto ferma la build.
             signingConfig = signingConfigs.findByName("release")
                 ?: signingConfigs.getByName("debug")
             isMinifyEnabled = true
@@ -71,4 +73,13 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+// Un APK di release firmato con la chiave di debug non si può aggiornare sopra
+// quello già installato: meglio fermare la build.
+gradle.taskGraph.whenReady {
+    val release = allTasks.any { it.name == "assembleRelease" || it.name == "bundleRelease" }
+    if (release && keyProps.isEmpty) {
+        throw GradleException("key.properties mancante: la release non può usare la chiave di debug.")
+    }
 }

@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
+import 'atomic_file.dart';
 import 'stream_recorder.dart';
 
 /// Una registrazione programmata dalla guida.
@@ -111,7 +112,6 @@ enum RecordQuality {
 /// Cosa fare quando le registrazioni arrivano al limite di spazio.
 enum WhenFull {
   stop('Ferma la registrazione'),
-  // deleteOldest('Cancella le più vecchie');
   deleteOldest('Elimina le più vecchie');
 
   const WhenFull(this.label);
@@ -317,7 +317,8 @@ class RecordingService extends ChangeNotifier {
 
   Future<void> _save() async {
     try {
-      await (await _settingsFile()).writeAsString(
+      await writeAtomic(
+        await _settingsFile(),
         jsonEncode({
           'scheduled': [for (final s in _scheduled) s.toJson()],
           'quality': _quality.name,

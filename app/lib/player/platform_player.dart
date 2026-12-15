@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 
@@ -207,14 +207,6 @@ class PipView extends StatelessWidget {
           alignment: Alignment.topRight,
           child: Padding(
             padding: const EdgeInsets.all(VistaSpace.s8),
-            // child: IconButton(
-            // tooltip: 'Torna alla finestra normale (Esc)',
-            // style: IconButton.styleFrom(
-            // backgroundColor: const Color(0xB3000000),
-            // ),
-            // onPressed: PlayerPlatform.exitPip,
-            // icon: const Icon(Icons.open_in_full_rounded, size: 20),
-            // ),
             child: VistaIconButton(
               icon: Icons.open_in_full_rounded,
               tooltip: 'Torna alla finestra normale (Esc)',

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
 import '../app_scope.dart';
@@ -100,7 +100,6 @@ class _CatalogScreenState extends State<CatalogScreen> {
   String get _title => _movies ? 'Film' : 'Serie TV';
 
   void _memo(Catalog c) {
-    // if (identical(_memoFor, c)) return;
     final list = _movies ? c.movies : c.series;
     if (identical(_memoFor, list)) return;
     _memoFor = list;

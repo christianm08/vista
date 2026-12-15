@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
@@ -14,12 +14,10 @@ import '../player/video.dart';
 import '../theme.dart';
 import '../widgets/channel_logo.dart';
 import '../widgets/epg_guide.dart' show hhmm;
-// import '../widgets/focus_card.dart';
 import '../widgets/vista_focus.dart';
 import '../widgets/tv_text_field.dart';
 import '../widgets/vista_controls.dart';
 import 'shell.dart' show EmptyState;
-// import 'vod_player_screen.dart' show PlayerBackButton;
 import '../widgets/player_chrome.dart' show PlayerBackButton;
 
 /// Un riquadro del Multiview: un canale col suo player.
@@ -114,7 +112,6 @@ class _MultiviewScreenState extends State<MultiviewScreen> {
     }
 
     WidgetsBinding.instance.addPostFrameCallback((_) => focusStart());
-    // Future.delayed(const Duration(milliseconds: 400), focusStart);
     Future.delayed(VistaMotion.sharedElement, focusStart);
   }
 
@@ -235,8 +232,6 @@ class _MultiviewScreenState extends State<MultiviewScreen> {
       builder: (ctx) => SimpleDialog(
         title: Row(
           children: [
-            // ChannelLogo(channel: t.channel, size: 34),
-            // const SizedBox(width: 12),
             ChannelLogo(channel: t.channel, size: VistaSize.playerChannelLogo),
             const SizedBox(width: VistaSpace.s12),
             Expanded(
@@ -346,7 +341,6 @@ class _MultiviewScreenState extends State<MultiviewScreen> {
         child: Stack(
           children: [
             Positioned.fill(
-              // child: Padding(padding: const EdgeInsets.all(4), child: grid),
               child: Padding(
                 padding: const EdgeInsets.all(VistaSpace.s4),
                 child: grid,
@@ -367,139 +361,6 @@ class _MultiviewScreenState extends State<MultiviewScreen> {
     );
   }
 
-  // Versione precedente di _tileView e _addView (FocusCard, valori a mano):
-  //   Widget _tileView(int i) {
-  //     final t = _tiles[i];
-  //     final now = widget.guide?.nowOn(t.channel, now: _now);
-  //     final tx = Theme.of(context).textTheme;
-  //     return Padding(
-  //       padding: const EdgeInsets.all(4),
-  //       child: FocusCard(
-  //         focusNode: t.focus,
-  //         radius: VistaRadius.card,
-  //         focusScale: 1.0,
-  //         fill: VistaColors.video,
-  //         onTap: () {
-  //           if (t.focus.hasFocus || Device.isTv) {
-  //             _tileMenu(t);
-  //           } else {
-  //             t.focus.requestFocus();
-  //             _setAudio(i);
-  //           }
-  //         },
-  //         onLongPress: () => _tileMenu(t),
-  //         child: ClipRRect(
-  //           borderRadius: BorderRadius.circular(VistaRadius.card),
-  //           child: Stack(
-  //             fit: StackFit.expand,
-  //             children: [
-  //               Video(controller: t.video, controls: NoVideoControls),
-  //               if (!t.playing)
-  //                 ColoredBox(
-  //                   color: VistaColors.surface,
-  //                   child: Center(
-  //                     child: Column(
-  //                       mainAxisSize: MainAxisSize.min,
-  //                       children: [
-  //                         ChannelLogo(channel: t.channel, size: 48),
-  //                         const SizedBox(height: 10),
-  //                         if (t.failed)
-  //                           Text(
-  //                             'Non disponibile',
-  //                             style: tx.bodySmall?.copyWith(
-  //                               color: VistaColors.textSecondary,
-  //                             ),
-  //                           )
-  //                         else
-  //                           const SizedBox(
-  //                             width: 18,
-  //                             height: 18,
-  //                             child: CircularProgressIndicator(strokeWidth: 2),
-  //                           ),
-  //                       ],
-  //                     ),
-  //                   ),
-  //                 ),
-  //               Positioned(
-  //                 left: 0,
-  //                 right: 0,
-  //                 bottom: 0,
-  //                 child: DecoratedBox(
-  //                   decoration: const BoxDecoration(
-  //                     gradient: LinearGradient(
-  //                       begin: Alignment.bottomCenter,
-  //                       end: Alignment.topCenter,
-  //                       colors: VistaScrims.playerBottomColors,
-  //                       stops: VistaScrims.playerBottomStops,
-  //                     ),
-  //                   ),
-  //                   child: Padding(
-  //                     padding: const EdgeInsets.fromLTRB(10, 18, 10, 8),
-  //                     child: Row(
-  //                       children: [
-  //                         Icon(
-  //                           i == _audio
-  //                               ? Icons.volume_up_rounded
-  //                               : Icons.volume_off_rounded,
-  //                           size: 18,
-  //                           color: i == _audio
-  //                               ? VistaColors.accent
-  //                               : VistaColors.textSecondary,
-  //                         ),
-  //                         const SizedBox(width: 8),
-  //                         Expanded(
-  //                           child: Text(
-  //                             now == null
-  //                                 ? t.channel.name
-  //                                 : '${t.channel.name} · ${now.title}',
-  //                             maxLines: 1,
-  //                             overflow: TextOverflow.ellipsis,
-  //                             style: tx.bodySmall?.copyWith(
-  //                               fontWeight: FontWeight.w700,
-  //                             ),
-  //                           ),
-  //                         ),
-  //                       ],
-  //                     ),
-  //                   ),
-  //                 ),
-  //               ),
-  //             ],
-  //           ),
-  //         ),
-  //       ),
-  //     );
-  //   }
-  //
-  //   Widget _addView() => Padding(
-  //     padding: const EdgeInsets.all(4),
-  //     child: FocusCard(
-  //       focusNode: _addFocus,
-  //       radius: VistaRadius.card,
-  //       focusScale: 1.0,
-  //       fill: VistaColors.surface,
-  //       onTap: _addNew,
-  //       child: const Center(
-  //         child: Column(
-  //           mainAxisSize: MainAxisSize.min,
-  //           children: [
-  //             Icon(Icons.add_rounded, size: 40),
-  //             SizedBox(height: 8),
-  //             Text(
-  //               'Aggiungi canale',
-  //               style: TextStyle(fontWeight: FontWeight.w700),
-  //             ),
-  //             SizedBox(height: 4),
-  //             Text(
-  //               'fino a 4 canali insieme',
-  //               style: TextStyle(color: VistaColors.textSecondary, fontSize: 12),
-  //             ),
-  //           ],
-  //         ),
-  //       ),
-  //     ),
-  //   );
-  // }
 
   Widget _tileView(int i) {
     final t = _tiles[i];
@@ -706,125 +567,6 @@ class _ChannelPickerState extends State<_ChannelPicker> {
     super.dispose();
   }
 
-  // Versione precedente del selettore (FocusCard, IconButton, valori a mano):
-  //   @override
-  //   Widget build(BuildContext context) {
-  //     final t = Theme.of(context).textTheme;
-  //     final f = _q.text.trim().toLowerCase();
-  //     final list = [
-  //       for (final c in widget.channels)
-  //         if (!widget.exclude.contains(c.key) &&
-  //             (f.isEmpty || c.name.toLowerCase().contains(f)))
-  //           c,
-  //     ];
-  //     final now = DateTime.now();
-  //     return Scaffold(
-  //       body: SafeArea(
-  //         child: Center(
-  //           child: ConstrainedBox(
-  //             constraints: const BoxConstraints(maxWidth: 720),
-  //             child: Column(
-  //               children: [
-  //                 Padding(
-  //                   padding: const EdgeInsets.fromLTRB(12, 14, 16, 8),
-  //                   child: Row(
-  //                     children: [
-  //                       IconButton(
-  //                         tooltip: 'Indietro',
-  //                         onPressed: () => Navigator.of(context).maybePop(),
-  //                         icon: const Icon(Icons.arrow_back_rounded),
-  //                       ),
-  //                       const SizedBox(width: 6),
-  //                       Text(
-  //                         'Scegli un canale',
-  //                         style: t.headlineSmall?.copyWith(
-  //                           fontWeight: FontWeight.w800,
-  //                         ),
-  //                       ),
-  //                     ],
-  //                   ),
-  //                 ),
-  //                 Padding(
-  //                   padding: const EdgeInsets.symmetric(horizontal: 16),
-  //                   child: TvTextField(
-  //                     controller: _q,
-  //                     hint: 'Cerca canale',
-  //                     prefixIcon: const Icon(Icons.search_rounded),
-  //                   ),
-  //                 ),
-  //                 const SizedBox(height: 8),
-  //                 Expanded(
-  //                   child: ListView.builder(
-  //                     padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
-  //                     itemExtent: 66,
-  //                     itemCount: list.length,
-  //                     itemBuilder: (_, i) {
-  //                       final c = list[i];
-  //                       final p = widget.guide?.nowOn(c, now: now);
-  //                       return Padding(
-  //                         padding: const EdgeInsets.only(bottom: 4),
-  //                         child: FocusCard(
-  //                           autofocus: i == 0,
-  //                           radius: VistaRadius.card,
-  //                           focusScale: 1.0,
-  //                           outline: false,
-  //                           fill: VistaColors.transparent,
-  //                           padding: const EdgeInsets.symmetric(horizontal: 10),
-  //                           onTap: () => Navigator.of(context).pop(c),
-  //                           child: Row(
-  //                             children: [
-  //                               SizedBox(
-  //                                 width: 40,
-  //                                 child: Text(
-  //                                   '${c.number}',
-  //                                   style: t.labelLarge?.copyWith(
-  //                                     color: VistaColors.textSecondary,
-  //                                   ),
-  //                                 ),
-  //                               ),
-  //                               ChannelLogo(channel: c, size: 40),
-  //                               const SizedBox(width: 12),
-  //                               Expanded(
-  //                                 child: Column(
-  //                                   mainAxisAlignment: MainAxisAlignment.center,
-  //                                   crossAxisAlignment: CrossAxisAlignment.start,
-  //                                   children: [
-  //                                     Text(
-  //                                       c.name,
-  //                                       maxLines: 1,
-  //                                       overflow: TextOverflow.ellipsis,
-  //                                       style: t.bodyMedium?.copyWith(
-  //                                         fontWeight: FontWeight.w700,
-  //                                       ),
-  //                                     ),
-  //                                     Text(
-  //                                       p == null
-  //                                           ? c.group
-  //                                           : '${hhmm(p.start)}  ${p.title}',
-  //                                       maxLines: 1,
-  //                                       overflow: TextOverflow.ellipsis,
-  //                                       style: t.bodySmall?.copyWith(
-  //                                         color: VistaColors.textSecondary,
-  //                                       ),
-  //                                     ),
-  //                                   ],
-  //                                 ),
-  //                               ),
-  //                             ],
-  //                           ),
-  //                         ),
-  //                       );
-  //                     },
-  //                   ),
-  //                 ),
-  //               ],
-  //             ),
-  //           ),
-  //         ),
-  //       ),
-  //     );
-  //   }
-  // }
 
   @override
   Widget build(BuildContext context) {

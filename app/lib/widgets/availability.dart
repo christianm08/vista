@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../screens/shell.dart' show showToast;
 import 'package:vista_resolver/vista_resolver.dart';
 
@@ -124,13 +124,6 @@ class AvailabilitySection extends StatelessWidget {
                     fallback: availability.link,
                   );
                   if (!ok && context.mounted) {
-//                     ScaffoldMessenger.of(context).showSnackBar(
-//                       SnackBar(
-//                         content: Text(
-//                           'Non riesco ad aprire ${p.name} su questo dispositivo.',
-//                         ),
-//                       ),
-//                     );
                     showToast(
                       context,
                       'Non riesco ad aprire ${p.name} su questo dispositivo.',

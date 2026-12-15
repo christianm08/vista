@@ -5,7 +5,7 @@
 // docs/vista-design-brief.md). I timer di logica (orologio, aggiornamento
 // delle liste, promemoria) non sono token: restano nel loro codice.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Colori. Fondo quasi nero, un solo accento, testo sempre ≥ 4,5:1.
 abstract final class VistaColors {
@@ -302,6 +302,9 @@ abstract final class VistaSize {
 
   /// Stati vuoto ed errore: icona e larghezza massima del testo.
   static const stateIcon = 48.0;
+
+  /// Cerchio dietro l'icona degli stati vuoto/errore.
+  static const stateHalo = 96.0;
   static const stateText = 480.0;
 
   /// Film e Serie TV: colonna delle categorie (TV e PC).
@@ -405,6 +408,9 @@ abstract final class VistaMotion {
 
   /// Avvisi che chiedono di essere letti (spazio finito, registrazione saltata).
   static const toastLong = Duration(seconds: 8);
+
+  /// Un passaggio della banda sugli skeleton ([VistaShimmer]).
+  static const shimmer = Duration(milliseconds: 1500);
 
   static const enter = Easing.emphasizedDecelerate;
   static const exit = Easing.emphasizedAccelerate;

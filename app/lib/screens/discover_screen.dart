@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
 import '../app_scope.dart';
@@ -311,20 +311,9 @@ class _ChipRow extends StatelessWidget {
         separatorBuilder: (_, _) => const SizedBox(width: VistaSpace.s8),
         // Il fuoco non fa scorrere da solo (VistaTraversalPolicy): la fila
         // porta al centro il chip a fuoco.
-        // itemBuilder: (context, i) => Focus(
-        // canRequestFocus: false,
-        // skipTraversal: true,
-        // onFocusChange: (has) {
-        // if (!has) return;
-        // Scrollable.ensureVisible(
         // context,
-        // alignment: 0.5,
         // duration: MediaQuery.disableAnimationsOf(context)
         // ? Duration.zero
-        // : VistaMotion.rowScroll,
-        // curve: VistaMotion.enter,
-        // );
-        // },
         itemBuilder: (context, i) =>
             VistaCenterOnFocus(child: Center(child: chips[i])),
       ),

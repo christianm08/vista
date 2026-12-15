@@ -1,9 +1,8 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
 import '../data/source_store.dart';
 import '../theme.dart';
-// import '../widgets/focus_card.dart';
 import '../widgets/tv_text_field.dart';
 import '../widgets/vista_focus.dart';
 import 'channel_admin_common.dart';
@@ -50,50 +49,51 @@ class _ChannelPickerScreenState extends State<ChannelPickerScreen> {
         )
         .toList();
     return Scaffold(
-      body: SafeArea(
-        child: CustomScrollView(
-          slivers: [
-            SliverPadding(
-              padding: adminPagePadding(context)
-                  .copyWith(bottom: VistaSpace.s12),
-              sliver: SliverToBoxAdapter(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    adminTitle(
-                      context,
-                      'Quale canale unire?',
-                      'Diventerà parte di ${displayName(widget.exclude)}.',
-                    ),
-                    // const SizedBox(height: 16),
-                    const SizedBox(height: VistaSpace.s16),
-                    TvTextField(controller: _search, hint: 'Cerca un canale'),
-                  ],
+      body: TvSideInset(
+        child: SafeArea(
+          child: CustomScrollView(
+            slivers: [
+              SliverPadding(
+                padding: adminPagePadding(context)
+                    .copyWith(bottom: VistaSpace.s12),
+                sliver: SliverToBoxAdapter(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      adminTitle(
+                        context,
+                        'Quale canale unire?',
+                        'Diventerà parte di ${displayName(widget.exclude)}.',
+                      ),
+                      const SizedBox(height: VistaSpace.s16),
+                      TvTextField(controller: _search, hint: 'Cerca un canale'),
+                    ],
+                  ),
                 ),
               ),
-            ),
-            SliverPadding(
-              padding: adminPagePadding(context).copyWith(top: 0),
-              sliver: channels.isEmpty
-                  ? const SliverToBoxAdapter(
-                      child: EmptyState(
-                        icon: Icons.search_off_rounded,
-                        title: 'Nessun canale trovato',
+              SliverPadding(
+                padding: adminPagePadding(context).copyWith(top: 0),
+                sliver: channels.isEmpty
+                    ? const SliverToBoxAdapter(
+                        child: EmptyState(
+                          icon: Icons.search_off_rounded,
+                          title: 'Nessun canale trovato',
+                        ),
+                      )
+                    : SliverList.separated(
+                        itemCount: channels.length,
+                        separatorBuilder: (_, _) =>
+                            const SizedBox(height: VistaSpace.s8),
+                        itemBuilder: (_, i) => ChannelRow(
+                          channel: channels[i],
+                          autofocus: i == 0,
+                          onTap: () =>
+                              Navigator.of(context).pop(channels[i].key),
+                        ),
                       ),
-                    )
-                  : SliverList.separated(
-                      itemCount: channels.length,
-                      // separatorBuilder: (_, _) => const SizedBox(height: 10),
-                      separatorBuilder: (_, _) =>
-                          const SizedBox(height: VistaSpace.s8),
-                      itemBuilder: (_, i) => ChannelRow(
-                        channel: channels[i],
-                        autofocus: i == 0,
-                        onTap: () => Navigator.of(context).pop(channels[i].key),
-                      ),
-                    ),
-            ),
-          ],
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -160,92 +160,93 @@ class _EpgPickerScreenState extends State<EpgPickerScreen> {
     ];
     final now = DateTime.now();
     return Scaffold(
-      body: SafeArea(
-        child: FocusTraversalGroup(
-          policy: VistaTraversalPolicy(),
-          child: CustomScrollView(
-            slivers: [
-              SliverPadding(
-                padding: adminPagePadding(context)
-                    .copyWith(bottom: VistaSpace.s12),
-                sliver: SliverToBoxAdapter(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      adminTitle(
-                        context,
-                        'Quale canale della guida?',
-                        '${_all.length} canali nelle guide caricate.',
-                      ),
-                      // const SizedBox(height: 16),
-                      const SizedBox(height: VistaSpace.s16),
-                      TvTextField(
-                        controller: _search,
-                        hint: 'Cerca per nome o id',
-                      ),
-                    ],
+      body: TvSideInset(
+        child: SafeArea(
+          child: FocusTraversalGroup(
+            policy: VistaTraversalPolicy(),
+            child: CustomScrollView(
+              slivers: [
+                SliverPadding(
+                  padding: adminPagePadding(context)
+                      .copyWith(bottom: VistaSpace.s12),
+                  sliver: SliverToBoxAdapter(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        adminTitle(
+                          context,
+                          'Quale canale della guida?',
+                          '${_all.length} canali nelle guide caricate.',
+                        ),
+                        const SizedBox(height: VistaSpace.s16),
+                        TvTextField(
+                          controller: _search,
+                          hint: 'Cerca per nome o id',
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              SliverPadding(
-                padding: adminPagePadding(context).copyWith(top: 0),
-                sliver: shown.isEmpty
-                    ? const SliverToBoxAdapter(
-                        child: EmptyState(
-                          icon: Icons.search_off_rounded,
-                          title: 'Nessun canale trovato',
-                        ),
-                      )
-                    : SliverList.separated(
-                        itemCount: shown.length,
-                        separatorBuilder: (_, _) =>
-                            const SizedBox(height: VistaSpace.s8),
-                        itemBuilder: (_, i) {
-                          final MapEntry(key: id, value: name) = shown[i];
-                          return VistaCenterOnFocus(
-                            // child: FocusCard(autofocus: i == 0, focusScale: 1.0, padding: ... onTap: ... child: Column(...)),
-                            child: VistaFocusable(
-                              autofocus: i == 0,
-                              kind: VistaFocusKind.flat,
-                              radius: VistaRadius.card,
-                              fill: VistaColors.surface,
-                              activeFill: VistaColors.surfaceHigh,
-                              onTap: () => Navigator.of(context).pop(id),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: VistaSpace.s16,
-                                  vertical: VistaSpace.s12,
-                                ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: t.titleSmall,
-                                    ),
-                                    Text(
-                                      metaLine([
-                                        if (id == widget.current) 'attuale',
-                                        id,
-                                        _onAir(id, now),
-                                      ]),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: t.bodySmall?.copyWith(
-                                        color: VistaColors.textSecondary,
+                SliverPadding(
+                  padding: adminPagePadding(context).copyWith(top: 0),
+                  sliver: shown.isEmpty
+                      ? const SliverToBoxAdapter(
+                          child: EmptyState(
+                            icon: Icons.search_off_rounded,
+                            title: 'Nessun canale trovato',
+                          ),
+                        )
+                      : SliverList.separated(
+                          itemCount: shown.length,
+                          separatorBuilder: (_, _) =>
+                              const SizedBox(height: VistaSpace.s8),
+                          itemBuilder: (_, i) {
+                            final MapEntry(key: id, value: name) = shown[i];
+                            return VistaCenterOnFocus(
+                              child: VistaFocusable(
+                                autofocus: i == 0,
+                                kind: VistaFocusKind.flat,
+                                radius: VistaRadius.card,
+                                fill: VistaColors.surface,
+                                activeFill: VistaColors.surfaceHigh,
+                                onTap: () => Navigator.of(context).pop(id),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: VistaSpace.s16,
+                                    vertical: VistaSpace.s12,
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: t.titleSmall,
                                       ),
-                                    ),
-                                  ],
+                                      Text(
+                                        metaLine([
+                                          if (id == widget.current) 'attuale',
+                                          id,
+                                          _onAir(id, now),
+                                        ]),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: t.bodySmall?.copyWith(
+                                          color: VistaColors.textSecondary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
-                            ),
-                          );
-                        },
-                      ),
-              ),
-            ],
+                            );
+                          },
+                        ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

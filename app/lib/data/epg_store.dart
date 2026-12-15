@@ -186,21 +186,6 @@ class EpgStore {
         continue;
       }
       final path = f.path;
-      //       try {
-      //         data.add(
-      //           await Isolate.run(
-      //             () => parseXmltv(
-      //               File(path).openRead(),
-      //               from: from,
-      //               to: to,
-      //               shift: shift,
-      //             ),
-      //           ),
-      //         );
-      //       } catch (_) {
-      //         data.add(EpgData.empty);
-      //       }
-      //     }
 
       try {
         final (d, index) = await Isolate.run(() async {
@@ -220,7 +205,6 @@ class EpgStore {
       }
     }
     if (gen != _generation) return;
-    // guide.value = EpgGuide(data);
     guide.value = EpgGuide(data, indexes: indexes);
     status.value = _describe(data, custom: custom);
   }

@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
 import '../app_scope.dart';
@@ -496,7 +496,6 @@ class _LiveScreenState extends State<LiveScreen> {
             child: channels.isEmpty
                 ? const EmptyState(
                     icon: Icons.live_tv_outlined,
-                    // title: 'Nessun canale qui',
                     title: 'Nessun canale in questa categoria',
                     message: 'Scegli un\'altra categoria.',
                   )
@@ -595,21 +594,9 @@ class _LiveScreenState extends State<LiveScreen> {
             final (g, n) = groups[i];
             // Il fuoco non fa scorrere da solo (VistaTraversalPolicy): la
             // fila porta in vista il chip a fuoco.
-            // return Focus(
-            // canRequestFocus: false,
-            // skipTraversal: true,
-            // onFocusChange: (has) {
-            // if (has) {
-            // Scrollable.ensureVisible(
             // context,
-            // alignment: 0.5,
             // duration: MediaQuery.disableAnimationsOf(context)
             // ? Duration.zero
-            // : VistaMotion.rowScroll,
-            // curve: VistaMotion.enter,
-            // );
-            // }
-            // },
             return VistaCenterOnFocus(
               child: VistaChip(
                 focusNode: _chipNode(g),
@@ -655,7 +642,6 @@ class _LiveScreenState extends State<LiveScreen> {
             hasScrollBody: false,
             child: EmptyState(
               icon: Icons.live_tv_outlined,
-              // title: 'Nessun canale qui',
               title: 'Nessun canale in questa categoria',
             ),
           )

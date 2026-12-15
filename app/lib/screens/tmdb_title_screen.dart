@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
 import '../app_scope.dart';
@@ -129,7 +129,7 @@ class _TmdbTitleScreenState extends State<TmdbTitleScreen> {
             ? '${formatDuration(d!.runtime!)} a episodio'
             : formatDuration(d!.runtime!),
       if (_t.rating > 0)
-        '★ ${_t.rating.toStringAsFixed(1).replaceAll('.', ',')} TMDB',
+        '${_t.rating.toStringAsFixed(1).replaceAll('.', ',')}/10 TMDB',
     ]);
     // Azione principale: la lista IPTV, altrimenti il primo dei servizi
     // dell'utente su cui è incluso, altrimenti il primo disponibile.
@@ -141,44 +141,49 @@ class _TmdbTitleScreenState extends State<TmdbTitleScreen> {
         offers.firstOrNull;
     final kind = isTv ? 'Serie' : 'Film';
 
-    return VistaRowsPage(
-      rows: [
-        DetailHeader(
-          key: const ValueKey('head'),
-          id: '${_t.type.name}:${_t.id}',
-          kicker: iptv != null
-              ? '$kind · Lista IPTV'
-              : (best != null ? '$kind · ${best.$1.name}' : kind),
-          title: _t.title,
-          subtitle: _t.originalTitle.isNotEmpty && _t.originalTitle != _t.title
-              ? _t.originalTitle
-              : '',
-          meta: meta,
-          plot: _t.overview,
-          notes: [
-            if (d != null && d.tagline.isNotEmpty) '“${d.tagline}”',
-            if (d != null && d.directors.isNotEmpty)
-              '${isTv ? 'Ideata da' : 'Regia'}  ${d.directors.join(', ')}',
-          ],
-          backdrop: _t.backdrop,
-          poster: _t.poster,
-          heroTag: widget.heroTag,
-          actions: _actions(context, d, iptv, best),
-          status: _error != null
-              ? DetailStatus.error(_error!, onRetry: _load)
-              : (d == null ? const DetailStatus.loading() : null),
-          availability: d == null
-              ? null
-              : AvailabilitySection(
-                  title: _t.title,
-                  availability: d.availability,
-                  iptv: iptv,
-                ),
-        ),
-        if (d != null && d.seasons.isNotEmpty) _seasonsRow(context, d),
-        if (d != null && d.cast.isNotEmpty)
-          CastRow(key: const ValueKey('cast'), d.cast),
-      ],
+    // TV: le schermate aperte stanno nell'area sicura, anche a sinistra.
+    return Padding(
+      padding: EdgeInsets.only(left: VistaLayout.of(context).safe.left),
+      child: VistaRowsPage(
+        rows: [
+          DetailHeader(
+            key: const ValueKey('head'),
+            id: '${_t.type.name}:${_t.id}',
+            kicker: iptv != null
+                ? '$kind · Lista IPTV'
+                : (best != null ? '$kind · ${best.$1.name}' : kind),
+            title: _t.title,
+            subtitle:
+                _t.originalTitle.isNotEmpty && _t.originalTitle != _t.title
+                ? _t.originalTitle
+                : '',
+            meta: meta,
+            plot: _t.overview,
+            notes: [
+              if (d != null && d.tagline.isNotEmpty) '“${d.tagline}”',
+              if (d != null && d.directors.isNotEmpty)
+                '${isTv ? 'Ideata da' : 'Regia'}  ${d.directors.join(', ')}',
+            ],
+            backdrop: _t.backdrop,
+            poster: _t.poster,
+            heroTag: widget.heroTag,
+            actions: _actions(context, d, iptv, best),
+            status: _error != null
+                ? DetailStatus.error(_error!, onRetry: _load)
+                : (d == null ? const DetailStatus.loading() : null),
+            availability: d == null
+                ? null
+                : AvailabilitySection(
+                    title: _t.title,
+                    availability: d.availability,
+                    iptv: iptv,
+                  ),
+          ),
+          if (d != null && d.seasons.isNotEmpty) _seasonsRow(context, d),
+          if (d != null && d.cast.isNotEmpty)
+            CastRow(key: const ValueKey('cast'), d.cast),
+        ],
+      ),
     );
   }
 
@@ -225,7 +230,6 @@ class _TmdbTitleScreenState extends State<TmdbTitleScreen> {
         autofocus:
             iptv == null && best == null && (d?.trailerKey.isEmpty ?? true),
         icon: saved ? Icons.bookmark_rounded : Icons.bookmark_add_outlined,
-        // label: saved ? 'Nella tua lista' : 'La mia lista',
         label: saved ? 'Nella mia lista' : 'La mia lista',
         onPressed: () => toggleSavedTitle(context, _t),
       ),

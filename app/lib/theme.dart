@@ -2,9 +2,8 @@ import 'dart:io';
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-// import 'package:google_fonts/google_fonts.dart';
 
 import 'data/image_cache.dart';
 import 'tokens.dart';
@@ -33,17 +32,33 @@ abstract final class Device {
   }
 }
 
+/// Su TV tiene il contenuto di una schermata aperta nell'area sicura, a
+/// sinistra e a destra; altrove non cambia nulla.
+class TvSideInset extends StatelessWidget {
+  const TvSideInset({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.symmetric(
+      horizontal: VistaLayout.of(context).safe.left,
+    ),
+    child: child,
+  );
+}
+
 /// Misure che dipendono da dispositivo e larghezza della finestra.
 class VistaLayout {
-  VistaLayout._(this.width, this.height);
+  VistaLayout._(this.width, this.height, this._textScaler);
 
   factory VistaLayout.of(BuildContext context) {
     final s = MediaQuery.sizeOf(context);
-    return VistaLayout._(s.width, s.height);
+    return VistaLayout._(s.width, s.height, MediaQuery.textScalerOf(context));
   }
 
   final double width;
   final double height;
+  final TextScaler _textScaler;
 
   /// Telefono (o finestra stretta): barra in basso, una colonna.
   bool get compact => width < VistaSize.compactMaxWidth && !Device.isTv;
@@ -108,12 +123,13 @@ class VistaLayout {
 
   VistaTypeScale get type => compact ? VistaType.compact : VistaType.wide;
 
-  /// Altezza del testo sotto una card: titolo e metadati.
+  /// Altezza del testo sotto una card: titolo e metadati. Le righe seguono
+  /// la scala del testo (come i `Text`), lo spazio fra le righe no.
   double get cardTextHeight =>
       cardTextGap +
-      type.cardTitle.lineHeight +
+      _textScaler.scale(type.cardTitle.lineHeight) +
       VistaSpace.s4 +
-      type.meta.lineHeight;
+      _textScaler.scale(type.meta.lineHeight);
 }
 
 /// Su TV l'interfaccia si disegna su una tela larga [width] punti, come una
@@ -194,7 +210,6 @@ class SectionTitle extends StatelessWidget {
 
 /// Metadati su una riga separati da "·" (anno · genere · durata).
 // String metaLine(Iterable<String?> parts) =>
-    // parts.where((p) => p != null && p.trim().isNotEmpty).join('  ·  ');
 String metaLine(Iterable<String?> parts) =>
     parts.where((p) => p != null && p.trim().isNotEmpty).join('  ·  ');
 
@@ -268,12 +283,6 @@ class NetImage extends StatelessWidget {
 
 // TextStyle _style(VistaTextSpec s, Color color) => GoogleFonts.getFont(
 //   s.family,
-//   fontSize: s.size,
-//   height: s.lineHeight / s.size,
-//   fontWeight: s.weight,
-//   letterSpacing: s.tracking,
-//   color: color,
-// );
 TextStyle _style(VistaTextSpec s, Color color) => TextStyle(
   fontFamily: s.family,
   fontSize: s.size,
@@ -421,44 +430,8 @@ ThemeData buildVistaTheme({bool compact = false}) {
         iconSize: const WidgetStatePropertyAll(VistaSize.icon),
       ),
     ),
-    // outlinedButtonTheme: OutlinedButtonThemeData(
-      // style: ButtonStyle(
-        // foregroundColor: const WidgetStatePropertyAll(VistaColors.text),
-        // backgroundColor: WidgetStateProperty.resolveWith(
-          // (s) => s.contains(WidgetState.focused)
-              // ? VistaColors.surfaceHigh
-              // : VistaColors.surface,
-        // ),
-        // overlayColor: overlay,
-        // minimumSize: WidgetStatePropertyAll(buttonSize),
-        // padding: WidgetStatePropertyAll(buttonPadding),
-        // shape: const WidgetStatePropertyAll(stadium),
-        // side: focusSide(),
-        // textStyle: WidgetStatePropertyAll(text.titleMedium),
-      // ),
-    // ),
-    // textButtonTheme: TextButtonThemeData(
-      // style: ButtonStyle(
-        // foregroundColor: const WidgetStatePropertyAll(VistaColors.text),
-        // overlayColor: overlay,
-        // minimumSize: const WidgetStatePropertyAll(
-          // Size(VistaSize.minTouch, VistaSize.minTouch),
-        // ),
-        // shape: const WidgetStatePropertyAll(stadium),
-        // side: focusSide(),
-        // textStyle: WidgetStatePropertyAll(text.titleMedium),
-      // ),
-    // ),
-    // iconButtonTheme: IconButtonThemeData(
-      // style: ButtonStyle(
-        // foregroundColor: const WidgetStatePropertyAll(VistaColors.text),
-        // overlayColor: overlay,
-        // side: focusSide(),
-        // minimumSize: const WidgetStatePropertyAll(
-          // Size(VistaSize.minTouch, VistaSize.minTouch),
-        // ),
-      // ),
-    // ),
+    // (s) => s.contains(WidgetState.focused)
+    // ? VistaColors.surfaceHigh
     chipTheme: ChipThemeData(
       backgroundColor: VistaColors.surface,
       selectedColor: VistaColors.text,
@@ -677,13 +650,6 @@ class _VistaPageTransitionState extends State<VistaPageTransition> {
   @override
   Widget build(BuildContext context) {
     final reduce = VistaMotion.reduced(context);
-    // return FadeTransition(
-    //   opacity: ReverseAnimation(exit),
-    //   child: FadeTransition(
-    //     opacity: enter,
-    //     child: reduce ? child : AnimatedBuilder(...Transform.translate...),
-    //   ),
-    // );
     return AnimatedBuilder(
       animation: Listenable.merge([_enter, _exit]),
       child: widget.child,

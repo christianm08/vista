@@ -1,11 +1,10 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
 import '../app_scope.dart';
 import '../data/source_store.dart';
 import '../theme.dart';
 import '../widgets/channel_dialogs.dart';
-// import '../widgets/focus_card.dart';
 import '../widgets/list_titles.dart';
 import '../widgets/tv_text_field.dart';
 import '../widgets/vista_controls.dart';
@@ -239,7 +238,6 @@ class _ChannelSettingsScreenState extends State<ChannelSettingsScreen> {
       final n = list.length;
       _toast(
         hide
-            // ? (n == 1 ? '1 canale nascosto.' : '$n canali nascosti.')
             ? '${plural(n, 'canale nascosto', 'canali nascosti')}.'
             : (n == 1
                   ? '1 canale di nuovo visibile.'
@@ -252,15 +250,6 @@ class _ChannelSettingsScreenState extends State<ChannelSettingsScreen> {
       if (mounted) setState(() => _busy = false);
     }
   }
-
-  //   void _toast(String text) {
-  //     if (!mounted) return;
-  //     ScaffoldMessenger.of(context)
-  //       ..hideCurrentSnackBar()
-  //       ..showSnackBar(
-  //         SnackBar(content: Text(text), duration: VistaMotion.toast),
-  //       );
-  //   }
 
   void _toast(String text) {
     if (!mounted) return;
@@ -275,7 +264,6 @@ class _ChannelSettingsScreenState extends State<ChannelSettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    //     final wide = Device.isTv || MediaQuery.sizeOf(context).width >= 700;
     final wide =
         Device.isTv ||
         MediaQuery.sizeOf(context).width >= VistaSize.compactMaxWidth;
@@ -287,198 +275,135 @@ class _ChannelSettingsScreenState extends State<ChannelSettingsScreen> {
       },
       child: Scaffold(
         // Il fuoco non fa scorrere da solo: gli elenchi centrano la voce.
-        body: FocusTraversalGroup(
-          policy: VistaTraversalPolicy(),
-          child: SafeArea(
-            child: ValueListenableBuilder(
-              valueListenable: _store.library,
-              builder: (context, _, _) {
-                final all = channelsOf(_store);
-                final groups = _groups(all);
-                _names = groupLabels([for (final (g, _) in groups) g]);
-                final hiddenCount = all.where((c) => c.hidden).length;
-                // La categoria scelta può sparire (lista aggiornata, nessun
-                // canale più nascosto): si torna a "Tutti".
-                if (_category != _allChannels &&
-                    !(_category == _hiddenChannels && hiddenCount > 0) &&
-                    !groups.any((g) => g.$1 == _category)) {
-                  _category = _allChannels;
-                }
-                final inCategory = _inCategory(all);
-                final q = _search.text.trim();
-                final shown = [
-                  for (final c in inCategory)
-                    if (channelMatches(c, q)) c,
-                ];
-                final categories = [
-                  (_allChannels, all.length),
-                  if (hiddenCount > 0) (_hiddenChannels, hiddenCount),
-                  ...groups,
-                ];
-                final edited =
-                    _store.prefs.overrides.length + _store.prefs.merges.length;
-                final header = adminTitle(
-                  context,
-                  'Canali',
-                  '${all.length} canali in ${groups.length} categorie'
-                      '${hiddenCount > 0 ? ' · $hiddenCount nascosti' : ''}'
-                      '${edited > 0 ? ' · $edited modifiche' : ''}.',
-                );
-                final search = TvTextField(
-                  controller: _search,
-                  hint: 'Cerca un canale',
-                  prefixIcon: const Icon(Icons.search_rounded),
-                );
-                final channels = _channelPane(inCategory, shown, [
-                  for (final (g, _) in groups) g,
-                ]);
-                //                 final pad = adminPagePadding(context).copyWith(bottom: 16);
-                final pad = adminPagePadding(context)
-                    .copyWith(bottom: VistaSpace.s16);
-                if (!wide) {
+        body: TvSideInset(
+          child: FocusTraversalGroup(
+            policy: VistaTraversalPolicy(),
+            child: SafeArea(
+              child: ValueListenableBuilder(
+                valueListenable: _store.library,
+                builder: (context, _, _) {
+                  final all = channelsOf(_store);
+                  final groups = _groups(all);
+                  _names = groupLabels([for (final (g, _) in groups) g]);
+                  final hiddenCount = all.where((c) => c.hidden).length;
+                  // La categoria scelta può sparire (lista aggiornata, nessun
+                  // canale più nascosto): si torna a "Tutti".
+                  if (_category != _allChannels &&
+                      !(_category == _hiddenChannels && hiddenCount > 0) &&
+                      !groups.any((g) => g.$1 == _category)) {
+                    _category = _allChannels;
+                  }
+                  final inCategory = _inCategory(all);
+                  final q = _search.text.trim();
+                  final shown = [
+                    for (final c in inCategory)
+                      if (channelMatches(c, q)) c,
+                  ];
+                  final categories = [
+                    (_allChannels, all.length),
+                    if (hiddenCount > 0) (_hiddenChannels, hiddenCount),
+                    ...groups,
+                  ];
+                  final edited =
+                      _store.prefs.overrides.length +
+                      _store.prefs.merges.length;
+                  final header = adminTitle(
+                    context,
+                    'Canali',
+                    '${all.length} canali in ${groups.length} categorie'
+                        '${hiddenCount > 0 ? ' · $hiddenCount nascosti' : ''}'
+                        '${edited > 0 ? ' · $edited modifiche' : ''}.',
+                  );
+                  final search = TvTextField(
+                    controller: _search,
+                    hint: 'Cerca un canale',
+                    prefixIcon: const Icon(Icons.search_rounded),
+                  );
+                  final channels = _channelPane(inCategory, shown, [
+                    for (final (g, _) in groups) g,
+                  ]);
+                  final pad = adminPagePadding(context)
+                      .copyWith(bottom: VistaSpace.s16);
+                  if (!wide) {
+                    return Padding(
+                      padding: pad,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          header,
+                          const SizedBox(height: VistaSpace.s16),
+                          search,
+                          const SizedBox(height: VistaSpace.s12),
+                          SizedBox(
+                            height: VistaSize.minTouch + 2 * _ring,
+                            child: ListView.separated(
+                              scrollDirection: Axis.horizontal,
+                              padding: const EdgeInsets.all(_ring),
+                              itemCount: categories.length,
+                              separatorBuilder: (_, _) =>
+                                  const SizedBox(width: VistaSpace.s8),
+                              itemBuilder: (_, i) =>
+                                  _categoryChip(categories[i], compact: true),
+                            ),
+                          ),
+                          const SizedBox(height: VistaSpace.s12),
+                          Expanded(child: channels),
+                        ],
+                      ),
+                    );
+                  }
                   return Padding(
                     padding: pad,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         header,
-                        //                         const SizedBox(height: 14),
-                        //                         search,
-                        //                         const SizedBox(height: 12),
                         const SizedBox(height: VistaSpace.s16),
-                        search,
-                        const SizedBox(height: VistaSpace.s12),
-                        SizedBox(
-                          //                           height: 44 + 2 * _ring,
-                          height: VistaSize.minTouch + 2 * _ring,
-                          child: ListView.separated(
-                            scrollDirection: Axis.horizontal,
-                            padding: const EdgeInsets.all(_ring),
-                            itemCount: categories.length,
-                            separatorBuilder: (_, _) =>
-                                //                                 const SizedBox(width: 8),
-                                const SizedBox(width: VistaSpace.s8),
-                            itemBuilder: (_, i) =>
-                                _categoryChip(categories[i], compact: true),
+                        Expanded(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              SizedBox(
+                                width: VistaSize.categoryColumn,
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    search,
+                                    const SizedBox(height: VistaSpace.s12),
+                                    Expanded(
+                                      child: ListView.separated(
+                                        padding: const EdgeInsets.all(_ring),
+                                        itemCount: categories.length,
+                                        separatorBuilder: (_, _) =>
+                                            const SizedBox(
+                                              height: VistaSpace.s8,
+                                            ),
+                                        itemBuilder: (_, i) => _categoryChip(
+                                          categories[i],
+                                          autofocus: i == 0,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: VistaSpace.s24),
+                              Expanded(child: channels),
+                            ],
                           ),
                         ),
-                        //                         const SizedBox(height: 12),
-                        //                         Expanded(child: channels),
-                        const SizedBox(height: VistaSpace.s12),
-                        Expanded(child: channels),
                       ],
                     ),
                   );
-                }
-                return Padding(
-                  padding: pad,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      header,
-                      //                       const SizedBox(height: 18),
-                      const SizedBox(height: VistaSpace.s16),
-                      Expanded(
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            SizedBox(
-                              //                               width: 300,
-                              width: VistaSize.categoryColumn,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  search,
-                                  //                                   const SizedBox(height: 12),
-                                  //                                   Expanded(
-                                  const SizedBox(height: VistaSpace.s12),
-                                  Expanded(
-                                    child: ListView.separated(
-                                      padding: const EdgeInsets.all(_ring),
-                                      itemCount: categories.length,
-                                      separatorBuilder: (_, _) =>
-                                          //                                           const SizedBox(height: 6),
-                                          const SizedBox(height: VistaSpace.s8),
-                                      itemBuilder: (_, i) => _categoryChip(
-                                        categories[i],
-                                        autofocus: i == 0,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            //                             const SizedBox(width: 24),
-                            const SizedBox(width: VistaSpace.s24),
-                            Expanded(child: channels),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              },
+                },
+              ),
             ),
           ),
         ),
       ),
     );
   }
-
-  //   Widget _categoryChip(
-  //     (String, int) category, {
-  //     bool compact = false,
-  //     bool autofocus = false,
-  //   }) {
-  //     final (id, count) = category;
-  //     final t = Theme.of(context).textTheme;
-  //     final selected = id == _category;
-  //     return VistaCenterOnFocus(
-  //       child: FocusCard(
-  //         autofocus: autofocus,
-  //         selected: selected,
-  //         radius: compact ? VistaRadius.full : VistaRadius.card,
-  //         focusScale: 1.0,
-  //         outline: !compact || selected,
-  //         fill: compact ? VistaColors.surface : VistaColors.transparent,
-  //         padding: EdgeInsets.symmetric(
-  //           horizontal: 14,
-  //           vertical: compact ? 8 : 11,
-  //         ),
-  //         onTap: () => _pickCategory(id),
-  //         child: Row(
-  //           mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
-  //           children: [
-  //             if (id == _hiddenChannels ||
-  //                 _store.prefs.hiddenGroups.contains(id)) ...[
-  //               Icon(
-  //                 Icons.visibility_off_outlined,
-  //                 size: 18,
-  //                 color: selected ? VistaColors.onAccent : null,
-  //               ),
-  //               const SizedBox(width: 8),
-  //             ],
-  //             if (compact)
-  //               Text(
-  //                 _label(id),
-  //                 style: const TextStyle(fontWeight: FontWeight.w700),
-  //               )
-  //             else
-  //               Expanded(
-  //                 child: Text(
-  //                   _label(id),
-  //                   maxLines: 1,
-  //                   overflow: TextOverflow.ellipsis,
-  //                   style: const TextStyle(fontWeight: FontWeight.w700),
-  //                 ),
-  //               ),
-  //             const SizedBox(width: 10),
-  //             Opacity(opacity: 0.65, child: Text('$count', style: t.labelMedium)),
-  //           ],
-  //         ),
-  //       ),
-  //     );
-  //   }
 
   Widget _categoryChip(
     (String, int) category, {
@@ -574,181 +499,6 @@ class _ChannelSettingsScreenState extends State<ChannelSettingsScreen> {
     final canShow = selectedChannels.any((c) => c.hidden && !c.groupHidden);
     final realGroup = _category != _allChannels && _category != _hiddenChannels;
 
-    //     final Widget bar;
-    //     if (_selecting) {
-    //       bar = Wrap(
-    //         spacing: 10,
-    //         runSpacing: 10,
-    //         crossAxisAlignment: WrapCrossAlignment.center,
-    //         children: [
-    //           Text(
-    //             _selected.isEmpty
-    //                 ? 'Scegli i canali'
-    //                 : (_selected.length == 1
-    //                       ? '1 selezionato'
-    //                       : '${_selected.length} selezionati'),
-    //             style: t.titleMedium?.copyWith(fontWeight: FontWeight.w800),
-    //           ),
-    //           if (Device.isTv)
-    //             Text(
-    //               'Menu: vai alle azioni',
-    //               style: t.bodySmall?.copyWith(color: VistaColors.textSecondary),
-    //             ),
-    //           OutlinedButton.icon(
-    //             focusNode: _selectAllFocus,
-    //             onPressed: shown.isEmpty
-    //                 ? null
-    //                 : () => setState(() {
-    //                     if (allSelected) {
-    //                       _selected.removeAll(shown.map((c) => c.key));
-    //                     } else {
-    //                       _selected.addAll(shown.map((c) => c.key));
-    //                     }
-    //                   }),
-    //             icon: Icon(
-    //               allSelected ? Icons.deselect_rounded : Icons.select_all_rounded,
-    //             ),
-    //             label: Text(allSelected ? 'Deseleziona tutti' : 'Seleziona tutti'),
-    //           ),
-    //           // Solo le azioni che fanno qualcosa sui canali scelti.
-    //           if (canHide)
-    //             FilledButton.icon(
-    //               onPressed: _busy
-    //                   ? null
-    //                   : () => _setHidden(
-    //                       selectedChannels
-    //                           .where((c) => !c.hidden)
-    //                           .map((c) => c.key),
-    //                       true,
-    //                     ),
-    //               icon: const Icon(Icons.visibility_off_outlined),
-    //               label: const Text('Nascondi'),
-    //             ),
-    //           if (canShow)
-    //             OutlinedButton.icon(
-    //               onPressed: _busy
-    //                   ? null
-    //                   : () => _setHidden(
-    //                       selectedChannels
-    //                           .where((c) => c.hidden && !c.groupHidden)
-    //                           .map((c) => c.key),
-    //                       false,
-    //                     ),
-    //               icon: const Icon(Icons.visibility_outlined),
-    //               label: const Text('Mostra'),
-    //             ),
-    //           if (_selected.isNotEmpty)
-    //             OutlinedButton.icon(
-    //               onPressed: _busy ? null : () => _moveSelected(groupOrder),
-    //               icon: const Icon(Icons.drive_file_move_outline),
-    //               label: const Text('Sposta in…'),
-    //             ),
-    //           TextButton(onPressed: _stopSelecting, child: const Text('Annulla')),
-    //         ],
-    //       );
-    //     } else {
-    //       bar = Wrap(
-    //         spacing: 10,
-    //         runSpacing: 10,
-    //         crossAxisAlignment: WrapCrossAlignment.center,
-    //         children: [
-    //           Column(
-    //             mainAxisSize: MainAxisSize.min,
-    //             crossAxisAlignment: CrossAxisAlignment.start,
-    //             children: [
-    //               Text(
-    //                 _label(_category),
-    //                 style: t.titleLarge?.copyWith(fontWeight: FontWeight.w800),
-    //               ),
-    //               Text(
-    //                 [
-    //                   inCategory.length == 1
-    //                       ? '1 canale'
-    //                       : '${inCategory.length} canali',
-    //                   if (groupHidden) 'categoria nascosta',
-    //                   if (Device.isTv && inCategory.isNotEmpty)
-    //                     "Menu su un canale: scegline più d'uno",
-    //                   if (hiddenHere > 0 && _category != _hiddenChannels)
-    //                     '$hiddenHere nascosti',
-    //                 ].join(' · '),
-    //                 style: t.bodySmall?.copyWith(color: VistaColors.textSecondary),
-    //               ),
-    //             ],
-    //           ),
-    //           const SizedBox(width: 6),
-    //           if (inCategory.isNotEmpty)
-    //             OutlinedButton.icon(
-    //               focusNode: _selectFocus,
-    //               onPressed: () => _startSelecting(),
-    //               icon: const Icon(Icons.checklist_rounded),
-    //               label: const Text('Seleziona'),
-    //             ),
-    //           if (realGroup)
-    //             OutlinedButton.icon(
-    //               onPressed: _busy
-    //                   ? null
-    //                   : () => _setGroupHidden(_category, !groupHidden),
-    //               icon: Icon(
-    //                 groupHidden
-    //                     ? Icons.visibility_outlined
-    //                     : Icons.visibility_off_outlined,
-    //               ),
-    //               label: Text(
-    //                 groupHidden ? 'Mostra la categoria' : 'Nascondi la categoria',
-    //               ),
-    //             ),
-    //           if (realGroup && AppScope.of(context).parental.enabled)
-    //             OutlinedButton.icon(
-    //               onPressed: () => _toggleGroupLock(_category),
-    //               icon: Icon(
-    //                 AppScope.of(context).parental.lockedGroups.contains(_category)
-    //                     ? Icons.lock_open_rounded
-    //                     : Icons.lock_outline_rounded,
-    //               ),
-    //               label: Text(
-    //                 AppScope.of(context).parental.lockedGroups.contains(_category)
-    //                     ? 'Togli il PIN'
-    //                     : 'Proteggi col PIN',
-    //               ),
-    //             ),
-    //           if (realGroup)
-    //             OutlinedButton.icon(
-    //               onPressed: _busy ? null : _renameGroup,
-    //               icon: const Icon(Icons.edit_outlined),
-    //               label: const Text('Rinomina'),
-    //             ),
-    //           if (realGroup && groupIndex > 0)
-    //             IconButton.outlined(
-    //               tooltip: 'Sposta la categoria più su',
-    //               onPressed: _busy ? null : () => _moveGroup(groupOrder, -1),
-    //               icon: const Icon(Icons.arrow_upward_rounded),
-    //             ),
-    //           if (realGroup &&
-    //               groupIndex >= 0 &&
-    //               groupIndex < groupOrder.length - 1)
-    //             IconButton.outlined(
-    //               tooltip: 'Sposta la categoria più giù',
-    //               onPressed: _busy ? null : () => _moveGroup(groupOrder, 1),
-    //               icon: const Icon(Icons.arrow_downward_rounded),
-    //             ),
-    //           if ((realGroup || _category == _hiddenChannels) && hiddenHere > 0)
-    //             OutlinedButton.icon(
-    //               onPressed: _busy
-    //                   ? null
-    //                   : () => _setHidden(
-    //                       inCategory.where((c) => c.hidden).map((c) => c.key),
-    //                       false,
-    //                     ),
-    //               icon: const Icon(Icons.visibility_outlined),
-    //               label: Text(
-    //                 _category == _hiddenChannels
-    //                     ? 'Mostra tutti'
-    //                     : 'Mostra i nascosti',
-    //               ),
-    //             ),
-    //         ],
-    //       );
-    //     }
 
     final Widget bar;
     if (_selecting) {
@@ -917,22 +667,12 @@ class _ChannelSettingsScreenState extends State<ChannelSettingsScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         bar,
-        //         const SizedBox(height: 14),
-        //         Expanded(
-        //           child: shown.isEmpty
         const SizedBox(height: VistaSpace.s16),
         Expanded(
           child: shown.isEmpty
               //               ? Center(
-              //                   child: Text(
-              //                     _search.text.trim().isEmpty
               //                         ? 'Nessun canale in questa categoria.'
               //                         : 'Nessun canale trovato per "${_search.text.trim()}".',
-              //                     style: t.bodyMedium?.copyWith(
-              //                       color: VistaColors.textSecondary,
-              //                     ),
-              //                   ),
-              //                 )
               ? EmptyState(
                   icon: _search.text.trim().isEmpty
                       ? Icons.live_tv_rounded
@@ -948,7 +688,6 @@ class _ChannelSettingsScreenState extends State<ChannelSettingsScreen> {
                   controller: _channelScroll,
                   padding: const EdgeInsets.all(_ring),
                   itemCount: shown.length,
-                  //                   separatorBuilder: (_, _) => const SizedBox(height: 8),
                   separatorBuilder: (_, _) =>
                       const SizedBox(height: VistaSpace.s8),
                   itemBuilder: (_, i) {

@@ -1,10 +1,11 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import '../theme.dart';
 import 'vista_cards.dart';
 import 'vista_focus.dart';
+import 'vista_shimmer.dart';
 
 /// Griglia di locandine 2:3 (Film, Serie, elenchi completi di Scopri).
 ///
@@ -218,18 +219,20 @@ class VistaPosterGridSkeleton extends StatelessWidget {
         );
         final itemW = (w - gap * (cols - 1)) / cols;
         final itemH = VistaPosterCard.heightFor(context, itemW, true);
-        return GridView.builder(
-          physics: const NeverScrollableScrollPhysics(),
-          padding: padding.copyWith(top: padding.top + layout.rowReserve),
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: cols,
-            crossAxisSpacing: gap,
-            mainAxisSpacing: gap,
-            mainAxisExtent: itemH,
+        return VistaShimmer(
+          child: GridView.builder(
+            physics: const NeverScrollableScrollPhysics(),
+            padding: padding.copyWith(top: padding.top + layout.rowReserve),
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: cols,
+              crossAxisSpacing: gap,
+              mainAxisSpacing: gap,
+              mainAxisExtent: itemH,
+            ),
+            itemCount: cols * 3,
+            itemBuilder: (_, _) =>
+                const VistaCardSkeleton(aspect: VistaPosterCard.aspect),
           ),
-          itemCount: cols * 3,
-          itemBuilder: (_, _) =>
-              const VistaCardSkeleton(aspect: VistaPosterCard.aspect),
         );
       },
     );

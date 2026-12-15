@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
@@ -384,21 +384,6 @@ class VistaFocusable extends StatefulWidget {
 /// il fuoco.
 var _keyboardFocusCount = 0;
 final _keyboardFocusShown = ValueNotifier<bool>(false);
-
-// void _countKeyboardFocus(int delta) {
-//   _keyboardFocusCount += delta;
-//   // Notifica solo quando si passa da "nessuno" a "qualcuno" e viceversa:
-//   // spostando il fuoco non si ricostruiscono tutte le card.
-//   void notify() => _keyboardFocusShown.value = _keyboardFocusCount > 0;
-//   // Durante build e smontaggio (es. si lascia una pagina con una card a
-//   // fuoco) l'albero è bloccato: si notifica a fine frame.
-//   if (SchedulerBinding.instance.schedulerPhase ==
-//       SchedulerPhase.persistentCallbacks) {
-//     SchedulerBinding.instance.addPostFrameCallback((_) => notify());
-//   } else {
-//     notify();
-//   }
-// }
 
 var _focusNotifyQueued = false;
 

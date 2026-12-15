@@ -2,12 +2,15 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:vista_resolver/vista_resolver.dart';
+
+import 'atomic_file.dart';
 
 /// Da dove arrivano i contenuti. Vista non include nessuna lista: la fonte
 /// la porta sempre l'utente. Se ne possono avere più insieme.
@@ -263,13 +266,6 @@ class SourceStore {
     _sources = await _readSources();
     if (_sources.isEmpty) return null;
     final errors = <String>[];
-    //     for (final s in _sources) {
-    //       try {
-    //         if (!await _loadCached(s)) await _download(s);
-    //       } on SourceException catch (e) {
-    //         errors.add('${s.displayName}: ${e.message}');
-    //       }
-    //     }
     await Future.wait([
       for (final s in _sources)
         () async {
@@ -328,9 +324,6 @@ class SourceStore {
   Future<bool> _loadCached(VistaSource s) async {
     final f = await _cacheOf(s);
     if (!await f.exists()) return false;
-    //     _parts[s.id] = await _build(s, await f.readAsString());
-    //     return true;
-    //   }
     _parts[s.id] = await _buildFromFile(s, f.path);
     return true;
   }
@@ -404,7 +397,7 @@ class SourceStore {
         s is XtreamSource ? 'L\'account non contiene canali, film o serie.' : 'Nessun contenuto trovato: il file non sembra una lista M3U valida.',
       );
     }
-    await (await _cacheOf(s)).writeAsString(content);
+    await writeAtomic(await _cacheOf(s), content);
     _parts[s.id] = catalog;
   }
 
@@ -427,7 +420,10 @@ class SourceStore {
   /// cambiano le unioni (allora si risolvono di nuovo le liste dalla cache).
   Future<void> updatePrefs(ChannelPrefs next) async {
     prefs = next;
-    await (await _file(_prefsFile)).writeAsString(jsonEncode(next.toJson()));
+    await writeAtomic(
+      await _file(_prefsFile),
+      jsonEncode(next.toJson()),
+    );
     if (_sources.isEmpty) return;
     final raw = _raw;
     if (raw != null && _sameMerges(_rawMerges, next.merges)) {
@@ -704,18 +700,24 @@ class SourceStore {
     return uri;
   }
 
+  /// Oltre questa dimensione la risposta si scarta: una lista enorme finirebbe
+  /// in memoria più volte (corpo, testo, copia per l'isolate) e su una TV box
+  /// con poca RAM chiuderebbe l'app.
+  static const _maxDownload = 200 * 1024 * 1024;
+
   Future<String> _get(Uri uri, [String userAgent = '']) async {
     final http.Response res;
     // I messaggi non riportano mai l'URL: con Xtream contiene la password.
     try {
-      res = await http
-          .get(
-            uri,
-            headers: {
-              'User-Agent': userAgent.isEmpty ? _defaultUserAgent : userAgent,
-            },
-          )
-          .timeout(const Duration(seconds: 90));
+      res = await fetchCapped(
+        uri,
+        userAgent.isEmpty ? _defaultUserAgent : userAgent,
+        _maxDownload,
+      ).timeout(const Duration(seconds: 90));
+    } on TooLarge {
+      throw SourceException(
+        'La risposta di ${uri.host} supera ${_maxDownload ~/ (1024 * 1024)} MB: troppo grande per essere caricata.',
+      );
     } on TimeoutException {
       throw SourceException('${uri.host} non ha risposto in tempo.');
     } on SocketException {
@@ -736,5 +738,30 @@ class SourceStore {
       throw SourceException('${uri.host} ha risposto ${res.statusCode}.');
     }
     return utf8.decode(res.bodyBytes, allowMalformed: true);
+  }
+}
+
+/// La risposta supera il tetto.
+@visibleForTesting
+class TooLarge implements Exception {}
+
+/// Scarica a pezzi e si ferma oltre [max] byte (lancia [TooLarge]).
+@visibleForTesting
+Future<http.Response> fetchCapped(Uri uri, String userAgent, int max) async {
+  final client = http.Client();
+  try {
+    final r = await client.send(
+      http.Request('GET', uri)..headers['User-Agent'] = userAgent,
+    );
+    if (r.statusCode != 200) return http.Response('', r.statusCode);
+    if ((r.contentLength ?? 0) > max) throw TooLarge();
+    final out = BytesBuilder(copy: false);
+    await for (final chunk in r.stream) {
+      out.add(chunk);
+      if (out.length > max) throw TooLarge();
+    }
+    return http.Response.bytes(out.takeBytes(), 200);
+  } finally {
+    client.close();
   }
 }

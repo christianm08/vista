@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
 import '../app_scope.dart';
@@ -187,21 +187,11 @@ class _TitleScreenState extends State<TitleScreen> {
   void _toggleList() {
     final user = AppScope.of(context).user;
     user.toggleFavorite(_key);
-//     ScaffoldMessenger.of(context)
-//       ..hideCurrentSnackBar()
-//       ..showSnackBar(
-//         SnackBar(
-//           duration: VistaMotion.toast,
-//           content: Text(
-//             user.isFavorite(_key)
-//                 ? 'Aggiunto alla tua lista'
-//                 : 'Tolto dalla tua lista',
-//           ),
-//         ),
-//       );
     showToast(
       context,
-      user.isFavorite(_key) ? 'Aggiunto alla mia lista' : 'Tolto dalla mia lista',
+      user.isFavorite(_key)
+          ? 'Aggiunto alla mia lista'
+          : 'Tolto dalla mia lista',
     );
   }
 
@@ -221,35 +211,39 @@ class _TitleScreenState extends State<TitleScreen> {
 
   Widget _body(BuildContext context, UserStore user) {
     final tmdb = _tmdb;
-    return VistaRowsPage(
-      rows: [
-        DetailHeader(
-          key: const ValueKey('head'),
-          id: _id,
-          kicker: _isMovie ? 'Film' : 'Serie',
-          title: _title,
-          meta: _meta,
-          plot: _plot,
-          notes: _notes,
-          backdrop: _backdrop,
-          poster: _poster,
-          heroTag: widget.heroTag,
-          actions: [..._actions(context, user), _listButton(user)],
-          status: _error != null
-              ? DetailStatus.error(_error!, onRetry: _load)
-              : (_loading ? const DetailStatus.loading() : null),
-          availability: tmdb == null
-              ? null
-              : AvailabilitySection(
-                  title: tmdb.title.title,
-                  availability: tmdb.availability,
-                  heading: 'Disponibile anche su',
-                ),
-        ),
-        if (!_isMovie) ?_episodesRow(context, user),
-        if (tmdb != null && tmdb.cast.isNotEmpty)
-          CastRow(key: const ValueKey('cast'), tmdb.cast),
-      ],
+    // TV: le schermate aperte stanno nell'area sicura, anche a sinistra.
+    return Padding(
+      padding: EdgeInsets.only(left: VistaLayout.of(context).safe.left),
+      child: VistaRowsPage(
+        rows: [
+          DetailHeader(
+            key: const ValueKey('head'),
+            id: _id,
+            kicker: _isMovie ? 'Film' : 'Serie',
+            title: _title,
+            meta: _meta,
+            plot: _plot,
+            notes: _notes,
+            backdrop: _backdrop,
+            poster: _poster,
+            heroTag: widget.heroTag,
+            actions: [..._actions(context, user), _listButton(user)],
+            status: _error != null
+                ? DetailStatus.error(_error!, onRetry: _load)
+                : (_loading ? const DetailStatus.loading() : null),
+            availability: tmdb == null
+                ? null
+                : AvailabilitySection(
+                    title: tmdb.title.title,
+                    availability: tmdb.availability,
+                    heading: 'Disponibile anche su',
+                  ),
+          ),
+          if (!_isMovie) ?_episodesRow(context, user),
+          if (tmdb != null && tmdb.cast.isNotEmpty)
+            CastRow(key: const ValueKey('cast'), tmdb.cast),
+        ],
+      ),
     );
   }
 
@@ -271,7 +265,6 @@ class _TitleScreenState extends State<TitleScreen> {
         : (m?.rating ?? s?.rating ?? '');
     final seasons = _episodes == null || _seasons.isEmpty
         ? null
-        // : (_seasons.length == 1 ? '1 stagione' : '${_seasons.length} stagioni');
         : plural(_seasons.length, 'stagione', 'stagioni');
     return metaLine([
       if (year != null) '$year',
@@ -279,7 +272,7 @@ class _TitleScreenState extends State<TitleScreen> {
       genre,
       if (_isMovie && (_details.duration ?? _tmdb?.runtime) != null)
         formatDuration((_details.duration ?? _tmdb?.runtime)!),
-      if (rating.isNotEmpty) '★ $rating',
+      if (rating.isNotEmpty) '$rating/10',
     ]);
   }
 
@@ -304,7 +297,6 @@ class _TitleScreenState extends State<TitleScreen> {
       // Finché Riproduci è spento (episodi in arrivo) il fuoco sta qui.
       autofocus: !_isMovie && _startEpisode(user) == null,
       icon: fav ? Icons.bookmark_rounded : Icons.bookmark_add_outlined,
-      // label: fav ? 'Nella tua lista' : 'La mia lista',
       label: fav ? 'Nella mia lista' : 'La mia lista',
       onPressed: _toggleList,
     );

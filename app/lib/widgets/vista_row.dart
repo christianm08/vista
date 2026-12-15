@@ -1,9 +1,10 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 
 import '../theme.dart';
 import 'vista_cards.dart';
 import 'vista_focus.dart';
+import 'vista_shimmer.dart';
 
 /// Ritaglia solo ai lati: sopra e sotto l'elemento a fuoco (ingrandimento,
 /// anello, ombra) resta libero.
@@ -178,18 +179,6 @@ class _VistaRowState extends State<VistaRow> {
     if (!has) _inside = false;
   }
 
-  // void _rowFocusChanged(bool has) {
-  //   if (!has) return;
-  //   final slot = _remembered == null ? null : _slots[_remembered];
-  //   final primary = FocusManager.instance.primaryFocus;
-  //   if (slot == null || slot.context == null || primary == null) return;
-  //   if (primary == slot || primary.ancestors.contains(slot)) return;
-  //   final target = slot.descendants
-  //       .where((n) => n.canRequestFocus && !n.skipTraversal)
-  //       .firstOrNull;
-  //   target?.requestFocus();
-  // }
-
   int? _indexOf(Key key) {
     for (var i = 0; i < widget.itemCount; i++) {
       if (widget.itemKey(i) == key) return i;
@@ -320,23 +309,25 @@ class VistaRowSkeleton extends StatelessWidget {
               maxWidth: double.infinity,
               child: Padding(
                 padding: EdgeInsets.fromLTRB(g, reserve, 0, reserve),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    for (var i = 0; i < count; i++)
-                      Padding(
-                        padding: EdgeInsets.only(right: spacing),
-                        child: SizedBox(
-                          width: itemWidth,
-                          // Testo solo se la riga lo mostra (non nella Home
-                          // wide, dove lo dice l'anteprima).
-                          child: VistaCardSkeleton(
-                            aspect: aspect,
-                            text: itemHeight > itemWidth / aspect,
+                child: VistaShimmer(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (var i = 0; i < count; i++)
+                        Padding(
+                          padding: EdgeInsets.only(right: spacing),
+                          child: SizedBox(
+                            width: itemWidth,
+                            // Testo solo se la riga lo mostra (non nella Home
+                            // wide, dove lo dice l'anteprima).
+                            child: VistaCardSkeleton(
+                              aspect: aspect,
+                              text: itemHeight > itemWidth / aspect,
+                            ),
                           ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),

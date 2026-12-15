@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
 import '../app_scope.dart';
@@ -142,6 +142,10 @@ class _HomeScreenState extends State<HomeScreen> {
     if (has) _focus(d);
   };
 
+  /// Col mouse l'anteprima segue il puntatore, come col fuoco da tastiera.
+  Widget _hover(VistaPreviewData Function() d, Widget child) =>
+      MouseRegion(onEnter: (_) => _focus(d), child: child);
+
   void _refreshPreview() {
     final f = _source;
     if (f != null && mounted) _preview.value = f();
@@ -230,8 +234,10 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     final pw = layout.posterWidth;
-    // Su TV e PC il titolo lo dice già l'anteprima: locandine senza testo.
-    final posterText = compact;
+    // Su TV e PC il titolo lo dice già l'anteprima (col telecomando o il
+    // mouse). Sul tablet, col tocco, non c'è né fuoco né puntatore: il titolo
+    // sta sotto la locandina.
+    final posterText = compact || (!layout.tv && !Device.isDesktop);
     final posterH = VistaPosterCard.heightFor(context, pw, posterText);
     final ww = layout.wideCardWidth;
     final wideH = VistaWideCard.heightFor(context, ww);
@@ -297,22 +303,25 @@ class _HomeScreenState extends State<HomeScreen> {
         itemHeight: wideH,
         itemBuilder: (context, i) {
           final p = resume[i];
-          return VistaWideCard(
-            title: _resumePreview(p).title,
-            meta: [
-              if (p.subtitle.isNotEmpty) p.subtitle,
-              'mancano ${formatDuration(p.duration - p.position)}',
-            ].join(' · '),
-            image: p.image,
-            restWidth: ww,
-            progress: p.fraction,
-            autofocus: autofocus && i == 0,
-            onFocusChange: _onFocus(() => _resumePreview(p)),
-            onTap: () => Nav.resume(context, p),
-            onLongPress: () {
-              user.clearProgress(p.key);
-              showToast(context, 'Tolto da Continua a guardare');
-            },
+          return _hover(
+            () => _resumePreview(p),
+            VistaWideCard(
+              title: _resumePreview(p).title,
+              meta: [
+                if (p.subtitle.isNotEmpty) p.subtitle,
+                'mancano ${formatDuration(p.duration - p.position)}',
+              ].join(' · '),
+              image: p.image,
+              restWidth: ww,
+              progress: p.fraction,
+              autofocus: autofocus && i == 0,
+              onFocusChange: _onFocus(() => _resumePreview(p)),
+              onTap: () => Nav.resume(context, p),
+              onLongPress: () {
+                user.clearProgress(p.key);
+                showToast(context, 'Tolto da Continua a guardare');
+              },
+            ),
           );
         },
       );
@@ -590,31 +599,34 @@ class _HomeScreenState extends State<HomeScreen> {
     final elapsed = now == null || now.duration.inSeconds <= 0
         ? null
         : _now.difference(now.start).inSeconds / now.duration.inSeconds;
-    return VistaWideCard(
-      title: now?.title ?? c.name,
-      meta: now == null
-          ? 'Canale ${c.number}'
-          : '${c.name} · ${hhmm(now.start)} – ${hhmm(now.stop)}',
-      restWidth: width,
-      center: ChannelLogo(
-        channel: c,
-        size: VistaSize.channelLogoCard,
-        boxed: false,
+    return _hover(
+      () => _channelPreview(c, guide),
+      VistaWideCard(
+        title: now?.title ?? c.name,
+        meta: now == null
+            ? 'Canale ${c.number}'
+            : '${c.name} · ${hhmm(now.start)} – ${hhmm(now.stop)}',
+        restWidth: width,
+        center: ChannelLogo(
+          channel: c,
+          size: VistaSize.channelLogoCard,
+          boxed: false,
+        ),
+        progress: elapsed,
+        autofocus: autofocus,
+        onFocusChange: _onFocus(() => _channelPreview(c, guide)),
+        onTap: () => Nav.playChannel(context, list, c),
+        onLongPress: () {
+          final key = UserKey.channel(c.key);
+          user.toggleFavorite(key);
+          showToast(
+            context,
+            user.isFavorite(key)
+                ? '${c.name} aggiunto ai preferiti'
+                : '${c.name} tolto dai preferiti',
+          );
+        },
       ),
-      progress: elapsed,
-      autofocus: autofocus,
-      onFocusChange: _onFocus(() => _channelPreview(c, guide)),
-      onTap: () => Nav.playChannel(context, list, c),
-      onLongPress: () {
-        final key = UserKey.channel(c.key);
-        user.toggleFavorite(key);
-        showToast(
-          context,
-          user.isFavorite(key)
-              ? '${c.name} aggiunto ai preferiti'
-              : '${c.name} tolto dai preferiti',
-        );
-      },
     );
   }
 
@@ -631,41 +643,49 @@ class _HomeScreenState extends State<HomeScreen> {
       case Movie m:
         final key = UserKey.movie(m.id);
         final t = _titles.movie(_tmdb, m);
-        return VistaPosterCard(
-          title: listTitle(m.title, t),
-          image: m.poster.isNotEmpty ? m.poster : (t?.poster ?? ''),
-          restWidth: width,
-          showText: showText,
-          autofocus: autofocus,
-          heroTag: hero,
-          meta: metaLine([
-            if ((m.year ?? t?.year ?? yearInTitle(m.title)) case final y?) '$y',
-            _rating(m.rating, t),
-          ]),
-          progress: user.progressOf(key)?.fraction,
-          saved: user.isFavorite(key),
-          onFocusChange: _onFocus(() => _moviePreview(m)),
-          onTap: () => Nav.openMovie(context, m, hero: hero),
-          onLongPress: () => toggleMyList(context, key, _movieTitle(m)),
+        return _hover(
+          () => _moviePreview(m),
+          VistaPosterCard(
+            title: listTitle(m.title, t),
+            image: m.poster.isNotEmpty ? m.poster : (t?.poster ?? ''),
+            restWidth: width,
+            showText: showText,
+            autofocus: autofocus,
+            heroTag: hero,
+            meta: metaLine([
+              if ((m.year ?? t?.year ?? yearInTitle(m.title)) case final y?)
+                '$y',
+              _rating(m.rating, t),
+            ]),
+            progress: user.progressOf(key)?.fraction,
+            saved: user.isFavorite(key),
+            onFocusChange: _onFocus(() => _moviePreview(m)),
+            onTap: () => Nav.openMovie(context, m, hero: hero),
+            onLongPress: () => toggleMyList(context, key, _movieTitle(m)),
+          ),
         );
       case Series s:
         final key = UserKey.series(s.id);
         final t = _titles.series(_tmdb, s);
-        return VistaPosterCard(
-          title: listTitle(s.title, t),
-          image: s.poster.isNotEmpty ? s.poster : (t?.poster ?? ''),
-          restWidth: width,
-          showText: showText,
-          autofocus: autofocus,
-          heroTag: hero,
-          meta: metaLine([
-            if ((s.year ?? t?.year ?? yearInTitle(s.title)) case final y?) '$y',
-            'Serie',
-          ]),
-          saved: user.isFavorite(key),
-          onFocusChange: _onFocus(() => _seriesPreview(s)),
-          onTap: () => Nav.openSeries(context, s, hero: hero),
-          onLongPress: () => toggleMyList(context, key, _seriesTitle(s)),
+        return _hover(
+          () => _seriesPreview(s),
+          VistaPosterCard(
+            title: listTitle(s.title, t),
+            image: s.poster.isNotEmpty ? s.poster : (t?.poster ?? ''),
+            restWidth: width,
+            showText: showText,
+            autofocus: autofocus,
+            heroTag: hero,
+            meta: metaLine([
+              if ((s.year ?? t?.year ?? yearInTitle(s.title)) case final y?)
+                '$y',
+              'Serie',
+            ]),
+            saved: user.isFavorite(key),
+            onFocusChange: _onFocus(() => _seriesPreview(s)),
+            onTap: () => Nav.openSeries(context, s, hero: hero),
+            onLongPress: () => toggleMyList(context, key, _seriesTitle(s)),
+          ),
         );
       case SavedTitle t:
         // Titolo dei servizi di streaming: `tm:movie:603`.
@@ -675,21 +695,24 @@ class _HomeScreenState extends State<HomeScreen> {
           id: int.tryParse(parts[2]) ?? 0,
           title: t.title,
         );
-        return VistaPosterCard(
-          title: t.title,
-          image: t.poster,
-          restWidth: width,
-          showText: showText,
-          autofocus: autofocus,
-          heroTag: hero,
-          meta: metaLine([
-            if (t.year != null) '${t.year}',
-            parts[1] == 'tv' ? 'Serie' : 'Film',
-          ]),
-          saved: true,
-          onFocusChange: _onFocus(() => _savedPreview(t)),
-          onTap: () => Nav.openTmdb(context, tmdb, hero: hero),
-          onLongPress: () => toggleSavedTitle(context, tmdb),
+        return _hover(
+          () => _savedPreview(t),
+          VistaPosterCard(
+            title: t.title,
+            image: t.poster,
+            restWidth: width,
+            showText: showText,
+            autofocus: autofocus,
+            heroTag: hero,
+            meta: metaLine([
+              if (t.year != null) '${t.year}',
+              parts[1] == 'tv' ? 'Serie' : 'Film',
+            ]),
+            saved: true,
+            onFocusChange: _onFocus(() => _savedPreview(t)),
+            onTap: () => Nav.openTmdb(context, tmdb, hero: hero),
+            onLongPress: () => toggleSavedTitle(context, tmdb),
+          ),
         );
     }
     return const SizedBox.shrink();

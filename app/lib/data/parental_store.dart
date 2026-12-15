@@ -1,9 +1,10 @@
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
+import '../screens/shell.dart' show showToast;
 import '../theme.dart';
 import '../widgets/tv_text_field.dart';
 import '../widgets/vista_controls.dart';
@@ -21,6 +22,17 @@ class ParentalStore extends ChangeNotifier {
   Set<String> _groups = {};
   bool _settings = false;
   bool _unlocked = false;
+  bool _unreadable = false;
+  int _failures = 0;
+  DateTime? _lockedUntil;
+
+  /// Il portachiavi non si è lasciato leggere: i blocchi non sono attivi.
+  /// Vale una volta sola, come un avviso.
+  bool takeUnreadable() {
+    final v = _unreadable;
+    _unreadable = false;
+    return v;
+  }
 
   bool get enabled => _pin.isNotEmpty;
 
@@ -47,7 +59,9 @@ class ParentalStore extends ChangeNotifier {
       _settings = j['settings'] == true;
       notifyListeners();
     } catch (_) {
-      // Dati illeggibili: nessun blocco piuttosto che app inutilizzabile.
+      // Dati illeggibili: nessun blocco piuttosto che app inutilizzabile,
+      // ma lo si dice all'utente (vedi takeUnreadable).
+      _unreadable = true;
     }
   }
 
@@ -108,7 +122,29 @@ class ParentalStore extends ChangeNotifier {
   /// `true` se si può proseguire: nessun PIN, già sbloccato, o PIN giusto.
   Future<bool> unlock(BuildContext context, {String reason = ''}) async {
     if (!enabled || _unlocked) return true;
-    final ok = await askPin(context, reason: reason, check: (p) => p == _pin);
+    final wait = _lockedUntil?.difference(DateTime.now());
+    if (wait != null && !wait.isNegative) {
+      showToast(
+        context,
+        'Troppi tentativi sbagliati: riprova tra ${wait.inSeconds + 1} secondi.',
+      );
+      return false;
+    }
+    final ok = await askPin(
+      context,
+      reason: reason,
+      check: (p) {
+        final right = p == _pin;
+        // Tre errori di fila (anche in dialoghi diversi): 30 secondi di pausa.
+        if (right) {
+          _failures = 0;
+        } else if (++_failures >= 3) {
+          _failures = 0;
+          _lockedUntil = DateTime.now().add(const Duration(seconds: 30));
+        }
+        return right;
+      },
+    );
     if (ok) _unlocked = true;
     return ok;
   }
@@ -155,10 +191,6 @@ Future<bool> askPin(
         }
 
         return AlertDialog(
-          // backgroundColor: const Color(0xF0121720),
-          // shape: RoundedRectangleBorder(
-          //   borderRadius: BorderRadius.circular(VistaRadius.card),
-          // ),
           title: Row(
             children: [
               const Icon(Icons.lock_outline_rounded),
@@ -191,18 +223,12 @@ Future<bool> askPin(
                 ),
                 if (error.isNotEmpty) ...[
                   const SizedBox(height: VistaSpace.s8),
-                  // Text(error, style: const TextStyle(color: Color(0xFFFF8A80))),
                   Text(error, style: const TextStyle(color: VistaColors.error)),
                 ],
               ],
             ),
           ),
           actions: [
-            // TextButton(
-            // onPressed: () => Navigator.pop(ctx, false),
-            // child: const Text('Annulla'),
-            // ),
-            // FilledButton(onPressed: submit, child: const Text('OK')),
             VistaButton.tonal(
               label: 'Annulla',
               onPressed: () => Navigator.pop(ctx, false),
@@ -213,6 +239,7 @@ Future<bool> askPin(
       },
     ),
   );
-  ctl.dispose();
+  // Niente ctl.dispose(): il dialogo lo usa ancora durante l'animazione di
+  // uscita (assert in debug). Senza ascoltatori lo raccoglie il GC.
   return ok == true;
 }
