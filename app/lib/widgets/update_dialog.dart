@@ -274,11 +274,14 @@ class _News extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (final line in text.split('\n'))
+        for (final (i, line) in text.split('\n').indexed)
           if (line.startsWith('## '))
-            Text(
-              line.substring(3),
-              style: t.bodySmall?.copyWith(color: VistaColors.textSecondary),
+            Padding(
+              padding: EdgeInsets.only(top: i == 0 ? 0 : VistaSpace.s16),
+              child: Text(
+                line.substring(3),
+                style: t.bodySmall?.copyWith(color: VistaColors.textSecondary),
+              ),
             )
           else if (line.startsWith('### '))
             Padding(
