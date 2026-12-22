@@ -1,12 +1,16 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:vista/data/updater.dart';
 import 'package:vista/data/updates.dart';
+import 'package:vista/theme.dart';
+import 'package:vista/widgets/update_dialog.dart';
 
 Matcher _fails(String text) => throwsA(
   isA<UpdateException>().having((e) => e.message, 'messaggio', contains(text)),
@@ -102,6 +106,34 @@ void main() {
     await expectLater(download(good, size: 4999), _fails('non è integro'));
     expect(await download(good, canceled: true), isNull);
     expect(left(), isEmpty);
+  });
+
+  testWidgets('la finestra: errore, pagina come alternativa, poi il download', (
+    tester,
+  ) async {
+    var online = false;
+    await http.runWithClient(
+      () async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildVistaTheme(),
+            home: UpdateDialog(beforeExit: () async {}),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('GitHub non è raggiungibile.'), findsOneWidget);
+        expect(find.text('Apri la pagina'), findsOneWidget);
+        online = true;
+        await tester.tap(find.text('Riprova'));
+        await tester.pumpAndSettle();
+      },
+      () => MockClient((_) async {
+        if (!online) throw const SocketException('no');
+        return http.Response(jsonEncode(release()), 200);
+      }),
+    );
+    expect(find.text('Aggiorna a Vista 99.0.0'), findsOneWidget);
+    expect(find.text('Aggiorna'), findsOneWidget);
   });
 
   group('Windows', () {

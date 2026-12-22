@@ -58,6 +58,7 @@ sui servizi si inserisce la propria in Impostazioni › I miei servizi.
 - **Controllo genitori**: PIN su canali, film, serie, categorie e impostazioni; si richiede ogni volta che si torna nell'app.
 
 ### Impostazioni
+- **Aggiornamento da dentro l'app** quando esce una nuova versione, anche dalla TV (Impostazioni › Informazioni).
 - **Backup e ripristino** in un file o, da solo ogni giorno, su **Google Drive** (preferiti, avanzamento, canali, preferenze; senza password, chiavi né indirizzi delle liste).
 - **Scadenza** dell'abbonamento Xtream, **lingua preferita** di audio e sottotitoli, avviso di nuove versioni.
 - **Svuota cache** (locandine, loghi e guide salvati).
@@ -233,7 +234,7 @@ tuo indirizzo IP:
 - le fonti che aggiungi tu (liste M3U, server Xtream). Molti server usano `http`: in quel caso nome utente e password viaggiano in chiaro;
 - [TMDB](https://www.themoviedb.org/), solo se inserisci una tua chiave (che gli viene inviata);
 - [epg.lat](https://epg.lat), per la guida TV;
-- GitHub (`raw.githubusercontent.com`, `api.github.com`), per i loghi dei canali e, una volta al giorno, per sapere se c'è una nuova versione;
+- GitHub (`raw.githubusercontent.com`, `api.github.com`), per i loghi dei canali e, una volta al giorno, per sapere se c'è una nuova versione (che si scarica da `github.com` solo se premi Aggiorna);
 - Google (`oauth2.googleapis.com`, `www.googleapis.com`), solo se colleghi Google Drive per il backup. Vista vede soltanto i file di backup che crea lei ("Backup Vista - …"), non gli altri tuoi file, e nel backup non mette password né indirizzi delle liste.
 
 Non ci sono analisi, pubblicità né segnalazione degli arresti.
