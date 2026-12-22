@@ -78,6 +78,8 @@ if (-not $NoDrive) { $options += Get-DriveOptions }
 # connection". Con una cartella che non esiste passa a TCP.
 $env:JAVA_TOOL_OPTIONS = "$env:JAVA_TOOL_OPTIONS -Djdk.net.unixdomain.tmpdir=$app\build\inesistente".Trim()
 
+# Da zero: se riusa una compilazione precedente, Flutter non ricrea i simboli.
+Invoke-Step 'Pulizia' { flutter clean }
 Invoke-Step 'Analisi' { flutter analyze }
 Invoke-Step 'Test app' { flutter test }
 Push-Location ../vista_resolver
@@ -93,6 +95,10 @@ New-Item -ItemType Directory $out | Out-Null
 Invoke-Step 'Android' { flutter build apk @options "--split-debug-info=$out\simboli\android" }
 Invoke-Step 'Windows' { flutter build windows @options "--split-debug-info=$out\simboli\windows" }
 
+foreach ($n in 'android-arm64', 'android-arm') {
+    Assert-That (Test-Path "$out\simboli\android\app.$n.symbols") "mancano i simboli $n."
+}
+Assert-That (Test-Path "$out\simboli\windows\app.windows-x64.symbols") 'mancano i simboli di Windows.'
 $apk = "$out\Vista-$version-android.apk"
 Copy-Item build\app\outputs\flutter-apk\app-release.apk $apk
 Test-Apk $apk
