@@ -56,12 +56,15 @@ void main() {
     expect(isNewer('beta', '2.5.1'), isFalse);
   });
 
-  test('nuova versione: si chiede una volta al giorno', () async {
+  test('nuova versione: a ogni avvio, poi una volta al giorno', () async {
     var requests = 0;
     await http.runWithClient(
       () async {
         expect(await checkForUpdate(user), '99.0.0');
         expect(await checkForUpdate(user), isNull);
+        expect(requests, 1);
+        // All'avvio si richiede sempre, ma l'avviso è già stato dato.
+        expect(await checkForUpdate(user, atStart: true), isNull);
         expect(user.release, '99.0.0');
       },
       () => MockClient((_) async {
@@ -69,7 +72,7 @@ void main() {
         return http.Response('{"tag_name":"v99.0.0"}', 200);
       }),
     );
-    expect(requests, 1);
+    expect(requests, 2);
   });
 
   test('avviso di scadenza negli ultimi 7 giorni', () {

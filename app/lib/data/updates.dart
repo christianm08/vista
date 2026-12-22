@@ -6,20 +6,22 @@ import 'package:http/http.dart' as http;
 import 'user_store.dart';
 
 /// La versione di Vista (la stessa di pubspec.yaml: lo controlla un test).
-const appVersion = '2.7.0';
+const appVersion = '2.7.1';
 
 const releasesPage = 'https://github.com/christianm08/vista/releases/latest';
 const latestRelease =
     'https://api.github.com/repos/christianm08/vista/releases/latest';
 const releaseFiles = 'https://github.com/christianm08/vista/releases/download/';
 
-/// Chiede a GitHub l'ultima versione pubblicata, al massimo una volta al
-/// giorno. Restituisce la nuova versione solo quando la si scopre ora; poi
+/// Chiede a GitHub l'ultima versione pubblicata: a ogni avvio ([atStart]) e, ad
+/// app aperta, al massimo una volta al giorno. Restituisce la nuova versione solo quando la si scopre ora; poi
 /// resta in [UserStore.release]. Senza rete non succede niente.
-Future<String?> checkForUpdate(UserStore user) async {
+Future<String?> checkForUpdate(UserStore user, {bool atStart = false}) async {
   final now = DateTime.now();
   final last = user.releaseCheckedAt;
-  if (last != null && now.difference(last) < const Duration(days: 1)) {
+  if (!atStart &&
+      last != null &&
+      now.difference(last) < const Duration(days: 1)) {
     return null;
   }
   try {

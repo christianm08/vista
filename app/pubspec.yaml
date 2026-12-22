@@ -1,7 +1,7 @@
 name: vista
 description: "A new Flutter project."
 publish_to: 'none'
-version: 2.7.0+6
+version: 2.7.1+7
 
 environment:
   sdk: ^3.13.7

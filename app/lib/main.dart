@@ -148,8 +148,8 @@ class _VistaAppState extends State<VistaApp> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _checkUpdate() async {
-    final version = await checkForUpdate(widget.user);
+  Future<void> _checkUpdate({bool atStart = false}) async {
+    final version = await checkForUpdate(widget.user, atStart: atStart);
     if (version != null) {
       _toast('È uscita Vista $version: la trovi in Impostazioni.');
     }
@@ -172,7 +172,7 @@ class _VistaAppState extends State<VistaApp> with WidgetsBindingObserver {
     unawaited(_refreshStale());
     unawaited(Updater.clean());
     await _checkExpiry();
-    await _checkUpdate();
+    await _checkUpdate(atStart: true);
     await _backup();
   }
 
