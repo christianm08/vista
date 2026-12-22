@@ -80,7 +80,7 @@ class _DriveLinkDialogState extends State<DriveLinkDialog> {
               Text(code.userCode, style: t.displaySmall),
               const SizedBox(height: VistaSpace.s16),
               Text(
-                'Vista potrà usare solo la sua cartella nascosta, non i tuoi '
+                'Vista potrà usare solo i backup che crea lei, non i tuoi altri '
                 'file. Questa finestra si chiude da sola.',
                 style: secondary,
               ),

@@ -56,7 +56,7 @@ function Get-DriveOptions {
     Assert-That ($client.client_id -and $client.client_secret) "$($file[0].Name) non e' di un client per TV e dispositivi con input limitato."
     $reply = Invoke-WebRequest 'https://oauth2.googleapis.com/device/code' -Method Post -SkipHttpErrorCheck -Body @{
         client_id = $client.client_id
-        scope     = 'https://www.googleapis.com/auth/drive.appdata'
+        scope     = 'https://www.googleapis.com/auth/drive.file'
     }
     Assert-That ($reply.StatusCode -eq 200) "Google rifiuta le chiavi di Drive: $($reply.Content)"
     "--dart-define=GOOGLE_CLIENT_ID=$($client.client_id)"

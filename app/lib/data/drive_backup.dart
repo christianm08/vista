@@ -43,8 +43,9 @@ class DriveFile {
   final DateTime modified;
 }
 
-/// Backup nella cartella nascosta di Vista su Google Drive (`drive.appdata`:
-/// gli altri file dell'utente non sono accessibili).
+/// Backup su Google Drive (`drive.file`: Vista vede solo i file che crea lei).
+/// La cartella nascosta (`drive.appdata`) non si può usare: Google la rifiuta
+/// per il collegamento con codice.
 ///
 /// L'account si collega con un codice da inserire altrove (OAuth per TV):
 /// funziona uguale su TV, telefono e PC. Ogni dispositivo ha il suo file, così
@@ -61,6 +62,7 @@ class DriveBackup extends ChangeNotifier {
   final String clientSecret;
 
   static const _key = 'vista.drive';
+  static const _prefix = 'Backup Vista - ';
   static const _every = Duration(days: 1);
   static const _timeout = Duration(seconds: 30);
   static const _oauth = 'https://oauth2.googleapis.com';
@@ -128,7 +130,7 @@ class DriveBackup extends ChangeNotifier {
   Future<DriveCode> requestCode() async {
     final (status, j) = await _post('$_oauth/device/code', {
       'client_id': clientId,
-      'scope': 'https://www.googleapis.com/auth/drive.appdata',
+      'scope': 'https://www.googleapis.com/auth/drive.file',
     });
     if (status != 200) {
       throw const DriveException('Google non risponde: riprova più tardi.');
@@ -230,10 +232,7 @@ class DriveBackup extends ChangeNotifier {
         final (status, j) = await _json(
           'POST',
           _files,
-          body: jsonEncode({
-            'name': '$_device.json',
-            'parents': ['appDataFolder'],
-          }),
+          body: jsonEncode({'name': '$_prefix$_device.json'}),
         );
         if (status != 200) throw _failure(status);
         _fileId = j['id'] as String;
@@ -251,23 +250,24 @@ class DriveBackup extends ChangeNotifier {
     }
   }
 
-  /// `false` se il file non c'è più.
+  /// `false` se il file non c'è più o è nel cestino (Drive lo aggiornerebbe
+  /// lo stesso, per poi eliminarlo).
   Future<bool> _update(List<int> body) async {
-    final (status, _) = await _json(
+    final (status, j) = await _json(
       'PATCH',
-      '$_uploads/$_fileId?uploadType=media',
+      '$_uploads/$_fileId?uploadType=media&fields=trashed',
       body: body,
     );
     if (status == 404) return false;
     if (status != 200) throw _failure(status);
-    return true;
+    return j['trashed'] != true;
   }
 
   /// I backup di tutti i dispositivi, il più recente per primo.
   Future<List<DriveFile>> list() async {
     final (status, j) = await _json(
       'GET',
-      '$_files?spaces=appDataFolder&orderBy=modifiedTime%20desc&pageSize=50'
+      '$_files?q=trashed%3Dfalse&orderBy=modifiedTime%20desc&pageSize=50'
           '&fields=files(id,name,modifiedTime,size)',
     );
     if (status != 200) throw _failure(status);
@@ -276,7 +276,9 @@ class DriveBackup extends ChangeNotifier {
         if (f is Map && f['size'] != '0')
           DriveFile(
             f['id'] as String,
-            (f['name'] as String).replaceFirst(RegExp(r'\.json$'), ''),
+            (f['name'] as String)
+                .replaceFirst(_prefix, '')
+                .replaceFirst(RegExp(r'\.json$'), ''),
             DateTime.parse(f['modifiedTime'] as String).toLocal(),
           ),
     ];

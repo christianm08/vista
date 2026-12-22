@@ -167,7 +167,7 @@ Cloud. Per crearle, una volta sola, su [console.cloud.google.com](https://consol
 1. Creare un progetto (es. "Vista").
 2. **API e servizi › Libreria**: cercare *Google Drive API* e premere **Abilita**.
 3. **API e servizi › Schermata consenso OAuth**: tipo di utenti **Esterno**, nome dell'app ed
-   email. Fra gli ambiti aggiungere `https://www.googleapis.com/auth/drive.appdata`.
+   email. Fra gli ambiti aggiungere `https://www.googleapis.com/auth/drive.file`.
 4. Nella stessa sezione, **Pubblico › Pubblica app**: lo stato deve essere **In produzione**.
    In modalità test il collegamento scade dopo 7 giorni.
 5. **API e servizi › Credenziali › Crea credenziali › ID client OAuth**, tipo **TV e
@@ -233,7 +233,7 @@ tuo indirizzo IP:
 - [TMDB](https://www.themoviedb.org/), solo se inserisci una tua chiave (che gli viene inviata);
 - [epg.lat](https://epg.lat), per la guida TV;
 - GitHub (`raw.githubusercontent.com`, `api.github.com`), per i loghi dei canali e, una volta al giorno, per sapere se c'è una nuova versione;
-- Google (`oauth2.googleapis.com`, `www.googleapis.com`), solo se colleghi Google Drive per il backup. Vista accede soltanto alla propria cartella nascosta, non ai tuoi file, e nel backup non mette password né indirizzi delle liste.
+- Google (`oauth2.googleapis.com`, `www.googleapis.com`), solo se colleghi Google Drive per il backup. Vista vede soltanto i file di backup che crea lei ("Backup Vista - …"), non gli altri tuoi file, e nel backup non mette password né indirizzi delle liste.
 
 Non ci sono analisi, pubblicità né segnalazione degli arresti.
 

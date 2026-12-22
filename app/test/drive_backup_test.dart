@@ -15,6 +15,7 @@ import 'package:vista_resolver/vista_resolver.dart';
 /// Google finto: collegamento con codice e una cartella di file.
 class _Google {
   final files = <String, (String, String)>{}; // id → (nome, contenuto)
+  final trash = <String>{};
   final requests = <http.Request>[];
   var approveAfter = 1;
   var revoked = false;
@@ -51,7 +52,6 @@ class _Google {
     if (r.headers['Authorization'] != 'Bearer at') return _json({}, 401);
     if (r.method == 'POST') {
       final j = jsonDecode(r.body) as Map;
-      expect(j['parents'], ['appDataFolder']);
       final id = 'f${files.length + 1}';
       files[id] = (j['name'] as String, '');
       return _json({'id': id});
@@ -60,14 +60,15 @@ class _Google {
       final id = r.url.pathSegments.last;
       if (!files.containsKey(id)) return _json({}, 404);
       files[id] = (files[id]!.$1, r.body);
-      return _json({'id': id});
+      return _json({'trashed': trash.contains(id)});
     }
     if (r.url.queryParameters['alt'] == 'media') {
       return http.Response(files[r.url.pathSegments.last]!.$2, 200);
     }
+    expect(r.url.queryParameters['q'], 'trashed=false');
     return _json({
       'files': [
-        for (final e in files.entries)
+        for (final e in files.entries.where((e) => !trash.contains(e.key)))
           {
             'id': e.key,
             'name': e.value.$1,
@@ -119,7 +120,9 @@ void main() {
       await d.saveIfDue(() => {'n': 1});
       await d.saveIfDue(() => {'n': 2});
       expect(g.files, hasLength(1));
-      expect(await d.read((await d.list()).single), '{"n":1}');
+      final saved = (await d.list()).single;
+      expect(g.files[saved.id]!.$1, 'Backup Vista - ${saved.device}.json');
+      expect(await d.read(saved), '{"n":1}');
 
       // Dopo il riavvio resta collegato e aggiorna lo stesso file.
       final again = drive();
@@ -133,6 +136,11 @@ void main() {
       g.files.clear();
       await again.save({'n': 4});
       expect(g.files.values.single.$2, '{"n":4}');
+
+      // Nel cestino verrebbe eliminato: anche qui un altro.
+      g.trash.add(g.files.keys.single);
+      await again.save({'n': 5});
+      expect(await again.read((await again.list()).single), '{"n":5}');
     });
   });
 
