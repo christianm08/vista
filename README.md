@@ -49,14 +49,16 @@ sui servizi si inserisce la propria in Impostazioni › I miei servizi.
 - Player con barra del programma, elenco canali sopra il video, **numero del canale** da telecomando, **canale precedente**, nuovi tentativi automatici se lo stream cade.
 - Menu del player: flusso, qualità video, tracce audio, sottotitoli, **formato dell'immagine** (adatta, zoom, allarga, 16:9, 4:3), **Multiview** fino a 4 canali, **decodifica software** per i canali che scattano, **Picture-in-Picture** su Android e **finestra mini sempre in primo piano** su Windows, **apri con un altro player** (VLC, MX Player…).
 - Opzione per **riaprire l'ultimo canale** all'avvio.
+- **Programmi passati** e **Ricomincia** sui canali con l'archivio del fornitore (Xtream e liste M3U con `catchup`): nella guida Sinistra va indietro nel tempo, nel player si riparte dall'inizio del programma.
 - **Promemoria**: dalla guida, sul programma che deve iniziare (tasto Menu), Vista avvisa quando parte.
 - **Registrazione**: del canale che si guarda (menu del player) o programmata dalla guida, salvata così com'è senza ricodificare. Si sceglie la **qualità** (massima, fino a 1080p, 720p o 480p: si registra la versione più leggera che il fornitore offre, per esempio circa 3 GB per 2 ore a 720p), lo **spazio massimo** e se, arrivati al limite, fermarsi o cancellare le registrazioni più vecchie. Sotto 1,5 GB liberi sul disco si ferma comunque.
 - **Gestione canali**: categorie a sinistra e canali a destra, rinomina, logo personalizzato, unione dei doppioni, **numeri personalizzati** (che danno anche l'ordine), **sposta in un'altra categoria** (anche nuova), **nascondi e mostra più canali insieme** (Seleziona, tocco lungo o tasto Menu su un canale), **canale della guida TV** scelto a mano quando l'abbinamento automatico sbaglia.
 - **Categorie**: rinomina, riordina, nascondi (anche per i canali che arriveranno).
-- **Controllo genitori**: PIN su canali, categorie e impostazioni.
+- **Controllo genitori**: PIN su canali, film, serie, categorie e impostazioni; si richiede ogni volta che si torna nell'app.
 
 ### Impostazioni
-- **Backup e ripristino** in un file (preferiti, avanzamento, canali, preferenze; senza password né chiavi).
+- **Backup e ripristino** in un file o, da solo ogni giorno, su **Google Drive** (preferiti, avanzamento, canali, preferenze; senza password, chiavi né indirizzi delle liste).
+- **Scadenza** dell'abbonamento Xtream, **lingua preferita** di audio e sottotitoli, avviso di nuove versioni.
 - **Svuota cache** (locandine, loghi e guide salvati).
 
 ### Film e serie
