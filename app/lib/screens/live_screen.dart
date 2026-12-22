@@ -15,6 +15,7 @@ import '../widgets/list_titles.dart';
 import '../widgets/live_preview.dart';
 import '../widgets/vista_cards.dart';
 import '../widgets/vista_controls.dart';
+import 'archive_screen.dart';
 import 'channel_settings_screen.dart';
 import 'shell.dart';
 import '../widgets/vista_focus.dart';
@@ -157,9 +158,16 @@ class _LiveScreenState extends State<LiveScreen> {
     if (mounted) setState(() => _previewOn = true);
   }
 
-  Future<void> _play(List<Channel> list, Channel c) async {
+  Future<void> _play(List<Channel> list, Channel c) =>
+      _cover(() => Nav.playChannel(context, list, c));
+
+  Future<void> _replay(Channel c, EpgProgramme p) =>
+      _cover(() => Nav.playArchive(context, c, p));
+
+  /// Apre una schermata con il video: l'anteprima intanto si ferma.
+  Future<void> _cover(Future<void> Function() open) async {
     setState(() => _previewOn = false);
-    await Nav.playChannel(context, list, c);
+    await open();
     if (!mounted) return;
     setState(() {
       _previewOn = true;
@@ -201,6 +209,13 @@ class _LiveScreenState extends State<LiveScreen> {
           c.key,
           recordable.start.toLocal(),
         );
+    // Quello sotto il cursore o, sul telefono, quello in onda.
+    final under = sel != null && sel.channel.key == c.key
+        ? sel.programme
+        : app.epg.guide.value.nowOn(c);
+    final replayable = under != null && c.canReplay(under.start, DateTime.now())
+        ? under
+        : null;
     final choice = await showDialog<String>(
       context: context,
       builder: (ctx) => SimpleDialog(
@@ -214,6 +229,25 @@ class _LiveScreenState extends State<LiveScreen> {
           ],
         ),
         children: [
+          if (replayable != null)
+            VistaChoice(
+              autofocus: recordable == null,
+              onTap: () => Navigator.pop(ctx, 'replay'),
+              child: _ActionRow(
+                Icons.replay_rounded,
+                replayable.isOnAt(DateTime.now())
+                    ? 'Ricomincia: ${replayable.title}'
+                    : 'Guarda: ${replayable.title}',
+              ),
+            ),
+          if (c.archiveDays > 0)
+            VistaChoice(
+              onTap: () => Navigator.pop(ctx, 'archive'),
+              child: const _ActionRow(
+                Icons.history_rounded,
+                'Programmi passati',
+              ),
+            ),
           if (recordable != null)
             VistaChoice(
               autofocus: true,
@@ -242,7 +276,8 @@ class _LiveScreenState extends State<LiveScreen> {
               ),
             ),
           VistaChoice(
-            autofocus: recordable == null && upcoming == null,
+            autofocus:
+                recordable == null && upcoming == null && replayable == null,
             onTap: () => Navigator.pop(ctx, 'fav'),
             child: _ActionRow(
               fav ? Icons.star_rounded : Icons.star_outline_rounded,
@@ -301,7 +336,14 @@ class _LiveScreenState extends State<LiveScreen> {
       }
     }
 
-    if (choice == 'record' && recordable != null) {
+    if (choice == 'replay' && replayable != null) {
+      await _replay(c, replayable);
+    } else if (choice == 'archive') {
+      final p = await Navigator.of(context).push<EpgProgramme>(
+        MaterialPageRoute(builder: (_) => ArchiveScreen(channel: c)),
+      );
+      if (p != null && mounted) await _replay(c, p);
+    } else if (choice == 'record' && recordable != null) {
       if (!recording &&
           app.parental.isLocked(c) &&
           (!await app.parental.unlock(
@@ -522,6 +564,7 @@ class _LiveScreenState extends State<LiveScreen> {
                         onSelectionChanged: (s) => _selection.value = s,
                         onPlay: (c) => _play(channels, c),
                         onEdit: _actions,
+                        onReplay: _replay,
                         onExitTop: () {
                           // Il chip scelto, se la fila lo ha costruito;
                           // altrimenti il primo.

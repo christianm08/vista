@@ -42,6 +42,51 @@ Widget _page(FocusNode grid, FocusNode above) => MaterialApp(
   ),
 );
 
+/// Una riga con l'archivio e una senza; programmi di un'ora dalle 17 alle 22.
+Widget _archive(FocusNode grid, List<String> log) {
+  final day = DateTime(2026, 11, 18);
+  EpgProgramme at(int h) => EpgProgramme(
+    start: day.add(Duration(hours: h)),
+    stop: day.add(Duration(hours: h + 1)),
+    title: 'Ore $h',
+  );
+  final programmes = [for (var h = 17; h < 22; h++) at(h)];
+  Channel channel(int n, Catchup? catchup) => Channel(
+    key: 'canale $n',
+    number: n,
+    name: 'Canale $n',
+    monogram: 'C$n',
+    group: 'Prova',
+    tvgId: 'c$n',
+    streams: [
+      ChannelStream(
+        quality: Quality.hd,
+        url: 'http://s/$n',
+        sourceName: '',
+        catchup: catchup,
+      ),
+    ],
+    sourceNames: const [],
+  );
+  return MaterialApp(
+    theme: buildVistaTheme(),
+    home: Scaffold(
+      body: EpgGrid(
+        channels: [channel(1, const Catchup('x', 1)), channel(2, null)],
+        guide: EpgGuide([
+          EpgData(programmes: {'c1': programmes, 'c2': programmes}, names: {}),
+        ]),
+        now: DateTime(2026, 11, 18, 20, 10),
+        focusNode: grid,
+        onSelectionChanged: (s) => log.add('su ${s.programme?.title}'),
+        onPlay: (c) => log.add('diretta ${c.number}'),
+        onReplay: (c, p) => log.add('archivio ${c.number} ${p.title}'),
+        onEdit: (_) {},
+      ),
+    ),
+  );
+}
+
 Future<void> _hold(WidgetTester tester, LogicalKeyboardKey key, int n) async {
   for (var i = 0; i < n; i++) {
     await tester.sendKeyEvent(key);
@@ -89,6 +134,70 @@ void main() {
     final list = tester.getRect(find.byType(ListView));
     expect(list.contains(ring.topLeft), isTrue, reason: '$ring in $list');
     expect(list.contains(ring.bottomRight), isTrue, reason: '$ring in $list');
+  });
+
+  testWidgets('guida: sinistra va nel passato solo con l\'archivio', (
+    tester,
+  ) async {
+    final grid = FocusNode();
+    addTearDown(grid.dispose);
+    final log = <String>[];
+    await tester.pumpWidget(_archive(grid, log));
+    grid.requestFocus();
+    await tester.pumpAndSettle();
+    Future<String> press(LogicalKeyboardKey k) async {
+      log.clear();
+      await tester.sendKeyEvent(k);
+      await tester.pumpAndSettle();
+      return log.join();
+    }
+
+    const left = LogicalKeyboardKey.arrowLeft;
+    const right = LogicalKeyboardKey.arrowRight;
+    const ok = LogicalKeyboardKey.enter;
+    expect(await press(ok), 'diretta 1');
+    expect(await press(left), 'su Ore 19');
+    expect(await press(left), 'su Ore 18');
+    expect(await press(ok), 'archivio 1 Ore 18');
+    // Prima del primo programma non c'è niente.
+    expect(await press(left), 'su Ore 17');
+    expect(await press(left), '');
+    // Di nuovo a destra si torna a quello in onda, che è la diretta.
+    await press(right);
+    await press(right);
+    expect(await press(right), 'su Ore 20');
+    expect(await press(ok), 'diretta 1');
+    expect(await press(right), 'su Ore 21');
+    expect(await press(left), 'su Ore 20');
+
+    // Il canale senza archivio riporta ad adesso e non va indietro.
+    await press(left);
+    expect(await press(LogicalKeyboardKey.arrowDown), 'su Ore 20');
+    expect(await press(left), '');
+    expect(await press(ok), 'diretta 2');
+  });
+
+  testWidgets('guida: tocco su un programma passato', (tester) async {
+    final grid = FocusNode();
+    addTearDown(grid.dispose);
+    final log = <String>[];
+    await tester.pumpWidget(_archive(grid, log));
+    grid.requestFocus();
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.pumpAndSettle();
+    log.clear();
+    await tester.tap(find.text('Ore 19').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ore 19').first);
+    await tester.pumpAndSettle();
+    expect(log, ['su Ore 19', 'archivio 1 Ore 19']);
+    // Sul canale senza archivio il passato non si apre.
+    log.clear();
+    await tester.tap(find.text('Ore 19').last);
+    await tester.pumpAndSettle();
+    expect(log, ['su Ore 20']);
   });
 
   testWidgets('guida: su dalla prima riga si esce verso i filtri', (

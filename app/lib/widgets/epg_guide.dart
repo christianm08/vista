@@ -74,7 +74,8 @@ typedef GuideSelection = ({
 /// su/giù cambiano canale mantenendo l'orario, sinistra/destra scorrono i
 /// programmi (la finestra oraria segue il cursore), OK guarda il canale,
 /// Menu lo modifica. Su dalla prima riga e sinistra dal programma in onda
-/// lasciano la guida (verso i filtri e la barra laterale).
+/// lasciano la guida (verso i filtri e la barra laterale). Sui canali con
+/// l'archivio sinistra continua nei programmi passati, e OK li apre.
 class EpgGrid extends StatefulWidget {
   const EpgGrid({
     super.key,
@@ -85,6 +86,7 @@ class EpgGrid extends StatefulWidget {
     required this.onSelectionChanged,
     required this.onPlay,
     required this.onEdit,
+    this.onReplay,
     this.onExitTop,
   });
 
@@ -95,6 +97,9 @@ class EpgGrid extends StatefulWidget {
   final ValueChanged<GuideSelection> onSelectionChanged;
   final ValueChanged<Channel> onPlay;
   final ValueChanged<Channel> onEdit;
+
+  /// OK su un programma passato di un canale con l'archivio.
+  final void Function(Channel, EpgProgramme)? onReplay;
 
   /// Su dalla prima riga: dove va il fuoco (es. il filtro scelto). Senza,
   /// decide la geometria.
@@ -108,6 +113,9 @@ class _EpgGridState extends State<EpgGrid> {
   final _scroll = ScrollController();
   int _row = 0;
   late DateTime _cursor = widget.now;
+
+  /// Il cursore è su un programma passato; altrimenti segue l'ora.
+  bool _past = false;
   late DateTime _windowStart = floorHalfHour(widget.now);
   GuideMetrics _metrics = GuideMetrics.of(960);
   bool _focused = false;
@@ -135,8 +143,7 @@ class _EpgGridState extends State<EpgGrid> {
             old.channels.first.key != widget.channels.first.key)) {
       // Nuova categoria: si riparte dal primo canale e da adesso.
       _row = 0;
-      _cursor = widget.now;
-      _windowStart = floorHalfHour(widget.now);
+      _toNow();
       if (_scroll.hasClients) _scroll.jumpTo(0);
       WidgetsBinding.instance.addPostFrameCallback((_) => _notify());
     } else if (_row >= widget.channels.length) {
@@ -146,15 +153,40 @@ class _EpgGridState extends State<EpgGrid> {
     if (!identical(old.guide, widget.guide)) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _notify());
     }
-    // Il tempo passa: il cursore non resta nel passato.
-    if (_cursor.isBefore(widget.now)) {
+    // Il tempo passa: il cursore non resta indietro, se non ce l'ha messo
+    // l'utente.
+    if (!_past && _cursor.isBefore(widget.now)) {
       _cursor = widget.now;
       // L'intestazione passa al programma ora in onda, non resta su
       // quello appena finito.
       WidgetsBinding.instance.addPostFrameCallback((_) => _notify());
     }
+    if (!_past) _keepWindowAhead();
+  }
+
+  void _toNow() {
+    _past = false;
+    _cursor = widget.now;
+    _windowStart = floorHalfHour(widget.now);
+  }
+
+  /// Senza archivio la finestra non comincia prima di adesso.
+  void _keepWindowAhead() {
     final floor = floorHalfHour(widget.now);
     if (_windowStart.isBefore(floor)) _windowStart = floor;
+  }
+
+  bool _canReplay(Channel c, EpgProgramme p) =>
+      widget.onReplay != null && c.canReplay(p.start, widget.now);
+
+  /// OK o secondo tocco: il programma passato scelto, altrimenti il canale.
+  void _open() {
+    final p = _past ? programmeAt(_programmes(_channel), _cursor) : null;
+    if (p != null && _canReplay(_channel, p)) {
+      widget.onReplay!(_channel, p);
+    } else {
+      widget.onPlay(_channel);
+    }
   }
 
   @override
@@ -185,9 +217,20 @@ class _EpgGridState extends State<EpgGrid> {
   void _moveRow(int delta) {
     final next = (_row + delta).clamp(0, widget.channels.length - 1);
     if (next == _row) return;
-    setState(() => _row = next);
+    setState(() {
+      _row = next;
+      _leavePastIfMissing();
+    });
     _ensureVisible();
     _notify();
+  }
+
+  /// Cambiando riga si resta alla stessa ora del passato solo se anche quel
+  /// canale ce l'ha.
+  void _leavePastIfMissing() {
+    if (!_past) return;
+    final p = programmeAt(_programmes(_channel), _cursor);
+    if (p == null || !_canReplay(_channel, p)) _toNow();
   }
 
   void _ensureVisible() {
@@ -206,7 +249,8 @@ class _EpgGridState extends State<EpgGrid> {
   }
 
   /// Sposta il cursore al programma successivo o precedente. Restituisce
-  /// false se a sinistra non c'è niente (siamo sul programma in onda).
+  /// false se a sinistra non c'è niente (siamo sul programma in onda, o sul
+  /// primo dell'archivio).
   bool _moveTime(int dir) {
     final list = _programmes(_channel);
     final current = programmeAt(list, _cursor);
@@ -215,9 +259,15 @@ class _EpgGridState extends State<EpgGrid> {
       final from = current?.stop ?? _cursor;
       final next = list.where((p) => !p.start.isBefore(from)).firstOrNull;
       if (next == null) return true;
-      _cursor = next.start;
+      _past = _past && !next.stop.isAfter(now);
+      _cursor = _past || next.start.isAfter(now) ? next.start : now;
+    } else if (current == null || !current.start.isAfter(now)) {
+      final from = current?.start ?? _cursor;
+      final prev = list.where((p) => !p.stop.isAfter(from)).lastOrNull;
+      if (prev == null || !_canReplay(_channel, prev)) return false;
+      _past = true;
+      _cursor = prev.start;
     } else {
-      if (current == null || !current.start.isAfter(now)) return false;
       final prev = list.where((p) => !p.stop.isAfter(current.start)).lastOrNull;
       _cursor = prev == null || prev.stop.isBefore(now)
           ? now
@@ -232,8 +282,7 @@ class _EpgGridState extends State<EpgGrid> {
     while (_cursor.isBefore(_windowStart)) {
       _windowStart = _windowStart.subtract(const Duration(minutes: 30));
     }
-    final floor = floorHalfHour(now);
-    if (_windowStart.isBefore(floor)) _windowStart = floor;
+    if (!_past) _keepWindowAhead();
     setState(() {});
     _notify();
     return true;
@@ -272,7 +321,7 @@ class _EpgGridState extends State<EpgGrid> {
             k == LogicalKeyboardKey.enter ||
             k == LogicalKeyboardKey.numpadEnter ||
             k == LogicalKeyboardKey.gameButtonA)) {
-      widget.onPlay(_channel);
+      _open();
     } else if (e is KeyDownEvent && k == LogicalKeyboardKey.contextMenu) {
       widget.onEdit(_channel);
     } else {
@@ -285,16 +334,30 @@ class _EpgGridState extends State<EpgGrid> {
 
   void _tapRow(int row, DateTime? at) {
     widget.focusNode.requestFocus();
+    if (row == _row && at == null) return widget.onPlay(_channel);
     if (row == _row &&
-        (at == null ||
-            programmeAt(_programmes(_channel), at) ==
-                programmeAt(_programmes(_channel), _cursor))) {
-      widget.onPlay(_channel);
-      return;
+        programmeAt(_programmes(_channel), at!) ==
+            programmeAt(_programmes(_channel), _cursor)) {
+      return _open();
     }
     setState(() {
       _row = row;
-      if (at != null && !at.isBefore(widget.now)) _cursor = at;
+      if (at == null) {
+        _leavePastIfMissing();
+      } else if (at.isAfter(widget.now)) {
+        _past = false;
+        _cursor = at;
+      } else {
+        final p = programmeAt(_programmes(_channel), at);
+        if (p != null &&
+            !p.stop.isAfter(widget.now) &&
+            _canReplay(_channel, p)) {
+          _past = true;
+          _cursor = at;
+        } else {
+          _toNow();
+        }
+      }
     });
     _notify();
   }
@@ -571,8 +634,10 @@ class _Row extends StatelessWidget {
                             highlighted:
                                 selected && !focused && identical(p, current),
                             onAir: p.isOnAt(now),
-                            onTap: () =>
-                                onTap(p.start.isBefore(now) ? now : p.start),
+                            muted:
+                                !p.stop.isAfter(now) &&
+                                !channel.canReplay(p.start, now),
+                            onTap: () => onTap(p.isOnAt(now) ? now : p.start),
                           ),
                         );
                       }(),

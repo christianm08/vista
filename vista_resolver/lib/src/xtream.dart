@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'catchup.dart';
 import 'classify.dart';
 import 'models.dart';
 import 'resolver.dart';
@@ -93,6 +94,7 @@ class XtreamAccount {
     this.activeConnections,
     this.isTrial = false,
     this.formats = const [],
+    this.utcOffset,
   });
 
   final String status;
@@ -103,6 +105,10 @@ class XtreamAccount {
 
   /// `allowed_output_formats`, es. `[m3u8, ts]`.
   final List<String> formats;
+
+  /// Scarto da UTC dell'orologio del server (`server_info`): gli indirizzi
+  /// dell'archivio usano la sua ora.
+  final Duration? utcOffset;
 
   /// Formato dei flussi live: `ts` se ammesso, altrimenti il primo.
   String get liveExtension {
@@ -193,6 +199,7 @@ class XtreamClient {
             : const []))
           _str(f).toLowerCase(),
       ],
+      utcOffset: _utcOffset(j['server_info']),
     );
     final status = account.status.toLowerCase();
     if (status.isNotEmpty && status != 'active') {
@@ -254,6 +261,18 @@ class XtreamClient {
     final j = _decode(await _fetch(apiUri('get_vod_info', {'vod_id': vodId})));
     return parseXtreamDetails(j is Map ? j['info'] : null);
   }
+}
+
+/// Dalla stessa ora in due forme: `time_now` (locale del server) e
+/// `timestamp_now`. Arrotonda al quarto d'ora.
+Duration? _utcOffset(Object? server) {
+  if (server is! Map) return null;
+  final epoch = _int(server['timestamp_now']);
+  final local = DateTime.tryParse('${_str(server['time_now']).trim()}Z');
+  if (epoch == null || local == null) return null;
+  final minutes = (local.millisecondsSinceEpoch ~/ 1000 - epoch) / 60;
+  if (minutes.abs() > 15 * 60) return null;
+  return Duration(minutes: (minutes / 15).round() * 15);
 }
 
 /// Risposta di `get_series_info`.
@@ -319,9 +338,14 @@ Catalog buildXtreamCatalog(
   for (final s in _list(data.live)) {
     final id = _str(s['stream_id']);
     if (id.isEmpty || isSeparatorEntry(_str(s['name']))) continue;
+    final url = xtreamLiveUrl(c, id, liveExtension);
     entries.add(M3uEntry(
       name: _nameOr(s['name']),
-      url: xtreamLiveUrl(c, id, liveExtension),
+      url: url,
+      catchup: _int(s['tv_archive']) == 1
+          ? Catchup.fromM3u(url,
+              type: 'xc', days: _str(s['tv_archive_duration']))
+          : null,
       tvgId: _str(s['epg_channel_id']),
       logo: _str(s['stream_icon']),
       group: liveCats[_str(s['category_id'])] ?? 'Altri',

@@ -1,3 +1,4 @@
+import 'catchup.dart';
 import 'models.dart';
 
 final _headerEpg = RegExp(r'(?:x-tvg-url|url-tvg)="([^"]*)"', caseSensitive: false);
@@ -13,6 +14,8 @@ final _newline = RegExp(r'\r?\n');
 /// altre righe che iniziano con `#` vengono ignorate.
 M3uPlaylist parseM3u(String text) {
   var epgUrl = '';
+  // Archivio dichiarato nell'intestazione: vale per tutte le voci.
+  var defaults = const <String, String>{};
   final entries = <M3uEntry>[];
   _Pending? cur;
 
@@ -23,13 +26,10 @@ M3uPlaylist parseM3u(String text) {
     if (line.startsWith('#EXTM3U')) {
       final m = _headerEpg.firstMatch(line);
       if (m != null) epgUrl = m.group(1)!;
+      defaults = _attributes(line).$1;
     } else if (line.startsWith('#EXTINF')) {
-      final attrs = <String, String>{};
-      var end = 0;
-      for (final m in _attr.allMatches(line)) {
-        attrs[m.group(1)!.toLowerCase()] = m.group(2)!;
-        end = m.end;
-      }
+      final (attrs, end) = _attributes(line);
+      String archive(String name) => attrs[name] ?? defaults[name] ?? '';
       var ci = line.indexOf(',', end);
       if (ci < 0) ci = line.lastIndexOf(',');
       cur = _Pending(
@@ -40,6 +40,9 @@ M3uPlaylist parseM3u(String text) {
         declaredType: attrs['tvg-type'] ?? attrs['type'] ?? '',
         userAgent: attrs['http-user-agent'] ?? attrs['user-agent'] ?? '',
         referrer: attrs['http-referrer'] ?? '',
+        catchup: archive('catchup'),
+        catchupSource: archive('catchup-source'),
+        catchupDays: archive('catchup-days'),
       );
     } else if (line.startsWith('#EXTGRP:')) {
       if (cur != null && cur.group.isEmpty) {
@@ -68,12 +71,29 @@ M3uPlaylist parseM3u(String text) {
           if (cur.userAgent.isNotEmpty) 'User-Agent': cur.userAgent,
           if (cur.referrer.isNotEmpty) 'Referer': cur.referrer,
         },
+        catchup: Catchup.fromM3u(
+          line,
+          type: cur.catchup,
+          source: cur.catchupSource,
+          days: cur.catchupDays,
+        ),
       ));
       cur = null;
     }
   }
 
   return M3uPlaylist(epgUrl: epgUrl, entries: entries);
+}
+
+/// Gli attributi `nome="valore"` di una riga e dove finisce l'ultimo.
+(Map<String, String>, int) _attributes(String line) {
+  final attrs = <String, String>{};
+  var end = 0;
+  for (final m in _attr.allMatches(line)) {
+    attrs[m.group(1)!.toLowerCase()] = m.group(2)!;
+    end = m.end;
+  }
+  return (attrs, end);
 }
 
 String _orDefault(String v, String d) => v.isEmpty ? d : v;
@@ -87,6 +107,9 @@ class _Pending {
     required this.declaredType,
     required this.userAgent,
     required this.referrer,
+    required this.catchup,
+    required this.catchupSource,
+    required this.catchupDays,
   });
   final String name;
   final String tvgId;
@@ -95,4 +118,7 @@ class _Pending {
   final String declaredType;
   String userAgent;
   String referrer;
+  final String catchup;
+  final String catchupSource;
+  final String catchupDays;
 }

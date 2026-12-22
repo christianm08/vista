@@ -524,6 +524,23 @@ class SourceStore {
     }
   }
 
+  /// Scarto da UTC dell'orologio del server di un flusso all'istante [at],
+  /// per gli indirizzi dell'archivio. Se il server non lo dice (o è una lista
+  /// M3U) vale quello del dispositivo.
+  Future<Duration> utcOffsetFor(String url, DateTime at) async {
+    final local = at.toLocal().timeZoneOffset;
+    final source = _sources
+        .whereType<XtreamSource>()
+        .where((s) => url.startsWith('${s.credentials.server}/'))
+        .firstOrNull;
+    if (source == null) return local;
+    final server = (await account(source))?.utcOffset;
+    // Stesso fuso del dispositivo: così tiene conto del cambio dell'ora.
+    return server == null || server == DateTime.now().timeZoneOffset
+        ? local
+        : server;
+  }
+
   /// Scarica di nuovo i contenuti di una fonte.
   Future<Library> refresh(VistaSource source) async {
     await _download(source);

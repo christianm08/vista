@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -7,6 +8,8 @@ import 'package:http/testing.dart';
 import 'package:vista/data/backup.dart';
 import 'package:vista/data/drive_backup.dart';
 import 'package:vista/data/user_store.dart';
+import 'package:vista/theme.dart';
+import 'package:vista/widgets/drive_link_dialog.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
 /// Google finto: collegamento con codice e una cartella di file.
@@ -76,6 +79,22 @@ class _Google {
   }
 }
 
+/// Nei test dei widget la rete finta va data alle singole richieste.
+class _FakeDrive extends DriveBackup {
+  _FakeDrive(this.google) : super(clientId: 'id', clientSecret: 'segreto');
+  final _Google google;
+
+  Future<T> _run<T>(Future<T> Function() body) =>
+      http.runWithClient(body, () => MockClient(google.call));
+
+  @override
+  Future<DriveCode> requestCode() => _run(super.requestCode);
+
+  @override
+  Future<bool> waitForApproval(DriveCode code, bool Function() canceled) =>
+      _run(() => super.waitForApproval(code, canceled));
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
@@ -115,6 +134,38 @@ void main() {
       await again.save({'n': 4});
       expect(g.files.values.single.$2, '{"n":4}');
     });
+  });
+
+  testWidgets('la finestra mostra il codice e si chiude da sola', (
+    tester,
+  ) async {
+    final g = _Google()..approveAfter = 3;
+    bool? linked;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildVistaTheme(),
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () async => linked = await showDialog<bool>(
+              context: context,
+              builder: (_) => DriveLinkDialog(drive: _FakeDrive(g)),
+            ),
+            child: const Text('Apri'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Apri'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('ABCD-EFGH'), findsOneWidget);
+    expect(find.text('https://www.google.com/device'), findsOneWidget);
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await tester.pumpAndSettle();
+    expect(find.byType(DriveLinkDialog), findsNothing);
+    expect(linked, isTrue);
   });
 
   test('un altro dispositivo non sovrascrive il primo', () async {

@@ -18,6 +18,24 @@ import '../widgets/vista_cards.dart';
 import '../widgets/vista_controls.dart';
 import 'shell.dart' show VistaLoading, showToast;
 
+/// Un programma dall'archivio del fornitore. Il server spesso non sa la durata
+/// né permette di saltare: si richiede l'indirizzo dal punto voluto.
+class VodArchive {
+  const VodArchive({
+    required this.length,
+    required this.urlAt,
+    required this.liveUrl,
+  });
+
+  final Duration length;
+
+  /// L'indirizzo che parte da un certo punto del programma.
+  final String Function(Duration from) urlAt;
+
+  /// Il flusso in diretta da cui viene (per le intestazioni HTTP).
+  final String liveUrl;
+}
+
 /// Un film o un episodio da riprodurre.
 class VodItem {
   const VodItem({
@@ -28,6 +46,7 @@ class VodItem {
     this.image = '',
     this.seriesId,
     this.startAt,
+    this.archive,
   });
   final String title;
   final String subtitle;
@@ -40,14 +59,18 @@ class VodItem {
 
   /// Da dove ripartire.
   final Duration? startAt;
+  final VodArchive? archive;
 }
 
 /// Il flusso si è chiuso alla fine del titolo, non a metà per una caduta di
-/// rete. Se la durata non si conosce basta che si sia visto qualcosa.
+/// rete. Se la durata non si conosce basta che si sia visto qualcosa. La
+/// [tolerance] è maggiore per i programmi dell'archivio, tagliati a spanne.
 @visibleForTesting
-bool reachedEnd(Duration position, Duration duration) =>
-    position > Duration.zero &&
-    duration - position <= const Duration(seconds: 30);
+bool reachedEnd(
+  Duration position,
+  Duration duration, [
+  Duration tolerance = const Duration(seconds: 30),
+]) => position > Duration.zero && duration - position <= tolerance;
 
 /// Riproduzione on demand (film, episodi) con avanzamento.
 ///
@@ -81,6 +104,10 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
   Duration _position = Duration.zero;
   final _tick = ValueNotifier<int>(0);
   Duration _duration = Duration.zero;
+
+  /// Punto del programma da cui parte il flusso aperto (solo archivio).
+  Duration _base = Duration.zero;
+  Timer? _archiveSeek;
   bool _playing = false;
   bool _buffering = true;
   bool _overlay = true;
@@ -166,6 +193,7 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
     _exitVideo = PlayerPlatform.enterVideo();
     final user = _user = AppScope.of(context).user;
     preferLanguages(_player, user);
+    if (_item.archive != null) seekInCache(_player);
     PlayerPlatform.setAutoPip(true);
     PlayerPlatform.pip.addListener(_onPip);
     PlayerPlatform.canPip().then((v) {
@@ -173,8 +201,10 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
     });
     _subs
       ..add(
-        _player.stream.position.listen((p) {
-          if (!mounted) return;
+        _player.stream.position.listen((at) {
+          // Mentre si sceglie dove saltare la barra mostra il punto scelto.
+          if (!mounted || (_archiveSeek?.isActive ?? false)) return;
+          final p = _base + at;
           // La posizione arriva molte volte al secondo: si ridisegna solo
           // quando cambia il secondo mostrato (o dopo un salto).
           final redraw = p.inSeconds != _position.inSeconds;
@@ -196,7 +226,7 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
       )
       ..add(
         _player.stream.duration.listen((d) {
-          if (mounted) setState(() => _duration = d);
+          if (mounted && _item.archive == null) setState(() => _duration = d);
         }),
       )
       ..add(
@@ -214,7 +244,10 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
       ..add(
         _player.stream.completed.listen((done) {
           if (!done) return;
-          if (!reachedEnd(_position, _duration)) return _interrupted();
+          final end = _item.archive == null
+              ? reachedEnd(_position, _duration)
+              : reachedEnd(_position, _duration, const Duration(minutes: 2));
+          if (!end) return _interrupted();
           if (_duration > Duration.zero) _position = _duration;
           _saveProgress(force: true);
           if (_hasNext) _openAt(_index + 1);
@@ -247,6 +280,7 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
     Future.microtask(() => _saveProgress(force: true));
     _overlayTimer?.cancel();
     _errorTimer?.cancel();
+    _archiveSeek?.cancel();
     _exitVideo();
     PlayerPlatform.pip.removeListener(_onPip);
     PlayerPlatform.setAutoPip(false);
@@ -287,15 +321,53 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
       _reopenedAt = null;
     }
     _errorTimer?.cancel();
+    _archiveSeek?.cancel();
+    final item = widget.items[i];
+    final archive = item.archive;
     setState(() {
       _index = i;
       _error = null;
-      _position = Duration.zero;
-      _duration = Duration.zero;
+      _base = Duration(minutes: archive == null ? 0 : from?.inMinutes ?? 0);
+      _position = _base;
+      _duration = archive?.length ?? Duration.zero;
       _buffering = true;
     });
     _showOverlay();
-    _player.open(streamMedia(context, _item.url, start: from ?? _item.startAt));
+    _player.open(
+      archive == null
+          ? streamMedia(context, item.url, start: from ?? item.startAt)
+          : streamMedia(context, archive.urlAt(_base), listed: archive.liveUrl),
+    );
+  }
+
+  /// Salta a un punto. Nell'archivio si aspetta che la scelta sia ferma, poi
+  /// si salta nel flusso aperto se il server lo permette, altrimenti se ne
+  /// chiede uno nuovo.
+  void _seekTo(Duration target) {
+    if (_item.archive == null) {
+      _player.seek(target);
+    } else {
+      final forward = target > _position;
+      _archiveSeek?.cancel();
+      _archiveSeek = Timer(const Duration(seconds: 1), () async {
+        final inside = target - _base;
+        if (!inside.isNegative && await canSeek(_player, inside)) {
+          await _player.seek(inside);
+          return;
+        }
+        if (!mounted) return;
+        // Gli indirizzi vanno al minuto (Xtream): si arrotonda nella direzione
+        // del salto, così "avanti" non torna mai indietro.
+        final minutes = target.inSeconds / 60;
+        _openAt(
+          _index,
+          from: Duration(minutes: forward ? minutes.ceil() : minutes.floor()),
+        );
+      });
+    }
+    _position = target;
+    _tick.value++;
+    _showOverlay();
   }
 
   /// Il flusso è finito prima del film (rete caduta): si tiene il punto vero
@@ -364,16 +436,12 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
     var target = _position + Duration(seconds: seconds);
     if (target < Duration.zero) target = Duration.zero;
     if (target > _duration) target = _duration - const Duration(seconds: 1);
-    _player.seek(target);
-    _position = target;
-    _tick.value++;
-    _showOverlay();
+    _seekTo(target);
   }
 
   void _seekToFraction(double f) {
     if (_duration == Duration.zero) return;
-    _player.seek(_duration * f.clamp(0.0, 1.0));
-    _showOverlay();
+    _seekTo(_duration * f.clamp(0.0, 1.0));
   }
 
   KeyEventResult _onKey(FocusNode _, KeyEvent e) {

@@ -4,6 +4,7 @@
 /// più la classificazione live / film / serie e il client Xtream.
 library;
 
+export 'src/catchup.dart';
 export 'src/channel_prefs.dart';
 export 'src/classify.dart';
 export 'src/epg.dart';

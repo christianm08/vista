@@ -112,7 +112,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
   late final ValueListenable<EpgGuide> _guide;
   late final VoidCallback _exitVideo;
   late final AppLifecycleListener _lifecycle;
-  bool _inMultiview = false;
+
+  /// Coperto da un'altra schermata che usa il video: il canale è fermo.
+  bool _covered = false;
 
   /// Tutti i canali visibili della fonte.
   List<Channel> get _allChannels => [
@@ -154,7 +156,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         _player.stop();
       },
       onForeground: () {
-        if (!_inMultiview) _openFresh();
+        if (!_covered) _openFresh();
       },
     );
     _guide = AppScope.of(context).epg.guide..addListener(_redraw);
@@ -532,9 +534,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _focusRoot();
   }
 
-  /// Multiview: il player a schermo intero si ferma (un decoder in meno) e
-  /// riparte al ritorno, sul canale scelto se ne è stato scelto uno.
-  Future<void> _openMultiview() async {
+  /// Apre una schermata con altri player: questo si ferma (un decoder e una
+  /// connessione in meno).
+  Future<T?> _cover<T>(Future<T?> Function() open) async {
     _bannerTimer?.cancel();
     setState(() {
       _options = false;
@@ -543,18 +545,41 @@ class _PlayerScreenState extends State<PlayerScreen> {
     });
     _watchdog?.cancel();
     _retryTimer?.cancel();
-    // Il Multiview usa altri player: la registrazione di questo si chiude.
+    // La registrazione usa questo player: si chiude.
     await _recording.stop();
     await _player.stop();
+    if (!mounted) return null;
+    _covered = true;
+    final result = await open();
+    _covered = false;
+    return result;
+  }
+
+  /// Il programma in onda, se il fornitore permette di rivederlo dall'inizio.
+  EpgProgramme? get _replayable {
+    final now = DateTime.now();
+    final p = _guide.value.nowOn(_channel, now: now);
+    return p != null && _channel.canReplay(p.start, now) ? p : null;
+  }
+
+  Future<void> _restart(EpgProgramme p) async {
+    await _cover<void>(() => Nav.playArchive(context, _channel, p));
     if (!mounted) return;
-    _inMultiview = true;
-    final picked = await Navigator.of(context).push<Channel>(
-      MaterialPageRoute(
-        builder: (_) =>
-            MultiviewScreen(channels: _channels, initial: [_channel]),
+    _tuneChannel(_channelIndex);
+    Future.delayed(VistaMotion.sharedElement, _focusRoot);
+  }
+
+  /// Multiview: al ritorno si riparte dal canale scelto, se ne è stato scelto
+  /// uno.
+  Future<void> _openMultiview() async {
+    final picked = await _cover(
+      () => Navigator.of(context).push<Channel>(
+        MaterialPageRoute(
+          builder: (_) =>
+              MultiviewScreen(channels: _channels, initial: [_channel]),
+        ),
       ),
     );
-    _inMultiview = false;
     if (!mounted) return;
     final i = picked == null ? -1 : _channels.indexOf(picked);
     _tuneChannel(i >= 0 ? i : _channelIndex);
@@ -571,6 +596,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
     recording: _recording,
     canPip: _canPip,
     previous: _previous,
+    onRestart: switch (_replayable) {
+      final p? => () => _restart(p),
+      null => null,
+    },
     onClose: _closeOptions,
     onReopen: _openFresh,
     onToggleRecording: _toggleRecording,

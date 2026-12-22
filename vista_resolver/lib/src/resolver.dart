@@ -96,6 +96,7 @@ ResolveResult resolveChannels(
         quality: p.norm.quality,
         url: p.entry.url,
         sourceName: p.entry.name,
+        catchup: p.entry.catchup,
       ));
     }
     sortStreamsByQuality(streams);

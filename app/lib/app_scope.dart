@@ -13,11 +13,13 @@ import 'data/recordings.dart';
 import 'data/source_store.dart';
 import 'data/tmdb_store.dart';
 import 'data/user_store.dart';
+import 'player/stream_picker.dart';
 import 'screens/player_screen.dart';
 import 'screens/title_screen.dart';
 import 'screens/tmdb_title_screen.dart';
 import 'screens/vod_player_screen.dart';
 import 'theme.dart';
+import 'widgets/epg_guide.dart' show hhmm;
 
 /// I servizi dell'app, raggiungibili da ogni schermata (anche dai player,
 /// che stanno su altre route): fonte e catalogo, guida TV, dati dell'utente.
@@ -156,6 +158,48 @@ abstract final class Nav {
     );
   }
 
+  /// Un programma già iniziato o finito, dall'archivio del fornitore. È
+  /// protetto dallo stesso PIN del canale.
+  static Future<void> playArchive(
+    BuildContext context,
+    Channel c,
+    EpgProgramme p,
+  ) async {
+    final app = AppScope.of(context);
+    final locked = app.parental.isLocked(c);
+    if (!await _allowed(context, locked, c.name)) return;
+    final stream = StreamPicker([
+      for (final s in c.streams)
+        if (s.catchup != null) s,
+    ], maxRank: screenMaxRank()).current;
+    final zone = await app.store.utcOffsetFor(stream.url, p.start);
+    if (!context.mounted) return;
+    String urlAt(Duration from) => stream.catchup!.url(
+      start: p.start.add(from),
+      stop: p.stop,
+      now: DateTime.now(),
+      zone: zone,
+    );
+    return _push(
+      context,
+      VodPlayerScreen(
+        items: [
+          VodItem(
+            title: p.title,
+            subtitle: '${c.name} · ${hhmm(p.start)} – ${hhmm(p.stop)}',
+            url: urlAt(Duration.zero),
+            archive: VodArchive(
+              length: p.duration,
+              urlAt: urlAt,
+              liveUrl: stream.url,
+            ),
+          ),
+        ],
+      ),
+      locked: locked,
+    );
+  }
+
   static Future<void> playMovie(
     BuildContext context,
     Movie m, {
@@ -279,10 +323,16 @@ String metaYearGroup(int? year, String group) =>
     [if (year != null) '$year', if (group.isNotEmpty) group].join(' · ');
 
 /// Il flusso da aprire nel player, con le intestazioni che gli servono.
-Media streamMedia(BuildContext context, String url, {Duration? start}) => Media(
+/// [listed] è l'indirizzo che sta nella lista, se quello da aprire è un altro.
+Media streamMedia(
+  BuildContext context,
+  String url, {
+  Duration? start,
+  String? listed,
+}) => Media(
   url,
   start: start,
-  httpHeaders: AppScope.of(context).store.headersFor(url),
+  httpHeaders: AppScope.of(context).store.headersFor(listed ?? url),
 );
 
 /// Rotta che parte da una locandina: dura quanto il volo dell'elemento

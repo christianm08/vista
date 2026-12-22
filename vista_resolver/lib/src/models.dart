@@ -1,3 +1,4 @@
+import 'catchup.dart';
 import 'normalize.dart' as normalize show monogram;
 
 String _monogram(String name) => normalize.monogram(name);
@@ -33,6 +34,7 @@ class M3uEntry {
     this.group = 'Altri',
     this.declaredType = '',
     this.headers = const {},
+    this.catchup,
   });
 
   final String name;
@@ -46,6 +48,8 @@ class M3uEntry {
 
   /// Intestazioni HTTP che la lista chiede per questo flusso.
   final Map<String, String> headers;
+
+  final Catchup? catchup;
 
   @override
   String toString() => 'M3uEntry($name, $url)';
@@ -83,6 +87,7 @@ class ChannelStream {
     required this.quality,
     required this.url,
     required this.sourceName,
+    this.catchup,
   });
 
   final Quality quality;
@@ -90,6 +95,9 @@ class ChannelStream {
 
   /// Nome originale della voce nella lista.
   final String sourceName;
+
+  /// Archivio dei programmi passati, se il fornitore ce l'ha.
+  final Catchup? catchup;
 }
 
 /// Un canale risolto: più voci della lista raggruppate, con i flussi ordinati
@@ -158,6 +166,18 @@ class Channel {
   final bool renumbered;
 
   bool get isMerged => sourceNames.length > 1;
+
+  /// Giorni di programmi passati che si possono rivedere (0: nessuno).
+  int get archiveDays => streams.fold(0, (most, s) {
+        final days = s.catchup?.days ?? 0;
+        return days > most ? days : most;
+      });
+
+  /// Un programma iniziato a quell'ora si può ancora rivedere dall'inizio.
+  bool canReplay(DateTime start, DateTime now) =>
+      archiveDays > 0 &&
+      !start.isAfter(now) &&
+      now.difference(start) <= Duration(days: archiveDays);
   Quality get bestQuality => streams.first.quality;
 
   Channel copyWith({
