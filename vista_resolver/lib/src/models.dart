@@ -32,6 +32,7 @@ class M3uEntry {
     this.logo = '',
     this.group = 'Altri',
     this.declaredType = '',
+    this.headers = const {},
   });
 
   final String name;
@@ -42,6 +43,9 @@ class M3uEntry {
 
   /// Tipo dichiarato dalla lista (`tvg-type` o `type`), spesso assente.
   final String declaredType;
+
+  /// Intestazioni HTTP che la lista chiede per questo flusso.
+  final Map<String, String> headers;
 
   @override
   String toString() => 'M3uEntry($name, $url)';
@@ -404,11 +408,15 @@ class Catalog {
     required this.live,
     this.movies = const [],
     this.series = const [],
+    this.headers = const {},
   });
 
   final ResolveResult live;
   final List<Movie> movies;
   final List<Series> series;
+
+  /// URL → intestazioni HTTP, solo per le voci che ne chiedono di proprie.
+  final Map<String, Map<String, String>> headers;
 
   bool get isEmpty =>
       live.channels.isEmpty && movies.isEmpty && series.isEmpty;

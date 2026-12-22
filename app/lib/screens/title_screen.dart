@@ -293,7 +293,6 @@ class _TitleScreenState extends State<TitleScreen> {
       // Finché Riproduci è spento (episodi in arrivo) il fuoco sta qui.
       autofocus: !_isMovie && _startEpisode(user) == null,
       icon: fav ? Icons.bookmark_rounded : Icons.bookmark_add_outlined,
-      // label: fav ? 'Nella tua lista' : 'La mia lista',
       label: fav ? 'Nella mia lista' : 'La mia lista',
       onPressed: _toggleList,
     );

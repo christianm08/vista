@@ -7,8 +7,10 @@ final _newline = RegExp(r'\r?\n');
 /// Legge una lista M3U/M3U8 estesa.
 ///
 /// Riconosce `x-tvg-url`/`url-tvg` nell'intestazione e, per ogni `#EXTINF`,
-/// `tvg-id`, `tvg-logo`, `group-title` e il nome dopo l'ultima virgola.
-/// Le altre righe che iniziano con `#` (es. `#EXTVLCOPT`) vengono ignorate.
+/// `tvg-id`, `tvg-logo`, `group-title` e il nome dopo gli attributi (che può
+/// contenere virgole). User-agent e referrer richiesti dalla voce si leggono
+/// dagli attributi o da `#EXTVLCOPT`, la categoria anche da `#EXTGRP`. Le
+/// altre righe che iniziano con `#` vengono ignorate.
 M3uPlaylist parseM3u(String text) {
   var epgUrl = '';
   final entries = <M3uEntry>[];
@@ -23,25 +25,49 @@ M3uPlaylist parseM3u(String text) {
       if (m != null) epgUrl = m.group(1)!;
     } else if (line.startsWith('#EXTINF')) {
       final attrs = <String, String>{};
+      var end = 0;
       for (final m in _attr.allMatches(line)) {
         attrs[m.group(1)!.toLowerCase()] = m.group(2)!;
+        end = m.end;
       }
-      final ci = line.lastIndexOf(',');
+      var ci = line.indexOf(',', end);
+      if (ci < 0) ci = line.lastIndexOf(',');
       cur = _Pending(
         name: ci >= 0 ? line.substring(ci + 1).trim() : 'Senza nome',
         tvgId: attrs['tvg-id'] ?? '',
         logo: attrs['tvg-logo'] ?? '',
-        group: _orDefault(attrs['group-title'], 'Altri'),
+        group: attrs['group-title'] ?? '',
         declaredType: attrs['tvg-type'] ?? attrs['type'] ?? '',
+        userAgent: attrs['http-user-agent'] ?? attrs['user-agent'] ?? '',
+        referrer: attrs['http-referrer'] ?? '',
       );
+    } else if (line.startsWith('#EXTGRP:')) {
+      if (cur != null && cur.group.isEmpty) {
+        cur.group = line.substring('#EXTGRP:'.length).trim();
+      }
+    } else if (line.startsWith('#EXTVLCOPT:')) {
+      final option = line.substring('#EXTVLCOPT:'.length);
+      final eq = option.indexOf('=');
+      if (cur == null || eq < 0) continue;
+      final value = option.substring(eq + 1).trim();
+      switch (option.substring(0, eq).trim().toLowerCase()) {
+        case 'http-user-agent':
+          cur.userAgent = value;
+        case 'http-referrer':
+          cur.referrer = value;
+      }
     } else if (!line.startsWith('#') && cur != null) {
       entries.add(M3uEntry(
         name: cur.name,
         url: line,
         tvgId: cur.tvgId,
         logo: cur.logo,
-        group: cur.group,
+        group: _orDefault(cur.group, 'Altri'),
         declaredType: cur.declaredType,
+        headers: {
+          if (cur.userAgent.isNotEmpty) 'User-Agent': cur.userAgent,
+          if (cur.referrer.isNotEmpty) 'Referer': cur.referrer,
+        },
       ));
       cur = null;
     }
@@ -50,7 +76,7 @@ M3uPlaylist parseM3u(String text) {
   return M3uPlaylist(epgUrl: epgUrl, entries: entries);
 }
 
-String _orDefault(String? v, String d) => (v == null || v.isEmpty) ? d : v;
+String _orDefault(String v, String d) => v.isEmpty ? d : v;
 
 class _Pending {
   _Pending({
@@ -59,10 +85,14 @@ class _Pending {
     required this.logo,
     required this.group,
     required this.declaredType,
+    required this.userAgent,
+    required this.referrer,
   });
   final String name;
   final String tvgId;
   final String logo;
-  final String group;
+  String group;
   final String declaredType;
+  String userAgent;
+  String referrer;
 }

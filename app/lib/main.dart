@@ -73,10 +73,7 @@ class _VistaAppState extends State<VistaApp> with WidgetsBindingObserver {
     final lib = _store.library.value;
     if (lib == null) return;
     final service = RecordingService.instance;
-    await service.tick(lib.catalog.live.channels, (url) {
-      final ua = _store.userAgentFor(url);
-      return ua == null ? null : {'User-Agent': ua};
-    });
+    await service.tick(lib.catalog.live.channels, _store.headersFor);
     // Spazio finito, registrazione saltata…: lo si dice subito.
     final warning = service.takeWarning();
     final context = _nav.currentContext;
@@ -157,6 +154,7 @@ class _VistaAppState extends State<VistaApp> with WidgetsBindingObserver {
     });
     _autoRefresh = Timer.periodic(const Duration(hours: 1), (_) {
       if (widget.user.autoRefresh != AutoRefresh.start) _refreshStale();
+      _epg.refreshIfStale();
     });
     // Su TV il focus si vede sempre, anche prima del primo tasto; su PC e
     // telefono solo usando la tastiera.
@@ -180,6 +178,8 @@ class _VistaAppState extends State<VistaApp> with WidgetsBindingObserver {
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
       widget.user.flush();
+    } else if (state == AppLifecycleState.resumed) {
+      _epg.refreshIfStale();
     }
   }
 

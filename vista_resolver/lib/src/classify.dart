@@ -167,6 +167,10 @@ Catalog buildM3uCatalog(
           episodes: sortEpisodes(s.episodes),
         ),
     ],
+    headers: {
+      for (final e in playlist.entries)
+        if (e.headers.isNotEmpty) e.url: e.headers,
+    },
   );
 }
 

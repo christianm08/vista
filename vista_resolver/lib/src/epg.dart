@@ -247,7 +247,7 @@ class EpgGuide {
 
   (String, List<EpgProgramme>) _match(Channel c, DateTime? now) =>
       _cache.putIfAbsent(
-        '${c.key}#${c.epgId}',
+        '${c.key}#${c.epgId}#${c.tvgId}#${c.renamed ? c.name : ''}',
         () => _lookup(c, now ?? DateTime.now()),
       );
 

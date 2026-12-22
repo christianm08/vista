@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
@@ -61,12 +62,10 @@ class MultiviewScreen extends StatefulWidget {
     super.key,
     required this.channels,
     required this.initial,
-    this.guide,
   });
 
   final List<Channel> channels;
   final List<Channel> initial;
-  final EpgGuide? guide;
 
   static const maxTiles = 4;
 
@@ -76,17 +75,41 @@ class MultiviewScreen extends StatefulWidget {
 
 class _MultiviewScreenState extends State<MultiviewScreen> {
   static const _stall = Duration(seconds: 15);
+  static const _reopen = Duration(seconds: 2);
 
   final _tiles = <_Tile>[];
   final _addFocus = FocusNode(debugLabel: 'aggiungi canale');
+  final _backFocus = FocusNode(debugLabel: 'indietro');
   int _audio = 0;
   DateTime _now = DateTime.now();
   late final Timer _clock;
+  late final VoidCallback _exitVideo;
+  late final AppLifecycleListener _lifecycle;
+  late final ValueListenable<EpgGuide> _guide;
+
+  void _redraw() {
+    if (mounted) setState(() {});
+  }
 
   @override
   void initState() {
     super.initState();
-    PlayerPlatform.enterVideo();
+    _exitVideo = PlayerPlatform.enterVideo();
+    _lifecycle = PlayerPlatform.liveLifecycle(
+      onBackground: () {
+        for (final t in _tiles) {
+          t.watchdog?.cancel();
+          t.player.stop();
+        }
+      },
+      onForeground: () {
+        for (final t in _tiles) {
+          t.picker.reset();
+          _open(t);
+        }
+      },
+    );
+    _guide = AppScope.of(context).epg.guide..addListener(_redraw);
     for (final c in widget.initial.take(MultiviewScreen.maxTiles)) {
       _add(c);
     }
@@ -117,19 +140,34 @@ class _MultiviewScreenState extends State<MultiviewScreen> {
 
   @override
   void dispose() {
-    PlayerPlatform.exitVideo();
+    _exitVideo();
+    _lifecycle.dispose();
+    _guide.removeListener(_redraw);
     _clock.cancel();
     for (final t in _tiles) {
       t.dispose();
     }
     _addFocus.dispose();
+    _backFocus.dispose();
     super.dispose();
   }
 
   void _add(Channel c) {
     final t = _Tile(c);
     t.subs
-      ..add(t.player.stream.error.listen((_) => _fail(t)))
+      // Un errore mentre il video va può essere un fotogramma rovinato: si
+      // cambia flusso solo se non arriva più niente.
+      ..add(t.player.stream.error.listen((_) => t.playing ? _arm(t) : _fail(t)))
+      // Il server ha chiuso la diretta: si riapre lo stesso flusso.
+      ..add(
+        t.player.stream.completed.listen((done) {
+          if (!done) return;
+          if (!t.playing) return _fail(t);
+          setState(() => t.playing = false);
+          t.watchdog?.cancel();
+          t.watchdog = Timer(_reopen, () => _open(t));
+        }),
+      )
       ..add(
         t.player.stream.height.listen((h) {
           if (h != null && h > 0) _ok(t);
@@ -148,11 +186,15 @@ class _MultiviewScreenState extends State<MultiviewScreen> {
     _applyVolumes();
   }
 
+  void _arm(_Tile t) {
+    t.watchdog?.cancel();
+    t.watchdog = Timer(_stall, () => _fail(t));
+  }
+
   void _open(_Tile t) {
     t.playing = false;
     t.failed = false;
-    t.watchdog?.cancel();
-    t.watchdog = Timer(_stall, () => _fail(t));
+    _arm(t);
     t.player.open(streamMedia(context, t.picker.current.url));
   }
 
@@ -188,7 +230,7 @@ class _MultiviewScreenState extends State<MultiviewScreen> {
     final c = await pickChannel(
       context,
       widget.channels,
-      widget.guide,
+      _guide.value,
       exclude: {for (final x in _tiles) x.channel.key},
     );
     if (c == null || !mounted) return;
@@ -204,7 +246,7 @@ class _MultiviewScreenState extends State<MultiviewScreen> {
     final c = await pickChannel(
       context,
       widget.channels,
-      widget.guide,
+      _guide.value,
       exclude: {for (final x in _tiles) x.channel.key},
     );
     if (c == null || !mounted) return;
@@ -295,6 +337,29 @@ class _MultiviewScreenState extends State<MultiviewScreen> {
     ),
   );
 
+  /// Telecomando: Su dalla prima fila di riquadri porta a "Indietro", che sta
+  /// sopra il primo riquadro e con le frecce non si raggiungerebbe; Giù e
+  /// destra riportano ai riquadri.
+  KeyEventResult _onKey(FocusNode _, KeyEvent e) {
+    if (e is KeyUpEvent) return KeyEventResult.ignored;
+    final k = e.logicalKey;
+    if (_backFocus.hasPrimaryFocus) {
+      if (k == LogicalKeyboardKey.arrowDown ||
+          k == LogicalKeyboardKey.arrowRight) {
+        (_tiles.firstOrNull?.focus ?? _addFocus).requestFocus();
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    }
+    final firstRow = [for (final t in _tiles) t.focus, _addFocus].take(2);
+    if (k == LogicalKeyboardKey.arrowUp &&
+        firstRow.any((n) => n.hasPrimaryFocus)) {
+      _backFocus.requestFocus();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
   @override
   Widget build(BuildContext context) {
     final cells = <Widget>[
@@ -330,32 +395,41 @@ class _MultiviewScreenState extends State<MultiviewScreen> {
         ],
       );
     }
-    return Scaffold(
-      backgroundColor: VistaColors.video,
-      body: CallbackShortcuts(
-        bindings: {
-          const SingleActivator(LogicalKeyboardKey.escape): () {
-            if (!WindowMode.leaveOnEscape()) Navigator.of(context).maybePop();
+    return PopScope(
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) _exitVideo();
+      },
+      child: Scaffold(
+        backgroundColor: VistaColors.video,
+        body: CallbackShortcuts(
+          bindings: {
+            const SingleActivator(LogicalKeyboardKey.escape): () {
+              if (!WindowMode.leaveOnEscape()) Navigator.of(context).maybePop();
+            },
           },
-        },
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: Padding(
-                padding: const EdgeInsets.all(VistaSpace.s4),
-                child: grid,
-              ),
+          child: Focus(
+            canRequestFocus: false,
+            skipTraversal: true,
+            onKeyEvent: _onKey,
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: Padding(
+                    padding: const EdgeInsets.all(VistaSpace.s4),
+                    child: grid,
+                  ),
+                ),
+                Align(
+                  alignment: Alignment.topLeft,
+                  child: PlayerBackButton(focusNode: _backFocus),
+                ),
+                const Align(
+                  alignment: Alignment.topRight,
+                  child: FullScreenButton(),
+                ),
+              ],
             ),
-            if (!Device.isTv)
-              const Align(
-                alignment: Alignment.topLeft,
-                child: PlayerBackButton(),
-              ),
-            const Align(
-              alignment: Alignment.topRight,
-              child: FullScreenButton(),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -363,7 +437,7 @@ class _MultiviewScreenState extends State<MultiviewScreen> {
 
   Widget _tileView(int i) {
     final t = _tiles[i];
-    final now = widget.guide?.nowOn(t.channel, now: _now);
+    final now = _guide.value.nowOn(t.channel, now: _now);
     final tx = Theme.of(context).textTheme;
     return Padding(
       padding: const EdgeInsets.all(VistaSpace.s4),

@@ -71,7 +71,7 @@ class _PlayerOptionsPanelState extends State<PlayerOptionsPanel> {
     final sections = _shown;
     final t = Theme.of(context).textTheme;
     final layout = VistaLayout.of(context);
-    final width = layout.compact
+    final width = layout.narrow
         ? layout.width
         : VistaSize.playerOptions + layout.safe.right;
     final duration = MediaQuery.disableAnimationsOf(context)

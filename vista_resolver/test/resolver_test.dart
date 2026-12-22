@@ -30,8 +30,36 @@ void main() {
       expect(p.entries, hasLength(1));
       expect(p.entries.single.logo, 'http://l/a.png');
       expect(p.entries.single.group, 'A, B');
-      expect(p.entries.single.name, 'con virgola');
+      expect(p.entries.single.name, 'Canale, con virgola');
+      expect(p.entries.single.headers, {'User-Agent': 'x'});
       expect(p.entries.single.url, 'http://s/1.m3u8');
+    });
+
+    test('nome con più virgole, anche senza attributi', () {
+      final p = parseM3u(m3u([
+        '#EXTINF:-1 group-title="Film",Il buono, il brutto, il cattivo',
+        'http://a',
+        '#EXTINF:-1,Uno, due',
+        'http://b',
+      ]));
+      expect(p.entries.map((e) => e.name),
+          ['Il buono, il brutto, il cattivo', 'Uno, due']);
+    });
+
+    test('EXTGRP vale senza group-title; referrer dagli attributi', () {
+      final p = parseM3u(m3u([
+        '#EXTINF:-1 http-referrer="http://r/",Uno',
+        '#EXTGRP:Sport',
+        'http://a',
+        '#EXTINF:-1 group-title="News",Due',
+        '#EXTGRP:Sport',
+        'http://b',
+      ]));
+      expect(p.entries.map((e) => e.group), ['Sport', 'News']);
+      expect(p.entries.first.headers, {'Referer': 'http://r/'});
+      expect(buildM3uCatalog(p).headers, {
+        'http://a': {'Referer': 'http://r/'},
+      });
     });
 
     test('senza group-title → "Altri"', () {

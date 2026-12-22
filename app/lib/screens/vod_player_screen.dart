@@ -42,6 +42,13 @@ class VodItem {
   final Duration? startAt;
 }
 
+/// Il flusso si è chiuso alla fine del titolo, non a metà per una caduta di
+/// rete. Se la durata non si conosce basta che si sia visto qualcosa.
+@visibleForTesting
+bool reachedEnd(Duration position, Duration duration) =>
+    position > Duration.zero &&
+    duration - position <= const Duration(seconds: 30);
+
 /// Riproduzione on demand (film, episodi) con avanzamento.
 ///
 /// Telecomando: OK pausa/riprendi, sinistra/destra −/+10 s (tenendo premuto
@@ -63,6 +70,7 @@ class VodPlayerScreen extends StatefulWidget {
 
 class _VodPlayerScreenState extends State<VodPlayerScreen> {
   static const _overlayTimeout = VistaMotion.overlayAutoHide;
+  static const _errorGrace = Duration(seconds: 2);
 
   final _player = Player();
   late final _video = vistaVideoController(_player);
@@ -78,11 +86,17 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
   bool _overlay = true;
   String? _error;
   Timer? _overlayTimer;
+  Timer? _errorTimer;
+
+  /// Da dove si è già riaperto dopo un'interruzione: si riprova da sé solo se
+  /// nel frattempo il video è andato avanti.
+  Duration? _reopenedAt;
   int _repeat = 0; // tasti tenuti premuti: il salto cresce
 
   VodItem get _item => widget.items[_index];
   bool get _hasNext => _index + 1 < widget.items.length;
 
+  late final VoidCallback _exitVideo;
   UserStore? _user;
   DateTime _lastSave = DateTime.fromMillisecondsSinceEpoch(0);
   Tracks _tracks = const Tracks();
@@ -116,7 +130,7 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
   @override
   void initState() {
     super.initState();
-    PlayerPlatform.enterVideo();
+    _exitVideo = PlayerPlatform.enterVideo();
     _user = AppScope.of(context).user;
     PlayerPlatform.setAutoPip(true);
     PlayerPlatform.pip.addListener(_onPip);
@@ -130,6 +144,7 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
           // La posizione arriva molte volte al secondo: si ridisegna solo
           // quando cambia il secondo mostrato (o dopo un salto).
           final redraw = p.inSeconds != _position.inSeconds;
+          if (p > _position && _error != null) setState(() => _error = null);
           _position = p;
           if (redraw) _tick.value++;
           if (_playing) _saveProgress();
@@ -165,6 +180,7 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
       ..add(
         _player.stream.completed.listen((done) {
           if (!done) return;
+          if (!reachedEnd(_position, _duration)) return _interrupted();
           if (_duration > Duration.zero) _position = _duration;
           _saveProgress(force: true);
           if (_hasNext) _openAt(_index + 1);
@@ -172,13 +188,18 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
       )
       ..add(
         _player.stream.error.listen((e) {
-          // Mai l'URL a schermo: con Xtream contiene le credenziali.
-          if (mounted) {
+          // Può essere un fotogramma rovinato: si mostra solo se poi il video
+          // non va avanti.
+          final at = _position;
+          _errorTimer?.cancel();
+          _errorTimer = Timer(_errorGrace, () {
+            if (!mounted || _position != at) return;
+            // Mai l'URL a schermo: con Xtream contiene le credenziali.
             setState(
               () => _error =
                   'Impossibile riprodurre questo contenuto.\n${redactError(e)}',
             );
-          }
+          });
         }),
       );
     _openAt(_index);
@@ -191,7 +212,8 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
     // toccare un albero bloccato.
     Future.microtask(() => _saveProgress(force: true));
     _overlayTimer?.cancel();
-    PlayerPlatform.exitVideo();
+    _errorTimer?.cancel();
+    _exitVideo();
     PlayerPlatform.pip.removeListener(_onPip);
     PlayerPlatform.setAutoPip(false);
     PlayerPlatform.exitPip();
@@ -225,8 +247,12 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
     }
   }
 
-  void _openAt(int i) {
-    if (i != _index) _saveProgress(force: true);
+  void _openAt(int i, {Duration? from}) {
+    if (i != _index) {
+      _saveProgress(force: true);
+      _reopenedAt = null;
+    }
+    _errorTimer?.cancel();
     setState(() {
       _index = i;
       _error = null;
@@ -235,8 +261,28 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
       _buffering = true;
     });
     _showOverlay();
-    _player.open(streamMedia(context, _item.url, start: _item.startAt));
+    _player.open(streamMedia(context, _item.url, start: from ?? _item.startAt));
   }
+
+  /// Il flusso è finito prima del film (rete caduta): si tiene il punto vero
+  /// e si riapre da lì.
+  void _interrupted() {
+    _saveProgress(force: true);
+    final at = _position;
+    final last = _reopenedAt;
+    if (last == null || at - last > const Duration(seconds: 10)) {
+      _reopenedAt = at;
+      _openAt(_index, from: at);
+      return;
+    }
+    setState(() => _error = 'La connessione si è interrotta.');
+  }
+
+  /// "Riprova" dopo un errore, dal punto in cui si era.
+  void _retry() => _openAt(
+    _index,
+    from: _position > Duration.zero ? _position : _reopenedAt,
+  );
 
   /// Menu del player: qualità video, audio, sottotitoli.
   bool _options = false;
@@ -331,7 +377,7 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
         k == LogicalKeyboardKey.mediaPlayPause ||
         k == LogicalKeyboardKey.mediaPlay ||
         k == LogicalKeyboardKey.mediaPause) {
-      _togglePlay();
+      _error == null ? _togglePlay() : _retry();
     } else if ((k == LogicalKeyboardKey.channelUp ||
             k == LogicalKeyboardKey.mediaTrackNext) &&
         _hasNext) {
@@ -359,7 +405,8 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
     return PopScope(
       canPop: !_options,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _options) _closeOptions();
+        if (didPop) return _exitVideo();
+        if (_options) _closeOptions();
       },
       child: Scaffold(
         backgroundColor: VistaColors.video,
@@ -401,7 +448,7 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
                   children: [
                     formattedVideo(_video, _user?.picture ?? PictureFormat.fit),
                     if (_buffering && _error == null) const VistaLoading(),
-                    if (_error != null) PlayerMessage(_error!),
+                    if (_error != null) PlayerMessage(_error!, onRetry: _retry),
                     AnimatedOpacity(
                       opacity: _overlay ? 1 : 0,
                       duration: VistaMotion.fade(

@@ -171,7 +171,6 @@ class _ServicesScreenState extends State<ServicesScreen> {
               ),
               if (ready && tmdb.userKey)
                 VistaButton.tonal(
-                  // label: 'Rimuovi chiave',
                   label: 'Togli la chiave',
                   onPressed: () async {
                     await tmdb.removeKey();

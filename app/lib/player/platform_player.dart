@@ -66,29 +66,60 @@ abstract final class PlayerPlatform {
 
   static int _videoScreens = 0;
 
-  /// Telefono Android: lato corto sotto i 600 dp (tablet e TV esclusi).
   static bool get _phone {
-    if (!_android || Device.isTv) return false;
     final v = WidgetsBinding.instance.platformDispatcher.views.first;
-    return v.physicalSize.shortestSide / v.devicePixelRatio < 600;
+    return Device.isPhoneSize(v.physicalSize / v.devicePixelRatio);
   }
 
-  /// Apertura di un player: su telefono e tablet il video va in orizzontale.
-  /// I player si aprono anche uno sull'altro (player → Multiview), quindi si
-  /// contano e l'orientamento torna com'era solo all'uscita dall'ultimo.
-  static void enterVideo() {
-    if (!_android || Device.isTv) return;
+  /// Apertura di un player: su telefono e tablet il video va in orizzontale,
+  /// senza le barre di Android. I player si aprono anche uno sull'altro
+  /// (player → Multiview), quindi si contano e tutto torna com'era solo
+  /// all'uscita dall'ultimo.
+  ///
+  /// Restituisce la funzione di uscita: si può chiamare più volte, conta una.
+  /// Va chiamata appena la schermata si chiude (la pagina sotto si vede già
+  /// durante l'animazione) e, per sicurezza, in `dispose`.
+  static VoidCallback enterVideo() {
+    if (!_android || Device.isTv) return () {};
+    var inside = true;
     if (_videoScreens++ == 0) {
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
       SystemChrome.setPreferredOrientations(const [
         DeviceOrientation.landscapeLeft,
         DeviceOrientation.landscapeRight,
       ]);
     }
+    return () {
+      if (!inside) return;
+      inside = false;
+      if (--_videoScreens > 0) return;
+      SystemChrome.setEnabledSystemUIMode(
+        SystemUiMode.manual,
+        overlays: SystemUiOverlay.values,
+      );
+      restoreOrientation();
+    };
   }
 
-  static void exitVideo() {
-    if (_videoScreens == 0) return;
-    if (--_videoScreens == 0) restoreOrientation();
+  /// Per le dirette: [onBackground] quando l'app non si vede più (il PiP non
+  /// conta), [onForeground] al ritorno. Il video resterebbe in pausa su un
+  /// flusso ormai vecchio, e una diretta non ha un tasto per farlo ripartire.
+  static AppLifecycleListener liveLifecycle({
+    required VoidCallback onBackground,
+    required VoidCallback onForeground,
+  }) {
+    var away = false;
+    return AppLifecycleListener(
+      onPause: () {
+        away = true;
+        onBackground();
+      },
+      onResume: () {
+        if (!away) return;
+        away = false;
+        onForeground();
+      },
+    );
   }
 
   /// Fuori dai player: telefono in verticale, tablet libero di ruotare.

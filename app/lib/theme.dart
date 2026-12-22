@@ -20,6 +20,12 @@ abstract final class Device {
   static bool get isDesktop =>
       !kIsWeb && (Platform.isWindows || Platform.isMacOS || Platform.isLinux);
 
+  /// Telefono Android: lato corto sotto i 600 dp (tablet e TV esclusi).
+  static bool isPhoneSize(Size size) =>
+      defaultTargetPlatform == TargetPlatform.android &&
+      !isTv &&
+      size.shortestSide < 600;
+
   static Future<void> init() async {
     if (kIsWeb || !Platform.isAndroid) return;
     try {
@@ -44,8 +50,14 @@ class VistaLayout {
   final double width;
   final double height;
 
-  /// Telefono (o finestra stretta): barra in basso, una colonna.
-  bool get compact => width < VistaSize.compactMaxWidth && !Device.isTv;
+  /// Telefono (o finestra stretta): barra in basso, una colonna. Un telefono
+  /// resta tale anche ruotato: aprendo il player in orizzontale la sezione
+  /// sotto non deve diventare quella larga, con l'anteprima che suona.
+  bool get compact =>
+      narrow || (!tv && Device.isPhoneSize(Size(width, height)));
+
+  /// Finestra stretta adesso, qualunque sia il dispositivo (per i player).
+  bool get narrow => width < VistaSize.compactMaxWidth && !tv;
 
   /// Interfaccia da telecomando (Android TV). Le misure sono quelle del PC:
   /// su TV l'app si disegna su una tela larga come una finestra ([TvCanvas]).

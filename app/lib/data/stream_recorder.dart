@@ -12,6 +12,9 @@ import 'dart:typed_data';
 ///   man mano che compaiono nella playlist; i segmenti TS si accodano in un
 ///   `.ts`, quelli fMP4 (con `EXT-X-MAP`) in un `.mp4` frammentato.
 ///
+/// Se la connessione cade si ricollega e continua nello stesso file, finché
+/// non passano [patience] senza ricevere niente.
+///
 /// Usa una connessione in più verso il fornitore. Gli errori non riportano
 /// mai l'indirizzo (può contenere credenziali).
 class StreamRecorder {
@@ -21,9 +24,18 @@ class StreamRecorder {
     this.headers,
     this.maxHeight,
     this.maxBandwidth,
+    this.patience = const Duration(minutes: 1),
   });
 
+  static const _silence = Duration(seconds: 20);
+  static const _pause = Duration(seconds: 2);
+
   final String url;
+
+  /// Per quanto si riprova a ricollegarsi senza ricevere dati.
+  final Duration patience;
+  DateTime _lastData = DateTime.now();
+  bool get _givingUp => DateTime.now().difference(_lastData) > patience;
 
   /// Limiti per scegliere la variante HLS (`null` = la migliore).
   final int? maxHeight;
@@ -94,18 +106,31 @@ class StreamRecorder {
     _sink = _file!.openWrite();
   }
 
-  Future<void> _pipe(Stream<List<int>> body) async {
-    try {
-      await for (final chunk in body) {
-        if (_stopped) break;
-        _sink!.add(chunk);
-        _written += chunk.length;
+  Future<void> _pipe(Stream<List<int>> first) async {
+    Stream<List<int>>? body = first;
+    while (!_stopped && !_givingUp) {
+      try {
+        if (body == null) {
+          final (res, _) = await _request(Uri.parse(url));
+          if (res.statusCode == 200) {
+            body = res;
+          } else {
+            await res.drain<void>();
+          }
+        }
+        if (body != null) {
+          await for (final chunk in body.timeout(_silence)) {
+            if (_stopped) break;
+            _add(chunk);
+          }
+        }
+      } catch (_) {
+        // Connessione caduta o muta: si riprova.
       }
-    } catch (_) {
-      // Connessione caduta: si chiude il file con quello che c'è.
-    } finally {
-      await _finish();
+      body = null;
+      if (!_stopped) await Future<void>.delayed(_pause);
     }
+    await _finish();
   }
 
   Future<(String, Uri)> _getText(Uri u) async {
@@ -118,16 +143,16 @@ class StreamRecorder {
   }
 
   Future<void> _hls(Uri playlistUri, String text) async {
-    try {
-      var uri = playlistUri;
-      var body = text;
-      // Playlist principale: la variante con la banda più alta.
-      if (body.contains('#EXT-X-STREAM-INF')) {
-        (body, uri) = await _getText(_bestVariant(uri, body));
-      }
-      var lastSeq = -1;
-      var mapWritten = false;
-      while (!_stopped) {
+    var uri = playlistUri;
+    var body = text;
+    var lastSeq = -1;
+    var mapWritten = false;
+    while (!_stopped && !_givingUp) {
+      try {
+        // Playlist principale: la variante con la banda più alta.
+        if (body.contains('#EXT-X-STREAM-INF')) {
+          (body, uri) = await _getText(_bestVariant(uri, body));
+        }
         final lines = body.split('\n').map((l) => l.trim()).toList();
         var seq = 0;
         var target = 6;
@@ -146,6 +171,8 @@ class StreamRecorder {
           }
         }
         if (_sink == null) _open(map != null ? '.mp4' : '.ts');
+        // Numerazione ripartita da capo (server riavviato).
+        if (seq + segments.length - 1 < lastSeq) lastSeq = -1;
         if (map != null && !mapWritten) {
           _add(await _bytes(uri.resolve(map)));
           mapWritten = true;
@@ -164,17 +191,26 @@ class StreamRecorder {
         );
         if (_stopped) break;
         (body, uri) = await _getText(uri);
+      } catch (_) {
+        // Rete o server: si riparte dall'indirizzo iniziale (quello della
+        // variante può essere scaduto) tenendo il punto raggiunto.
+        if (_stopped) break;
+        await Future<void>.delayed(_pause);
+        try {
+          (body, uri) = await _getText(Uri.parse(url));
+        } catch (_) {
+          // Ancora niente: si riprova al prossimo giro.
+        }
       }
-    } catch (_) {
-      // Rete o server: si chiude il file con quello che c'è.
-    } finally {
-      await _finish();
     }
+    await _finish();
   }
 
   void _add(List<int> bytes) {
+    if (bytes.isEmpty) return;
     _sink!.add(bytes);
     _written += bytes.length;
+    _lastData = DateTime.now();
   }
 
   /// La variante più ricca che sta nei limiti; se nessuna ci sta, la più

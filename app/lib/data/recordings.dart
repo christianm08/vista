@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
+import 'source_store.dart' show writeAtomic;
 import 'stream_recorder.dart';
 
 /// Una registrazione programmata dalla guida.
@@ -316,9 +317,14 @@ class RecordingService extends ChangeNotifier {
 
   Future<void> _save() async {
     try {
-      await (await _settingsFile()).writeAsString(
+      await writeAtomic(
+        await _settingsFile(),
         jsonEncode({
-          'scheduled': [for (final s in _scheduled) s.toJson()],
+          // Anche quelle in corso: se l'app si chiude, alla riapertura
+          // riprendono (in un altro file) finché il programma non è finito.
+          'scheduled': [
+            for (final s in [...running, ..._scheduled]) s.toJson(),
+          ],
           'quality': _quality.name,
           'limitGb': _limitGb,
           'whenFull': _whenFull.name,
@@ -348,19 +354,44 @@ class RecordingService extends ChangeNotifier {
     notifyListeners();
   }
 
+  bool _ticking = false;
+
+  /// Programmate il cui canale non ha risposto: si riprova a ogni giro, ma
+  /// lo si dice una volta sola.
+  final _failing = <ScheduledRecording>{};
+
   /// Ogni 20 s: avvia le programmate che devono partire e ferma quelle
   /// finite. [channels] e [headersFor] servono a trovare il flusso.
   Future<void> tick(
     List<Channel> channels,
     Map<String, String>? Function(String url) headersFor,
   ) async {
+    // Un canale lento può tenere occupato il giro più di 20 s.
+    if (_ticking) return;
+    _ticking = true;
+    try {
+      if (await _tick(channels, headersFor)) unawaited(_save());
+      notifyListeners();
+    } finally {
+      _ticking = false;
+    }
+  }
+
+  /// Restituisce `true` se l'elenco delle programmate è cambiato.
+  Future<bool> _tick(
+    List<Channel> channels,
+    Map<String, String>? Function(String url) headersFor,
+  ) async {
     final now = DateTime.now();
+    var changed = false;
     for (final a in [..._active]) {
       if (!now.isBefore(a.schedule.recordTo)) {
         await _stop(a);
+        changed = true;
       } else if (!a.recorder.isRunning) {
         // Il flusso si è fermato prima della fine: si tiene quello che c'è.
         _active.remove(a);
+        changed = true;
         _warning =
             'Registrazione di ${a.schedule.title} interrotta: il flusso si è '
             'fermato. Quello registrato è salvato.';
@@ -370,11 +401,28 @@ class RecordingService extends ChangeNotifier {
     await _checkSpace();
     for (final s in [..._scheduled]) {
       if (now.isBefore(s.recordFrom)) continue;
-      _scheduled.remove(s);
-      if (!now.isBefore(s.recordTo)) continue; // già finito
+      if (!now.isBefore(s.recordTo)) {
+        _scheduled.remove(s);
+        _failing.remove(s);
+        changed = true;
+        _warning =
+            'Registrazione di ${s.title} non riuscita: il canale non ha '
+            'risposto o l\'app era chiusa.';
+        continue;
+      }
+      void notYet() {
+        if (!_failing.add(s)) return;
+        _warning =
+            '${s.channelName} non risponde: riprovo a registrare ${s.title} '
+            'fino alla fine del programma.';
+      }
+
       final c = channels.where((c) => c.key == s.channelKey).firstOrNull;
       final stream = c == null ? null : pickStream(c.streams);
-      if (stream == null) continue;
+      if (stream == null) {
+        notYet();
+        continue;
+      }
       // Prima di partire: c'è spazio per tutto il programma?
       final need =
           (_quality.gbPerHour *
@@ -386,6 +434,8 @@ class RecordingService extends ChangeNotifier {
               .round();
       final free = await freeSpace();
       if (free != null && free - need < minFree) {
+        _scheduled.remove(s);
+        changed = true;
         _warning =
             'Registrazione di ${s.title} saltata: sul disco non c\'è spazio '
             '(${s.recordTo.difference(now).inMinutes} minuti richiedono '
@@ -399,16 +449,25 @@ class RecordingService extends ChangeNotifier {
         headers: headersFor(url),
         maxHeight: _quality.maxHeight,
         maxBandwidth: _quality.maxBandwidth,
+        // Se cade si insiste fino alla fine del programma.
+        patience: s.recordTo.difference(now),
       );
       try {
         await rec.start();
-        _active.add(_Active(s, rec));
       } catch (_) {
-        // Il flusso non risponde: la registrazione salta.
+        notYet();
+        continue;
       }
+      // Annullata mentre il canale stava ancora rispondendo.
+      if (!_scheduled.remove(s)) {
+        await rec.stop();
+        continue;
+      }
+      _failing.remove(s);
+      _active.add(_Active(s, rec));
+      changed = true;
     }
-    unawaited(_save());
-    notifyListeners();
+    return changed;
   }
 
   Future<void> _stop(_Active a) async {

@@ -47,6 +47,8 @@ class EpgStore {
   int _generation = 0;
 
   String? _loadedUris;
+  DateTime? _publishedAt;
+  int _loading = 0;
 
   void dispose() => sources.library.removeListener(_onLibrary);
 
@@ -146,7 +148,36 @@ class EpgStore {
     if (lib != null) await _load(lib, ++_generation, force: true);
   }
 
-  Future<void> _load(Library lib, int gen, {bool force = false}) async {
+  /// Per chi tiene l'app aperta a lungo: riscarica le guide vecchie e sposta
+  /// in avanti la finestra dei programmi. Se è tutto recente non fa niente.
+  Future<void> refreshIfStale() async {
+    final lib = sources.library.value;
+    if (lib == null || lib.catalog.live.channels.isEmpty || _loading > 0) {
+      return;
+    }
+    await _load(lib, ++_generation, onlyIfStale: true);
+  }
+
+  Future<void> _load(
+    Library lib,
+    int gen, {
+    bool force = false,
+    bool onlyIfStale = false,
+  }) async {
+    _loading++;
+    try {
+      await _loadNow(lib, gen, force: force, onlyIfStale: onlyIfStale);
+    } finally {
+      _loading--;
+    }
+  }
+
+  Future<void> _loadNow(
+    Library lib,
+    int gen, {
+    required bool force,
+    required bool onlyIfStale,
+  }) async {
     await _ensureSettings();
     if (gen != _generation) return;
     final uris = urisFor(lib);
@@ -156,8 +187,12 @@ class EpgStore {
         File('${dir.path}${Platform.pathSeparator}epg_$i.xml'),
     ];
 
-    // 1. Subito quello che c'è in cache.
-    await _publish(gen, uris, files);
+    // 1. Subito quello che c'è in cache (rileggerlo costa: se la guida è già
+    // a schermo solo quando la finestra dei programmi è invecchiata).
+    final at = _publishedAt;
+    if (!onlyIfStale || at == null || DateTime.now().difference(at) > _maxAge) {
+      await _publish(gen, uris, files);
+    }
     if (gen == _generation) _loadedUris = uris.join('|');
 
     // 2. Poi riscarica i file vecchi o di un'altra fonte.
@@ -205,6 +240,7 @@ class EpgStore {
       }
     }
     if (gen != _generation) return;
+    _publishedAt = DateTime.now();
     guide.value = EpgGuide(data, indexes: indexes);
     status.value = _describe(data, custom: custom);
   }

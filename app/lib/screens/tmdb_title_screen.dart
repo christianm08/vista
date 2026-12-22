@@ -225,7 +225,6 @@ class _TmdbTitleScreenState extends State<TmdbTitleScreen> {
         autofocus:
             iptv == null && best == null && (d?.trailerKey.isEmpty ?? true),
         icon: saved ? Icons.bookmark_rounded : Icons.bookmark_add_outlined,
-        // label: saved ? 'Nella tua lista' : 'La mia lista',
         label: saved ? 'Nella mia lista' : 'La mia lista',
         onPressed: () => toggleSavedTitle(context, _t),
       ),

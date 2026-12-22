@@ -24,7 +24,7 @@ class LiveRecording {
   Future<void> toggle({
     required Channel channel,
     required String title,
-    required String? Function(String url) userAgentFor,
+    required Map<String, String>? Function(String url) headersFor,
   }) async {
     if (active) return stop();
     final service = RecordingService.instance;
@@ -32,10 +32,7 @@ class LiveRecording {
       streams: channel.streams,
       channelName: channel.name,
       title: title,
-      headersFor: (url) {
-        final ua = userAgentFor(url);
-        return ua == null ? null : {'User-Agent': ua};
-      },
+      headersFor: headersFor,
     );
     // Player chiuso mentre partiva: la registrazione non resta aperta.
     if (_disposed) {

@@ -125,11 +125,7 @@ abstract final class Nav {
     final i = list.indexOf(c);
     return _push(
       context,
-      PlayerScreen(
-        channels: list,
-        initialIndex: i < 0 ? 0 : i,
-        guide: app.epg.guide.value,
-      ),
+      PlayerScreen(channels: list, initialIndex: i < 0 ? 0 : i),
     );
   }
 
@@ -221,16 +217,12 @@ abstract final class Nav {
 String metaYearGroup(int? year, String group) =>
     [if (year != null) '$year', if (group.isNotEmpty) group].join(' · ');
 
-/// Il flusso da aprire nel player, con lo user-agent scelto per la sua fonte
-/// (se c'è).
-Media streamMedia(BuildContext context, String url, {Duration? start}) {
-  final ua = AppScope.of(context).store.userAgentFor(url);
-  return Media(
-    url,
-    start: start,
-    httpHeaders: ua == null ? null : {'User-Agent': ua},
-  );
-}
+/// Il flusso da aprire nel player, con le intestazioni che gli servono.
+Media streamMedia(BuildContext context, String url, {Duration? start}) => Media(
+  url,
+  start: start,
+  httpHeaders: AppScope.of(context).store.headersFor(url),
+);
 
 /// Rotta che parte da una locandina: dura quanto il volo dell'elemento
 /// condiviso (il volo del Hero dura quanto la rotta).

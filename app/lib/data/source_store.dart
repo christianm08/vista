@@ -195,6 +195,14 @@ final _urlPattern = RegExp(r'\b[a-z][a-z0-9+.-]*://\S+', caseSensitive: false);
 String redactError(Object e) =>
     e.toString().replaceAll(_urlPattern, '[indirizzo]');
 
+/// Scrive su un file accanto e poi lo scambia: se l'app si chiude a metà
+/// resta la versione di prima, mai un file troncato.
+Future<void> writeAtomic(File f, String text) async {
+  final tmp = File('${f.path}.tmp');
+  await tmp.writeAsString(text, flush: true);
+  await tmp.rename(f.path);
+}
+
 class SourceException implements Exception {
   SourceException(this.message);
   final String message;
@@ -256,8 +264,8 @@ class SourceStore {
         prefs = ChannelPrefs.fromJson(
           jsonDecode(await pf.readAsString()) as Map<String, dynamic>,
         );
-      } on FormatException {
-        prefs = const ChannelPrefs();
+      } catch (_) {
+        prefs = const ChannelPrefs(); // file rovinato
       }
     }
     _sources = await _readSources();
@@ -270,6 +278,9 @@ class SourceStore {
             if (!await _loadCached(s)) await _download(s);
           } on SourceException catch (e) {
             errors.add('${s.displayName}: ${e.message}');
+          } catch (_) {
+            // Una fonte illeggibile non deve bloccare le altre.
+            errors.add('${s.displayName}: contenuto non leggibile.');
           }
         }(),
     ]);
@@ -317,12 +328,19 @@ class SourceStore {
     value: jsonEncode([for (final s in _sources) s.toJson()]),
   );
 
-  /// Catalogo di una fonte dalla cache; `false` se la cache non c'è.
+  /// Catalogo di una fonte dalla cache; `false` se la cache non c'è o è
+  /// rovinata (allora si riscarica).
   Future<bool> _loadCached(VistaSource s) async {
     final f = await _cacheOf(s);
     if (!await f.exists()) return false;
-    _parts[s.id] = await _buildFromFile(s, f.path);
-    return true;
+    try {
+      final catalog = await _buildFromFile(s, f.path);
+      if (catalog.isEmpty) return false;
+      _parts[s.id] = catalog;
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   /// Come [_build], ma il file lo legge l'isolate: il testo (decine di MB)
@@ -394,13 +412,19 @@ class SourceStore {
         s is XtreamSource ? 'L\'account non contiene canali, film o serie.' : 'Nessun contenuto trovato: il file non sembra una lista M3U valida.',
       );
     }
-    await (await _cacheOf(s)).writeAsString(content);
+    await writeAtomic(await _cacheOf(s), content);
     _parts[s.id] = catalog;
   }
 
   /// Unisce i cataloghi delle fonti, applica le preferenze e pubblica.
   Library _rebuild() {
     _rawMerges = prefs.merges;
+    _agentByHost = {
+      for (final s in _sources)
+        if (s.userAgent.isNotEmpty) ...{
+          for (final host in _hostsOf(s)) host: s.userAgent,
+        },
+    };
     _raw = mergeCatalogs([
       for (final s in _sources)
         if (_parts[s.id] case final c?) (s.idPrefix, c),
@@ -417,7 +441,7 @@ class SourceStore {
   /// cambiano le unioni (allora si risolvono di nuovo le liste dalla cache).
   Future<void> updatePrefs(ChannelPrefs next) async {
     prefs = next;
-    await (await _file(_prefsFile)).writeAsString(jsonEncode(next.toJson()));
+    await writeAtomic(await _file(_prefsFile), jsonEncode(next.toJson()));
     if (_sources.isEmpty) return;
     final raw = _raw;
     if (raw != null && _sameMerges(_rawMerges, next.merges)) {
@@ -624,15 +648,32 @@ class SourceStore {
     return _movieInfo[movie.id] = await _xtream(() => client.movieDetails(id));
   }
 
-  /// User-agent da usare per un flusso: quello della fonte che ha lo stesso
-  /// server, se l'utente ne ha scelto uno.
-  String? userAgentFor(String url) {
-    final host = Uri.tryParse(url)?.host ?? '';
-    if (host.isEmpty) return null;
-    for (final s in _sources) {
-      if (s.userAgent.isNotEmpty && s.host == host) return s.userAgent;
-    }
-    return null;
+  /// Server dei flussi di una fonte: spesso non sono quello della lista (e
+  /// una lista da file non ne ha uno).
+  Set<String> _hostsOf(VistaSource s) {
+    final c = _parts[s.id];
+    return {
+      s.host,
+      if (c != null)
+        for (final url in [
+          for (final ch in c.live.channels)
+            for (final st in ch.streams) st.url,
+          for (final m in c.movies) m.url,
+          for (final x in c.series)
+            for (final e in x.episodes) e.url,
+        ])
+          Uri.tryParse(url)?.host ?? '',
+    }..remove('');
+  }
+
+  Map<String, String> _agentByHost = const {};
+
+  /// Intestazioni HTTP per un flusso: quelle che la lista chiede per la voce
+  /// e lo user-agent scelto dall'utente per la fonte, che vince.
+  Map<String, String>? headersFor(String url) {
+    final agent = _agentByHost[Uri.tryParse(url)?.host];
+    final headers = {...?_raw?.headers[url], 'User-Agent': ?agent};
+    return headers.isEmpty ? null : headers;
   }
 
   // ---------------------------------------------------------------------------
