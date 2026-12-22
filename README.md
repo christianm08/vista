@@ -17,12 +17,12 @@
 
 ## Scaricare
 
-Ultima versione: **2.7.0**, nella pagina [Releases](https://github.com/christianm08/vista/releases). Le novità di ogni versione sono nel [changelog](CHANGELOG.md).
+Ultima versione: **2.7.1**, nella pagina [Releases](https://github.com/christianm08/vista/releases). Le novità di ogni versione sono nel [changelog](CHANGELOG.md).
 
-- **Windows**: scaricare `Vista-2.7.0-windows-x64.zip`, estrarlo in una cartella e avviare `vista.exe`.
+- **Windows**: scaricare `Vista-2.7.1-windows-x64.zip`, estrarlo in una cartella e avviare `vista.exe`.
   L'app non è firmata: Windows SmartScreen può chiedere conferma al primo avvio.
   Se non si apre, installare [Microsoft Visual C++](https://aka.ms/vs/17/release/vc_redist.x64.exe).
-- **Android, Android TV e Google TV**: scaricare `Vista-2.7.0-android.apk` e installarlo
+- **Android, Android TV e Google TV**: scaricare `Vista-2.7.1-android.apk` e installarlo
   (bisogna consentire l'installazione da origini sconosciute).
 
 Le versioni pubblicate non contengono la chiave TMDB: per la sezione Scopri e la disponibilità
@@ -234,7 +234,7 @@ tuo indirizzo IP:
 - le fonti che aggiungi tu (liste M3U, server Xtream). Molti server usano `http`: in quel caso nome utente e password viaggiano in chiaro;
 - [TMDB](https://www.themoviedb.org/), solo se inserisci una tua chiave (che gli viene inviata);
 - [epg.lat](https://epg.lat), per la guida TV;
-- GitHub (`raw.githubusercontent.com`, `api.github.com`), per i loghi dei canali e, una volta al giorno, per sapere se c'è una nuova versione (che si scarica da `github.com` e `release-assets.githubusercontent.com` solo se premi Aggiorna);
+- GitHub (`raw.githubusercontent.com`, `api.github.com`), per i loghi dei canali e, a ogni avvio (e una volta al giorno se resta aperta), per sapere se c'è una nuova versione (che si scarica da `github.com` e `release-assets.githubusercontent.com` solo se premi Aggiorna);
 - Google (`oauth2.googleapis.com`, `www.googleapis.com`), solo se colleghi Google Drive per il backup. Vista vede soltanto i file di backup che crea lei ("Backup Vista - …"), non gli altri tuoi file, e nel backup non mette password né indirizzi delle liste.
 
 Non ci sono analisi, pubblicità né segnalazione degli arresti.

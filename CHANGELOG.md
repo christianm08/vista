@@ -2,6 +2,11 @@
 
 Le versioni seguono [Semantic Versioning](https://semver.org/lang/it/). Le date sono quelle di pubblicazione.
 
+## 2.7.1 (dicembre 2026)
+
+### Migliorato
+- Vista controlla se c'è una nuova versione **a ogni avvio**, non più una volta al giorno.
+
 ## 2.7.0 (dicembre 2026)
 
 ### Novità
