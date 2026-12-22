@@ -17,11 +17,12 @@
 
 ## Scaricare
 
-Ultima versione: **2.5.1**, nella pagina [Releases](https://github.com/christianm08/vista/releases). Le novità di ogni versione sono nel [changelog](CHANGELOG.md).
+Ultima versione: **2.6.0**, nella pagina [Releases](https://github.com/christianm08/vista/releases). Le novità di ogni versione sono nel [changelog](CHANGELOG.md).
 
-- **Windows**: scaricare `Vista-2.5.1-windows-x64.zip`, estrarlo in una cartella e avviare `vista.exe`.
+- **Windows**: scaricare `Vista-2.6.0-windows-x64.zip`, estrarlo in una cartella e avviare `vista.exe`.
   L'app non è firmata: Windows SmartScreen può chiedere conferma al primo avvio.
-- **Android, Android TV e Google TV**: scaricare `Vista-2.5.1-android.apk` e installarlo
+  Se non si apre, installare [Microsoft Visual C++](https://aka.ms/vs/17/release/vc_redist.x64.exe).
+- **Android, Android TV e Google TV**: scaricare `Vista-2.6.0-android.apk` e installarlo
   (bisogna consentire l'installazione da origini sconosciute).
 
 Le versioni pubblicate non contengono la chiave TMDB: per la sezione Scopri e la disponibilità
@@ -49,14 +50,16 @@ sui servizi si inserisce la propria in Impostazioni › I miei servizi.
 - Player con barra del programma, elenco canali sopra il video, **numero del canale** da telecomando, **canale precedente**, nuovi tentativi automatici se lo stream cade.
 - Menu del player: flusso, qualità video, tracce audio, sottotitoli, **formato dell'immagine** (adatta, zoom, allarga, 16:9, 4:3), **Multiview** fino a 4 canali, **decodifica software** per i canali che scattano, **Picture-in-Picture** su Android e **finestra mini sempre in primo piano** su Windows, **apri con un altro player** (VLC, MX Player…).
 - Opzione per **riaprire l'ultimo canale** all'avvio.
+- **Programmi passati** e **Ricomincia** sui canali con l'archivio del fornitore (Xtream e liste M3U con `catchup`): nella guida Sinistra va indietro nel tempo, nel player si riparte dall'inizio del programma.
 - **Promemoria**: dalla guida, sul programma che deve iniziare (tasto Menu), Vista avvisa quando parte.
 - **Registrazione**: del canale che si guarda (menu del player) o programmata dalla guida, salvata così com'è senza ricodificare. Si sceglie la **qualità** (massima, fino a 1080p, 720p o 480p: si registra la versione più leggera che il fornitore offre, per esempio circa 3 GB per 2 ore a 720p), lo **spazio massimo** e se, arrivati al limite, fermarsi o cancellare le registrazioni più vecchie. Sotto 1,5 GB liberi sul disco si ferma comunque.
 - **Gestione canali**: categorie a sinistra e canali a destra, rinomina, logo personalizzato, unione dei doppioni, **numeri personalizzati** (che danno anche l'ordine), **sposta in un'altra categoria** (anche nuova), **nascondi e mostra più canali insieme** (Seleziona, tocco lungo o tasto Menu su un canale), **canale della guida TV** scelto a mano quando l'abbinamento automatico sbaglia.
 - **Categorie**: rinomina, riordina, nascondi (anche per i canali che arriveranno).
-- **Controllo genitori**: PIN su canali, categorie e impostazioni.
+- **Controllo genitori**: PIN su canali, film, serie, categorie e impostazioni; si richiede ogni volta che si torna nell'app.
 
 ### Impostazioni
-- **Backup e ripristino** in un file (preferiti, avanzamento, canali, preferenze; senza password né chiavi).
+- **Backup e ripristino** in un file o, da solo ogni giorno, su **Google Drive** (preferiti, avanzamento, canali, preferenze; senza password, chiavi né indirizzi delle liste).
+- **Scadenza** dell'abbonamento Xtream, **lingua preferita** di audio e sottotitoli, avviso di nuove versioni.
 - **Svuota cache** (locandine, loghi e guide salvati).
 
 ### Film e serie
@@ -132,6 +135,15 @@ flutter build apk --release --obfuscate --split-debug-info=<cartella-simboli>
 
 La cartella dei simboli serve a leggere gli errori di una build offuscata: va tenuta fuori dal repository.
 
+**File da pubblicare.** Si preparano sempre e solo così (non pubblica niente):
+
+```powershell
+pwsh app/tool/release.ps1
+```
+
+Lo script esegue analisi e test, compila Android e Windows in release e si ferma se trova un APK di debug,
+firmato con la chiave di debug o con librerie x86, file di debug o modifiche non salvate in un commit.
+
 **Firma dell'APK.** La build di release si firma con una chiave propria, che non va mai nel repository:
 si crea un keystore con `keytool -genkeypair -keystore vista-release.jks -alias vista -keyalg RSA -keysize 4096 -validity 10000`
 e si scrive `app/android/key.properties` (già ignorato da git) con `storeFile`, `storePassword`, `keyAlias`, `keyPassword`.
@@ -147,6 +159,28 @@ flutter build windows --release --dart-define=TMDB_KEY=<la-tua-chiave>
 ```
 
 La chiave **non va mai** scritta nel codice né salvata nel repository.
+
+### Backup su Google Drive
+
+La voce compare in Impostazioni solo se la build contiene le chiavi di un progetto Google
+Cloud. Per crearle, una volta sola, su [console.cloud.google.com](https://console.cloud.google.com/):
+
+1. Creare un progetto (es. "Vista").
+2. **API e servizi › Libreria**: cercare *Google Drive API* e premere **Abilita**.
+3. **API e servizi › Schermata consenso OAuth**: tipo di utenti **Esterno**, nome dell'app ed
+   email. Fra gli ambiti aggiungere `https://www.googleapis.com/auth/drive.file`.
+4. Nella stessa sezione, **Pubblico › Pubblica app**: lo stato deve essere **In produzione**.
+   In modalità test il collegamento scade dopo 7 giorni.
+5. **API e servizi › Credenziali › Crea credenziali › ID client OAuth**, tipo **TV e
+   dispositivi con input limitato**. Premere subito **Scarica JSON** (dopo, Google non mostra
+   più il segreto) e mettere il file `client_secret_….json` in `app/`, senza rinominarlo. È già
+   ignorato da git: **non va mai** salvato nel repository. Senza quel pulsante, creare
+   `app/client_secret.json` con `{"installed":{"client_id":"<id>","client_secret":"<secret>"}}`.
+
+Vale per tutti: chi scarica Vista collega il proprio account senza creare niente. `release.ps1`
+legge il file, chiede a Google se è valido e mette le chiavi in Android e Windows; se manca si
+ferma, a meno di usare `-NoDrive`. Le chiavi finiscono quindi nell'app pubblicata, come previsto
+per le app installate: da sole non danno accesso ai dati di nessuno.
 
 ### Test
 
@@ -173,7 +207,9 @@ flutter test tool/brand_icons_test.dart --dart-define=VISTA_FONT_DIR=<cartella c
 
 ### Problemi noti
 
-- **Gradle: "Unable to establish loopback connection"** (JDK 25 su Windows): compilare con
+- **Gradle: "Unable to establish loopback connection"**: succede quando si compila da un'app
+  isolata da Windows (es. il terminale interno di Claude), non da un terminale normale.
+  `release.ps1` lo evita da solo; per gli altri comandi impostare
   `JAVA_TOOL_OPTIONS=-Djdk.net.unixdomain.tmpdir=C:\cartella-inesistente`, così Gradle usa TCP.
 - Le **registrazioni** usano una connessione in più verso il fornitore: con gli abbonamenti
   che ne permettono una sola, guardare e registrare insieme non funziona.
@@ -184,7 +220,6 @@ flutter test tool/brand_icons_test.dart --dart-define=VISTA_FONT_DIR=<cartella c
 
 ## Prossimi passi
 
-- Catch-up e "ricomincia dall'inizio" (Xtream `tv_archive`, M3U `catchup`).
 - Promemoria e registrazioni anche ad app chiusa (oggi servono Vista aperta).
 - Samsung TV (Tizen).
 
@@ -198,7 +233,8 @@ tuo indirizzo IP:
 - le fonti che aggiungi tu (liste M3U, server Xtream). Molti server usano `http`: in quel caso nome utente e password viaggiano in chiaro;
 - [TMDB](https://www.themoviedb.org/), solo se inserisci una tua chiave (che gli viene inviata);
 - [epg.lat](https://epg.lat), per la guida TV;
-- GitHub (`raw.githubusercontent.com`, `api.github.com`), per i loghi dei canali;
+- GitHub (`raw.githubusercontent.com`, `api.github.com`), per i loghi dei canali e, una volta al giorno, per sapere se c'è una nuova versione;
+- Google (`oauth2.googleapis.com`, `www.googleapis.com`), solo se colleghi Google Drive per il backup. Vista vede soltanto i file di backup che crea lei ("Backup Vista - …"), non gli altri tuoi file, e nel backup non mette password né indirizzi delle liste.
 
 Non ci sono analisi, pubblicità né segnalazione degli arresti.
 

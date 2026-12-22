@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -17,7 +18,8 @@ import 'source_store.dart';
 /// guida di Vista ([defaultEpgUri], XMLTV di epg.lat) e, come riserva,
 /// quella della lista (`x-tvg-url` per le M3U, `xmltv.php` per Xtream). I
 /// file restano in cache e si riscaricano dopo [_maxAge]; in memoria si
-/// tengono solo i programmi delle prossime ore.
+/// tengono solo i programmi delle prossime ore, più i giorni passati dei
+/// canali che permettono di rivederli.
 class EpgStore {
   EpgStore(this.sources) {
     sources.library.addListener(_onLibrary);
@@ -25,6 +27,10 @@ class EpgStore {
   }
 
   static const _maxAge = Duration(hours: 6);
+
+  /// Giorni passati da tenere al massimo: in memoria, per ogni canale con
+  /// l'archivio.
+  static const _maxPastDays = 7;
 
   /// Link personale e spostamento degli orari. Nel portachiavi perché il
   /// link può contenere nome utente e password.
@@ -47,6 +53,8 @@ class EpgStore {
   int _generation = 0;
 
   String? _loadedUris;
+  DateTime? _publishedAt;
+  int _loading = 0;
 
   void dispose() => sources.library.removeListener(_onLibrary);
 
@@ -146,7 +154,36 @@ class EpgStore {
     if (lib != null) await _load(lib, ++_generation, force: true);
   }
 
-  Future<void> _load(Library lib, int gen, {bool force = false}) async {
+  /// Per chi tiene l'app aperta a lungo: riscarica le guide vecchie e sposta
+  /// in avanti la finestra dei programmi. Se è tutto recente non fa niente.
+  Future<void> refreshIfStale() async {
+    final lib = sources.library.value;
+    if (lib == null || lib.catalog.live.channels.isEmpty || _loading > 0) {
+      return;
+    }
+    await _load(lib, ++_generation, onlyIfStale: true);
+  }
+
+  Future<void> _load(
+    Library lib,
+    int gen, {
+    bool force = false,
+    bool onlyIfStale = false,
+  }) async {
+    _loading++;
+    try {
+      await _loadNow(lib, gen, force: force, onlyIfStale: onlyIfStale);
+    } finally {
+      _loading--;
+    }
+  }
+
+  Future<void> _loadNow(
+    Library lib,
+    int gen, {
+    required bool force,
+    required bool onlyIfStale,
+  }) async {
     await _ensureSettings();
     if (gen != _generation) return;
     final uris = urisFor(lib);
@@ -156,8 +193,12 @@ class EpgStore {
         File('${dir.path}${Platform.pathSeparator}epg_$i.xml'),
     ];
 
-    // 1. Subito quello che c'è in cache.
-    await _publish(gen, uris, files);
+    // 1. Subito quello che c'è in cache (rileggerlo costa: se la guida è già
+    // a schermo solo quando la finestra dei programmi è invecchiata).
+    final at = _publishedAt;
+    if (!onlyIfStale || at == null || DateTime.now().difference(at) > _maxAge) {
+      await _publish(lib, gen, uris, files);
+    }
     if (gen == _generation) _loadedUris = uris.join('|');
 
     // 2. Poi riscarica i file vecchi o di un'altra fonte.
@@ -167,13 +208,26 @@ class EpgStore {
       if (!force && await _fresh(files[i], uris[i])) continue;
       changed |= await _download(uris[i], files[i]);
     }
-    if (changed) await _publish(gen, uris, files);
+    if (changed) await _publish(lib, gen, uris, files);
   }
 
-  Future<void> _publish(int gen, List<Uri> uris, List<File> files) async {
+  Future<void> _publish(
+    Library lib,
+    int gen,
+    List<Uri> uris,
+    List<File> files,
+  ) async {
     final now = DateTime.now().toUtc();
     final from = now.subtract(const Duration(hours: 3));
     final to = now.add(const Duration(hours: 30));
+    final archiveFrom = {
+      for (final c in lib.catalog.live.channels)
+        if (c.archiveDays > 0)
+          for (final k in EpgGuide.keysOf(c))
+            k: now.subtract(
+              Duration(days: math.min(c.archiveDays, _maxPastDays)),
+            ),
+    };
     final shift = this.shift.value;
     final custom = customUri.value != null;
     final data = <EpgData>[];
@@ -186,21 +240,6 @@ class EpgStore {
         continue;
       }
       final path = f.path;
-      //       try {
-      //         data.add(
-      //           await Isolate.run(
-      //             () => parseXmltv(
-      //               File(path).openRead(),
-      //               from: from,
-      //               to: to,
-      //               shift: shift,
-      //             ),
-      //           ),
-      //         );
-      //       } catch (_) {
-      //         data.add(EpgData.empty);
-      //       }
-      //     }
 
       try {
         final (d, index) = await Isolate.run(() async {
@@ -208,6 +247,7 @@ class EpgStore {
             File(path).openRead(),
             from: from,
             to: to,
+            archiveFrom: archiveFrom,
             shift: shift,
           );
           return (parsed, EpgGuide.indexFor(parsed));
@@ -220,7 +260,7 @@ class EpgStore {
       }
     }
     if (gen != _generation) return;
-    // guide.value = EpgGuide(data);
+    _publishedAt = DateTime.now();
     guide.value = EpgGuide(data, indexes: indexes);
     status.value = _describe(data, custom: custom);
   }

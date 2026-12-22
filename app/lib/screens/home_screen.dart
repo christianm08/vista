@@ -60,6 +60,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Map<String, Channel> _channelsByKey = const {};
   Map<String, Movie> _moviesById = const {};
   Map<String, Series> _seriesById = const {};
+  bool _unlocked = true;
 
   @override
   void initState() {
@@ -179,13 +180,19 @@ class _HomeScreenState extends State<HomeScreen> {
         app.store.library,
         app.user,
         app.epg.guide,
+        app.parental,
         _titles,
       ]),
       builder: (context, _) {
         final lib = app.library;
         if (lib == null) return const SizedBox.shrink();
-        _memo(lib.catalog);
-        return _build(context, app, lib.catalog);
+        // Tornato il blocco, anche l'anteprima può essere di un titolo
+        // protetto: si riparte dalla prima.
+        if (_unlocked && !app.parental.isUnlocked) _source = null;
+        _unlocked = app.parental.isUnlocked;
+        final catalog = app.parental.visible(lib.catalog);
+        _memo(catalog);
+        return _build(context, app, catalog);
       },
     );
   }
@@ -219,7 +226,11 @@ class _HomeScreenState extends State<HomeScreen> {
         else if (k.startsWith('tm:') && user.savedTitle(k) != null)
           user.savedTitle(k)!,
     ];
-    final resume = user.continueWatching;
+    final all = app.library!.catalog;
+    final resume = [
+      for (final p in user.continueWatching)
+        if (!app.parental.hidesProgress(all, p)) p,
+    ];
     // In onda ora: prima i preferiti e i recenti, poi gli altri con la guida.
     final onAir = <Channel>[];
     final seen = <String>{};
@@ -301,11 +312,13 @@ class _HomeScreenState extends State<HomeScreen> {
             title: _resumePreview(p).title,
             meta: [
               if (p.subtitle.isNotEmpty) p.subtitle,
-              'mancano ${formatDuration(p.duration - p.position)}',
+              p.isNext
+                  ? 'prossimo episodio'
+                  : 'mancano ${formatDuration(p.duration - p.position)}',
             ].join(' · '),
             image: p.image,
             restWidth: ww,
-            progress: p.fraction,
+            progress: p.isNext ? null : p.fraction,
             autofocus: autofocus && i == 0,
             onFocusChange: _onFocus(() => _resumePreview(p)),
             onTap: () => Nav.resume(context, p),
@@ -456,7 +469,9 @@ class _HomeScreenState extends State<HomeScreen> {
     final movie = p.key.startsWith('mv:')
         ? _moviesById[p.key.substring(3)]
         : null;
-    final left = '${formatDuration(p.duration - p.position)} rimanenti';
+    final left = p.isNext
+        ? 'Prossimo episodio'
+        : '${formatDuration(p.duration - p.position)} rimanenti';
     if (series == null && movie != null) {
       final m = _moviePreview(movie);
       return VistaPreviewData(

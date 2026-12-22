@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
+import 'source_store.dart' show writeAtomic;
 import 'stream_recorder.dart';
 
 /// Una registrazione programmata dalla guida.
@@ -111,7 +112,6 @@ enum RecordQuality {
 /// Cosa fare quando le registrazioni arrivano al limite di spazio.
 enum WhenFull {
   stop('Ferma la registrazione'),
-  // deleteOldest('Cancella le più vecchie');
   deleteOldest('Elimina le più vecchie');
 
   const WhenFull(this.label);
@@ -301,6 +301,12 @@ class RecordingService extends ChangeNotifier {
         _whenFull =
             WhenFull.values.where((w) => w.name == j['whenFull']).firstOrNull ??
             WhenFull.stop;
+        // Solo quelle che ci sono ancora.
+        final saved = {for (final f in await files()) _name(f.path)};
+        _channelOf.addAll({
+          for (final e in (j['channels'] as Map? ?? const {}).entries)
+            if (saved.contains(e.key)) '${e.key}': '${e.value}',
+        });
       }
       _scheduled
         ..clear()
@@ -317,12 +323,18 @@ class RecordingService extends ChangeNotifier {
 
   Future<void> _save() async {
     try {
-      await (await _settingsFile()).writeAsString(
+      await writeAtomic(
+        await _settingsFile(),
         jsonEncode({
-          'scheduled': [for (final s in _scheduled) s.toJson()],
+          // Anche quelle in corso: se l'app si chiude, alla riapertura
+          // riprendono (in un altro file) finché il programma non è finito.
+          'scheduled': [
+            for (final s in [...running, ..._scheduled]) s.toJson(),
+          ],
           'quality': _quality.name,
           'limitGb': _limitGb,
           'whenFull': _whenFull.name,
+          'channels': _channelOf,
         }),
       );
     } catch (_) {
@@ -349,19 +361,44 @@ class RecordingService extends ChangeNotifier {
     notifyListeners();
   }
 
+  bool _ticking = false;
+
+  /// Programmate il cui canale non ha risposto: si riprova a ogni giro, ma
+  /// lo si dice una volta sola.
+  final _failing = <ScheduledRecording>{};
+
   /// Ogni 20 s: avvia le programmate che devono partire e ferma quelle
   /// finite. [channels] e [headersFor] servono a trovare il flusso.
   Future<void> tick(
     List<Channel> channels,
     Map<String, String>? Function(String url) headersFor,
   ) async {
+    // Un canale lento può tenere occupato il giro più di 20 s.
+    if (_ticking) return;
+    _ticking = true;
+    try {
+      if (await _tick(channels, headersFor)) unawaited(_save());
+      notifyListeners();
+    } finally {
+      _ticking = false;
+    }
+  }
+
+  /// Restituisce `true` se l'elenco delle programmate è cambiato.
+  Future<bool> _tick(
+    List<Channel> channels,
+    Map<String, String>? Function(String url) headersFor,
+  ) async {
     final now = DateTime.now();
+    var changed = false;
     for (final a in [..._active]) {
       if (!now.isBefore(a.schedule.recordTo)) {
         await _stop(a);
+        changed = true;
       } else if (!a.recorder.isRunning) {
         // Il flusso si è fermato prima della fine: si tiene quello che c'è.
         _active.remove(a);
+        changed = true;
         _warning =
             'Registrazione di ${a.schedule.title} interrotta: il flusso si è '
             'fermato. Quello registrato è salvato.';
@@ -371,11 +408,28 @@ class RecordingService extends ChangeNotifier {
     await _checkSpace();
     for (final s in [..._scheduled]) {
       if (now.isBefore(s.recordFrom)) continue;
-      _scheduled.remove(s);
-      if (!now.isBefore(s.recordTo)) continue; // già finito
+      if (!now.isBefore(s.recordTo)) {
+        _scheduled.remove(s);
+        _failing.remove(s);
+        changed = true;
+        _warning =
+            'Registrazione di ${s.title} non riuscita: il canale non ha '
+            'risposto o l\'app era chiusa.';
+        continue;
+      }
+      void notYet() {
+        if (!_failing.add(s)) return;
+        _warning =
+            '${s.channelName} non risponde: riprovo a registrare ${s.title} '
+            'fino alla fine del programma.';
+      }
+
       final c = channels.where((c) => c.key == s.channelKey).firstOrNull;
       final stream = c == null ? null : pickStream(c.streams);
-      if (stream == null) continue;
+      if (stream == null) {
+        notYet();
+        continue;
+      }
       // Prima di partire: c'è spazio per tutto il programma?
       final need =
           (_quality.gbPerHour *
@@ -387,6 +441,8 @@ class RecordingService extends ChangeNotifier {
               .round();
       final free = await freeSpace();
       if (free != null && free - need < minFree) {
+        _scheduled.remove(s);
+        changed = true;
         _warning =
             'Registrazione di ${s.title} saltata: sul disco non c\'è spazio '
             '(${s.recordTo.difference(now).inMinutes} minuti richiedono '
@@ -396,20 +452,29 @@ class RecordingService extends ChangeNotifier {
       final url = stream.url;
       final rec = StreamRecorder(
         url,
-        await _newBase(s.channelName, s.title),
+        await _newBase(s.channelKey, s.channelName, s.title),
         headers: headersFor(url),
         maxHeight: _quality.maxHeight,
         maxBandwidth: _quality.maxBandwidth,
+        // Se cade si insiste fino alla fine del programma.
+        patience: s.recordTo.difference(now),
       );
       try {
         await rec.start();
-        _active.add(_Active(s, rec));
       } catch (_) {
-        // Il flusso non risponde: la registrazione salta.
+        notYet();
+        continue;
       }
+      // Annullata mentre il canale stava ancora rispondendo.
+      if (!_scheduled.remove(s)) {
+        await rec.stop();
+        continue;
+      }
+      _failing.remove(s);
+      _active.add(_Active(s, rec));
+      changed = true;
     }
-    unawaited(_save());
-    notifyListeners();
+    return changed;
   }
 
   Future<void> _stop(_Active a) async {
@@ -422,12 +487,11 @@ class RecordingService extends ChangeNotifier {
   /// `null` se il flusso non risponde o se sul disco non c'è spazio (allora
   /// [takeWarning] dice perché).
   Future<StreamRecorder?> startInstant({
-    required List<ChannelStream> streams,
-    required String channelName,
+    required Channel channel,
     required String title,
     Map<String, String>? Function(String url)? headersFor,
   }) async {
-    final stream = pickStream(streams);
+    final stream = pickStream(channel.streams);
     if (stream == null) return null;
     final free = await freeSpace();
     if (free != null && free < minFree * 2) {
@@ -437,7 +501,7 @@ class RecordingService extends ChangeNotifier {
     }
     final rec = StreamRecorder(
       stream.url,
-      await _newBase(channelName, title),
+      await _newBase(channel.key, channel.name, title),
       headers: headersFor?.call(stream.url),
       maxHeight: _quality.maxHeight,
       maxBandwidth: _quality.maxBandwidth,
@@ -445,6 +509,7 @@ class RecordingService extends ChangeNotifier {
     try {
       await rec.start();
       _instant.add(rec);
+      unawaited(_save());
       return rec;
     } catch (_) {
       return null;
@@ -511,6 +576,18 @@ class RecordingService extends ChangeNotifier {
     _instant.clear();
   }
 
+  /// Da che canale viene ogni registrazione (nome del file senza estensione
+  /// → chiave): quelle dei canali protetti chiedono il PIN.
+  final _channelOf = <String, String>{};
+
+  static String _name(String path) =>
+      path.split(RegExp(r'[\\/]')).last.replaceFirst(_extension, '');
+  static final _extension = RegExp(r'\.(ts|mp4|mkv)$');
+
+  /// Il canale di una registrazione (`null` per quelle fatte prima che si
+  /// tenesse nota).
+  String? channelOf(File f) => _channelOf[_name(f.path)];
+
   /// Nomi già dati in questa sessione: il file nasce solo all'arrivo dei
   /// primi dati, quindi due registrazioni partite insieme non si vedono.
   final _usedBases = <String>{};
@@ -518,7 +595,7 @@ class RecordingService extends ChangeNotifier {
   /// Percorso del nuovo file, senza estensione. Due registrazioni dello
   /// stesso canale nello stesso minuto non si sovrascrivono: la seconda
   /// prende " (2)", e così via.
-  Future<String> _newBase(String channel, String title) async {
+  Future<String> _newBase(String key, String channel, String title) async {
     final d = await folder();
     final t = DateTime.now();
     String two(int v) => v.toString().padLeft(2, '0');
@@ -537,6 +614,7 @@ class RecordingService extends ChangeNotifier {
           File('$b.mp4').existsSync(),
     );
     _usedBases.add(base);
+    _channelOf[_name(base)] = key;
     return base;
   }
 

@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:vista_resolver/vista_resolver.dart';
 
+import '../app_scope.dart';
 import '../theme.dart';
-// import 'focus_card.dart';
 import 'vista_controls.dart';
 import 'list_titles.dart';
 import 'tv_text_field.dart';
@@ -24,7 +25,6 @@ Future<String?> askText(
       return AlertDialog(
         title: Text(title),
         content: SizedBox(
-          // width: 420,
           width: VistaSize.dialog,
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -36,7 +36,6 @@ Future<String?> askText(
                   style: Theme.of(ctx).textTheme.bodySmall
                       ?.copyWith(color: VistaColors.textSecondary),
                 ),
-                // const SizedBox(height: 12),
                 const SizedBox(height: VistaSpace.s12),
               ],
               TvTextField(
@@ -50,11 +49,6 @@ Future<String?> askText(
           ),
         ),
         actions: [
-          // TextButton(
-          // onPressed: () => Navigator.pop(ctx),
-          // child: const Text('Annulla'),
-          // ),
-          // FilledButton(onPressed: done, child: Text(action)),
           VistaButton.tonal(
             label: 'Annulla',
             onPressed: () => Navigator.pop(ctx),
@@ -64,7 +58,7 @@ Future<String?> askText(
       );
     },
   );
-  ctl.dispose();
+  // Niente ctl.dispose(): la finestra lo usa ancora mentre si chiude.
   return result;
 }
 
@@ -93,6 +87,17 @@ Future<int?> askChannelNumber(
   return n;
 }
 
+/// Spostare, unire o separare un canale protetto può farlo uscire dal blocco:
+/// serve il PIN.
+Future<bool> allowMove(BuildContext context, Iterable<Channel> channels) async {
+  final parental = AppScope.of(context).parental;
+  return !channels.any(parental.isLocked) ||
+      await parental.unlock(
+        context,
+        reason: 'Serve il PIN per spostare un canale protetto.',
+      );
+}
+
 /// Sceglie una categoria fra [groups] o ne crea una nuova. Con [canReset]
 /// c'è anche "Torna alla categoria della lista". Restituisce il nome scelto,
 /// `''` per tornare alla categoria della lista, `null` se annullato.
@@ -103,44 +108,6 @@ Future<String?> pickGroup(
   bool canReset = false,
   String title = 'Sposta in categoria',
 }) async {
-  //   final names = groupLabels(groups);
-  //   final choice = await showDialog<String>(
-  //     context: context,
-  //     builder: (ctx) => SimpleDialog(
-  //       title: Text(title),
-  //       children: [
-  //         SizedBox(
-  //           width: 380,
-  //           height: 380,
-  //           child: ListView(
-  //             children: [
-  //               _option(
-  //                 ctx,
-  //                 icon: Icons.add_rounded,
-  //                 label: 'Nuova categoria…',
-  //                 value: '\u0000nuova',
-  //               ),
-  //               if (canReset)
-  //                 _option(
-  //                   ctx,
-  //                   icon: Icons.undo_rounded,
-  //                   label: 'Torna alla categoria della lista',
-  //                   value: '',
-  //                 ),
-  //               for (final g in groups)
-  //                 _option(
-  //                   ctx,
-  //                   label: g.isEmpty ? 'Senza categoria' : names[g]!,
-  //                   value: g,
-  //                   selected: g == current,
-  //                 ),
-  //             ],
-  //           ),
-  //         ),
-  //       ],
-  //     ),
-  //   );
-  //
   final names = groupLabels(groups);
   final entries = <(String, String, IconData?, bool)>[
     ('Nuova categoria…', '\u0000nuova', Icons.add_rounded, false),
@@ -184,37 +151,6 @@ Future<String?> pickGroup(
   );
   return (name == null || name.isEmpty) ? null : name;
 }
-
-// Widget _option(
-//   BuildContext ctx, {
-//   required String label,
-//   required String value,
-//   IconData? icon,
-//   bool selected = false,
-// }) => Padding(
-//   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 3),
-//   child: FocusCard(
-//     autofocus: selected,
-//     selected: selected,
-//     radius: VistaRadius.card,
-//     focusScale: 1.0,
-//     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-//     onTap: () => Navigator.pop(ctx, value),
-//     child: Row(
-//       children: [
-//         if (icon != null) ...[Icon(icon, size: 20), const SizedBox(width: 10)],
-//         Expanded(
-//           child: Text(
-//             label,
-//             maxLines: 1,
-//             overflow: TextOverflow.ellipsis,
-//             style: const TextStyle(fontWeight: FontWeight.w600),
-//           ),
-//         ),
-//       ],
-//     ),
-//   ),
-// );
 
 Widget _option(
   BuildContext ctx, {

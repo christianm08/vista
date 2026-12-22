@@ -1,3 +1,4 @@
+import 'catchup.dart';
 import 'normalize.dart' as normalize show monogram;
 
 String _monogram(String name) => normalize.monogram(name);
@@ -32,6 +33,8 @@ class M3uEntry {
     this.logo = '',
     this.group = 'Altri',
     this.declaredType = '',
+    this.headers = const {},
+    this.catchup,
   });
 
   final String name;
@@ -42,6 +45,11 @@ class M3uEntry {
 
   /// Tipo dichiarato dalla lista (`tvg-type` o `type`), spesso assente.
   final String declaredType;
+
+  /// Intestazioni HTTP che la lista chiede per questo flusso.
+  final Map<String, String> headers;
+
+  final Catchup? catchup;
 
   @override
   String toString() => 'M3uEntry($name, $url)';
@@ -79,6 +87,7 @@ class ChannelStream {
     required this.quality,
     required this.url,
     required this.sourceName,
+    this.catchup,
   });
 
   final Quality quality;
@@ -86,6 +95,15 @@ class ChannelStream {
 
   /// Nome originale della voce nella lista.
   final String sourceName;
+
+  /// Archivio dei programmi passati, se il fornitore ce l'ha.
+  final Catchup? catchup;
+
+  /// Un programma iniziato a quell'ora si può ancora rivedere dall'inizio.
+  bool canReplay(DateTime start, DateTime now) =>
+      catchup != null &&
+      !start.isAfter(now) &&
+      now.difference(start) <= Duration(days: catchup!.days);
 }
 
 /// Un canale risolto: più voci della lista raggruppate, con i flussi ordinati
@@ -154,6 +172,16 @@ class Channel {
   final bool renumbered;
 
   bool get isMerged => sourceNames.length > 1;
+
+  /// Giorni di programmi passati che si possono rivedere (0: nessuno).
+  int get archiveDays => streams.fold(0, (most, s) {
+        final days = s.catchup?.days ?? 0;
+        return days > most ? days : most;
+      });
+
+  /// Un programma iniziato a quell'ora si può ancora rivedere dall'inizio.
+  bool canReplay(DateTime start, DateTime now) =>
+      streams.any((s) => s.canReplay(start, now));
   Quality get bestQuality => streams.first.quality;
 
   Channel copyWith({
@@ -404,11 +432,15 @@ class Catalog {
     required this.live,
     this.movies = const [],
     this.series = const [],
+    this.headers = const {},
   });
 
   final ResolveResult live;
   final List<Movie> movies;
   final List<Series> series;
+
+  /// URL → intestazioni HTTP, solo per le voci che ne chiedono di proprie.
+  final Map<String, Map<String, String>> headers;
 
   bool get isEmpty =>
       live.channels.isEmpty && movies.isEmpty && series.isEmpty;

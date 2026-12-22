@@ -4,7 +4,6 @@ import 'package:media_kit_video/media_kit_video.dart';
 
 import '../data/user_store.dart';
 import '../theme.dart';
-// import '../widgets/focus_card.dart';
 import '../widgets/vista_focus.dart';
 import '../widgets/vista_controls.dart';
 
@@ -35,22 +34,6 @@ class PlayerOptionSection {
 
 /// Menu interno del player: pannello a destra sopra il video, navigabile
 /// col telecomando. All'apertura il focus va sulla prima voce selezionata.
-// class PlayerOptionsPanel extends StatelessWidget {
-// const PlayerOptionsPanel({
-// super.key,
-// required this.open,
-// required this.sections,
-// required this.onClose,
-// this.title = 'Opzioni',
-// });
-//
-// final bool open;
-// final List<PlayerOptionSection> sections;
-// final VoidCallback onClose;
-// final String title;
-//
-// @override
-// Widget build(BuildContext context) {
 class PlayerOptionsPanel extends StatefulWidget {
   const PlayerOptionsPanel({
     super.key,
@@ -88,7 +71,7 @@ class _PlayerOptionsPanelState extends State<PlayerOptionsPanel> {
     final sections = _shown;
     final t = Theme.of(context).textTheme;
     final layout = VistaLayout.of(context);
-    final width = layout.compact
+    final width = layout.narrow
         ? layout.width
         : VistaSize.playerOptions + layout.safe.right;
     final duration = MediaQuery.disableAnimationsOf(context)
@@ -127,7 +110,6 @@ class _PlayerOptionsPanelState extends State<PlayerOptionsPanel> {
                   // Uno scope nuovo a ogni apertura: l'autofocus funziona
                   // anche se il player aveva già il focus.
                   child: FocusScope(
-                    // key: ValueKey(open),
                     key: ValueKey(_opens),
                     child: ListView(
                       padding: EdgeInsets.fromLTRB(
@@ -179,25 +161,6 @@ class _PlayerOptionsPanelState extends State<PlayerOptionsPanel> {
                                 padding: const EdgeInsets.only(
                                   bottom: VistaSpace.s8,
                                 ),
-                                // child: FocusCard(
-                                // autofocus:
-                                // open &&
-                                // !focusGiven &&
-                                // (o.selected || o.icon != null)
-                                // ? (focusGiven = true)
-                                // : false,
-                                // radius: VistaRadius.chip,
-                                // focusScale: 1.0,
-                                // fill: o.selected
-                                // ? VistaColors.surfaceHigh
-                                // : VistaColors.surface,
-                                // padding: const EdgeInsets.symmetric(
-                                // horizontal: VistaSpace.s12,
-                                // vertical: VistaSpace.s8,
-                                // ),
-                                // onTap: o.onTap,
-                                // child: _OptionRow(o),
-                                // ),
                                 child: VistaFocusable(
                                   autofocus:
                                       open &&

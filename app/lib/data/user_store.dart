@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:vista_resolver/vista_resolver.dart' show fingerprint;
 
 /// Chiavi degli elementi salvati: un prefisso per tipo.
 abstract final class UserKey {
@@ -11,6 +12,21 @@ abstract final class UserKey {
   static String movie(String id) => 'mv:$id';
   static String series(String id) => 'sr:$id';
   static String episode(String id) => 'ep:$id';
+
+  /// Prima l'ID dei film e degli episodi delle liste M3U era il loro
+  /// indirizzo, che può avere la password: ora è un'impronta. Converte le
+  /// chiavi salvate.
+  static String migrated(String key) {
+    final m = _withAddress.firstMatch(key);
+    return m == null ? key : '${m[1]}${fingerprint(m[2]!)}';
+  }
+
+  static final _withAddress = RegExp(
+    r'^((?:mv|ep):(?:[0-9a-f]+~)?)([a-z][a-z0-9+.-]*://.*)$',
+    caseSensitive: false,
+  );
+
+  static String recording(String file) => 'rec:$file';
 }
 
 /// Punto di visione di un film o di un episodio.
@@ -27,9 +43,10 @@ class WatchProgress {
     this.subtitle = '',
     this.image = '',
     this.seriesId,
+    this.isNext = false,
   });
 
-  /// `mv:<id>` o `ep:<id>`.
+  /// `mv:<id>`, `ep:<id>` o `rec:<file>`.
   final String key;
   final Duration position;
   final Duration duration;
@@ -40,6 +57,9 @@ class WatchProgress {
 
   /// Per gli episodi: la serie, per riaprirne la scheda.
   final String? seriesId;
+
+  /// Episodio ancora da iniziare, proposto perché si è finito il precedente.
+  final bool isNext;
 
   double get fraction => duration.inMilliseconds <= 0
       ? 0
@@ -60,6 +80,7 @@ class WatchProgress {
     if (subtitle.isNotEmpty) 's': subtitle,
     if (image.isNotEmpty) 'i': image,
     if (seriesId != null) 'sr': seriesId,
+    if (isNext) 'n': true,
   };
 
   static WatchProgress? fromJson(Object? j) {
@@ -68,7 +89,7 @@ class WatchProgress {
     if (key is! String) return null;
     int ms(Object? v) => v is int ? v : 0;
     return WatchProgress(
-      key: key,
+      key: UserKey.migrated(key),
       position: Duration(milliseconds: ms(j['p'])),
       duration: Duration(milliseconds: ms(j['d'])),
       updatedAt: DateTime.fromMillisecondsSinceEpoch(ms(j['u'])),
@@ -76,6 +97,7 @@ class WatchProgress {
       subtitle: j['s'] as String? ?? '',
       image: j['i'] as String? ?? '',
       seriesId: j['sr'] as String?,
+      isNext: j['n'] == true,
     );
   }
 }
@@ -99,7 +121,35 @@ class UserStore extends ChangeNotifier {
   final _softwareDecode = <String>{}; // canali con decodifica software
   final _reminders = <Reminder>[];
   bool _startOnLastChannel = false;
+  TrackLanguage _audioLanguage = TrackLanguage.any;
+  TrackLanguage _subtitleLanguage = TrackLanguage.any;
+  String _release = '';
+  DateTime? _releaseCheckedAt;
   Timer? _saveTimer;
+
+  /// Lingua da scegliere quando un video ha più tracce audio o sottotitoli.
+  TrackLanguage get audioLanguage => _audioLanguage;
+  TrackLanguage get subtitleLanguage => _subtitleLanguage;
+
+  void setAudioLanguage(TrackLanguage l) {
+    _audioLanguage = l;
+    _changed();
+  }
+
+  void setSubtitleLanguage(TrackLanguage l) {
+    _subtitleLanguage = l;
+    _changed();
+  }
+
+  /// Ultima versione di Vista vista su GitHub (vuota se mai controllata).
+  String get release => _release;
+  DateTime? get releaseCheckedAt => _releaseCheckedAt;
+
+  void setRelease(String version, DateTime at) {
+    _release = version;
+    _releaseCheckedAt = at;
+    _changed();
+  }
 
   /// Formato dell'immagine nei player (vale per tutti i canali e i titoli).
   PictureFormat get picture => _picture;
@@ -207,10 +257,15 @@ class UserStore extends ChangeNotifier {
   WatchProgress? progressOf(String key) => _progress[key];
 
   /// Da riprendere, il più recente per primo; per le serie solo l'ultimo
-  /// episodio guardato.
+  /// episodio guardato, o il successivo se è finito. Le registrazioni si
+  /// riprendono dal loro elenco.
   List<WatchProgress> get continueWatching {
-    final items = _progress.values.where((p) => p.resumable).toList()
-      ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    final items =
+        _progress.values
+            .where((p) => p.isNext || p.resumable)
+            .where((p) => !p.key.startsWith('rec:'))
+            .toList()
+          ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
     final seenSeries = <String>{};
     return [
       for (final p in items)
@@ -251,6 +306,10 @@ class UserStore extends ChangeNotifier {
       'startLast': _startOnLastChannel,
       'autoRefresh': _autoRefresh.name,
       'swdec': _softwareDecode.toList(),
+      'audioLang': _audioLanguage.name,
+      'subLang': _subtitleLanguage.name,
+      'release': _release,
+      'releaseAt': _releaseCheckedAt?.millisecondsSinceEpoch,
     },
     'reminders': [for (final r in _reminders) r.toJson()],
   };
@@ -268,7 +327,7 @@ class UserStore extends ChangeNotifier {
         ..clear()
         ..addAll([
           for (final x in (j['fav'] as List? ?? const []))
-            if (x is String) x,
+            if (x is String) UserKey.migrated(x),
         ]);
       _recent
         ..clear()
@@ -305,6 +364,13 @@ class UserStore extends ChangeNotifier {
                 .where((a) => a.name == prefs['autoRefresh'])
                 .firstOrNull ??
             AutoRefresh.day;
+        _audioLanguage = TrackLanguage.named(prefs['audioLang']);
+        _subtitleLanguage = TrackLanguage.named(prefs['subLang']);
+        _release = prefs['release'] as String? ?? '';
+        _releaseCheckedAt = switch (prefs['releaseAt']) {
+          final int ms => DateTime.fromMillisecondsSinceEpoch(ms),
+          _ => null,
+        };
         _reminders
           ..clear()
           ..addAll([
@@ -343,7 +409,12 @@ class UserStore extends ChangeNotifier {
   /// Con [notify] false si salva senza ridisegnare chi ascolta: durante la
   /// visione le schermate sotto il player non devono rubare tempo al video.
   void saveProgress(WatchProgress p, {bool notify = true}) {
-    if (p.duration <= Duration.zero) return;
+    if (p.duration <= Duration.zero && !p.isNext) return;
+    final old = _progress[p.key];
+    // Già visto o iniziato: non torna "da iniziare".
+    if (p.isNext && old != null) return;
+    // Aperto e chiuso subito: resta il prossimo da guardare.
+    if (old != null && old.isNext && !p.resumable && !p.finished) return;
     _progress[p.key] = p;
     if (_progress.length > _maxProgress) {
       final oldest = _progress.values.toList()
@@ -381,7 +452,9 @@ class UserStore extends ChangeNotifier {
       await tmp.writeAsString(data, flush: true);
       await tmp.rename(f.path);
     } on FileSystemException catch (e) {
-      debugPrint('Vista: salvataggio dati utente non riuscito: ${e.message}');
+      if (kDebugMode) {
+        debugPrint('Vista: salvataggio dati utente non riuscito: ${e.message}');
+      }
     }
   }
 
@@ -437,6 +510,27 @@ enum AutoRefresh {
 
   /// Età oltre la quale una lista si riscarica (`null` = mai).
   final Duration? maxAge;
+}
+
+/// Lingue fra cui scegliere audio e sottotitoli.
+enum TrackLanguage {
+  any('Come nel video', ''),
+  italian('Italiano', 'it,ita'),
+  english('Inglese', 'en,eng'),
+  spanish('Spagnolo', 'es,spa'),
+  french('Francese', 'fr,fra,fre'),
+  german('Tedesco', 'de,deu,ger'),
+  portuguese('Portoghese', 'pt,por'),
+  japanese('Giapponese', 'ja,jpn');
+
+  const TrackLanguage(this.label, this.codes);
+  final String label;
+
+  /// Codici da passare a mpv, in ordine di preferenza.
+  final String codes;
+
+  static TrackLanguage named(Object? name) =>
+      values.where((l) => l.name == name).firstOrNull ?? any;
 }
 
 /// Come riempire lo schermo con il video.

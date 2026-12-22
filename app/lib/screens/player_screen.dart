@@ -1,5 +1,7 @@
 import 'dart:async';
+
 import 'shell.dart' show showToast;
+
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -9,6 +11,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
 import '../app_scope.dart';
+import '../data/parental_store.dart';
 import '../data/source_store.dart' show redactError;
 import '../data/user_store.dart';
 import '../data/window_mode.dart';
@@ -22,7 +25,6 @@ import '../player/platform_player.dart';
 import '../player/stream_picker.dart';
 import '../player/video.dart';
 import 'multiview_screen.dart';
-// import 'vod_player_screen.dart' show PlayerBackButton;
 import '../widgets/player_chrome.dart';
 import '../theme.dart';
 
@@ -42,12 +44,10 @@ class PlayerScreen extends StatefulWidget {
     super.key,
     required this.channels,
     required this.initialIndex,
-    this.guide,
   });
 
   final List<Channel> channels;
   final int initialIndex;
-  final EpgGuide? guide;
 
   @override
   State<PlayerScreen> createState() => _PlayerScreenState();
@@ -108,6 +108,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
   Channel get _channel => _channels[_channelIndex];
   late final UserStore _user;
 
+  /// La guida si legge ogni volta: può arrivare o aggiornarsi a player aperto.
+  late final ValueListenable<EpgGuide> _guide;
+  late final VoidCallback _exitVideo;
+  late final AppLifecycleListener _lifecycle;
+
+  /// Coperto da un'altra schermata che usa il video: il canale è fermo.
+  bool _covered = false;
+
   /// Tutti i canali visibili della fonte.
   List<Channel> get _allChannels => [
     for (final c
@@ -121,11 +129,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   void _notify(String text) {
-//     ScaffoldMessenger.of(context)
-//       ..hideCurrentSnackBar()
-//       ..showSnackBar(
-//         SnackBar(duration: VistaMotion.toast, content: Text(text)),
-//       );
     showToast(context, text);
   }
 
@@ -145,9 +148,21 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   void initState() {
     super.initState();
-    PlayerPlatform.enterVideo();
+    _exitVideo = PlayerPlatform.enterVideo();
+    _lifecycle = PlayerPlatform.liveLifecycle(
+      onBackground: () {
+        _watchdog?.cancel();
+        _retryTimer?.cancel();
+        _player.stop();
+      },
+      onForeground: () {
+        if (!_covered) _openFresh();
+      },
+    );
+    _guide = AppScope.of(context).epg.guide..addListener(_redraw);
     _user = AppScope.of(context).user;
     _user.addListener(_onUserChanged);
+    preferLanguages(_player, _user);
     _userSeen = Object.hash(_user.picture, _user.favorites.length);
     PlayerPlatform.setAutoPip(true);
     PlayerPlatform.pip.addListener(_onPip);
@@ -167,14 +182,23 @@ class _PlayerScreenState extends State<PlayerScreen> {
       )
       // Il testo dell'errore contiene l'URL (con Xtream, anche le credenziali).
       ..add(
-        _player.stream.error.listen((_) => _onFail('errore di riproduzione')),
+        // Un errore mentre il video va può essere un fotogramma rovinato: si
+        // riprova solo se non arriva più niente.
+        _player.stream.error.listen(
+          (_) => _playing ? _armWatchdog() : _onFail('errore di riproduzione'),
+        ),
+      )
+      // Il server ha chiuso la diretta.
+      ..add(
+        _player.stream.completed.listen((done) {
+          if (done) _onFail('trasmissione interrotta');
+        }),
       )
       // "playing" diventa vero appena parte il caricamento: il canale funziona
       // davvero solo quando arrivano i fotogrammi (o l'audio avanza).
       ..add(
         _player.stream.height.listen((h) {
           if (h != null && h > 0) _onFrames();
-          //           if (mounted) setState(() => _height = h);
           if (mounted && h != _height) setState(() => _height = h);
         }),
       )
@@ -206,9 +230,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   /// Formato dell'immagine cambiato (anche da un altro player).
-  //   void _onUserChanged() {
-  //     if (mounted) setState(() {});
-  //   }
   void _onUserChanged() {
     final seen = Object.hash(_user.picture, _user.favorites.length);
     if (seen == _userSeen) return;
@@ -219,11 +240,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   void dispose() {
     _user.removeListener(_onUserChanged);
+    _guide.removeListener(_redraw);
+    _lifecycle.dispose();
     _recording.dispose();
     PlayerPlatform.pip.removeListener(_onPip);
     PlayerPlatform.setAutoPip(false);
     PlayerPlatform.exitPip();
-    PlayerPlatform.exitVideo();
+    _exitVideo();
     _watchdog?.cancel();
     _retryTimer?.cancel();
     _number.dispose();
@@ -396,8 +419,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   void _toggleRecording() => _recording.toggle(
     channel: _channel,
-    title: widget.guide?.nowOn(_channel, now: _now)?.title ?? '',
-    userAgentFor: AppScope.of(context).store.userAgentFor,
+    title: _guide.value.nowOn(_channel, now: _now)?.title ?? '',
+    headersFor: AppScope.of(context).store.headersFor,
   );
 
   /// Entrando nel PiP o nella finestra mini i pannelli spariscono: il focus
@@ -511,9 +534,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _focusRoot();
   }
 
-  /// Multiview: il player a schermo intero si ferma (un decoder in meno) e
-  /// riparte al ritorno, sul canale scelto se ne è stato scelto uno.
-  Future<void> _openMultiview() async {
+  /// Apre una schermata con altri player: questo si ferma (un decoder e una
+  /// connessione in meno).
+  Future<T?> _cover<T>(Future<T?> Function() open) async {
     _bannerTimer?.cancel();
     setState(() {
       _options = false;
@@ -522,24 +545,44 @@ class _PlayerScreenState extends State<PlayerScreen> {
     });
     _watchdog?.cancel();
     _retryTimer?.cancel();
-    // Il Multiview usa altri player: la registrazione di questo si chiude.
+    // La registrazione usa questo player: si chiude.
     await _recording.stop();
     await _player.stop();
+    if (!mounted) return null;
+    _covered = true;
+    final result = await open();
+    _covered = false;
+    return result;
+  }
+
+  /// Il programma in onda, se il fornitore permette di rivederlo dall'inizio.
+  EpgProgramme? get _replayable {
+    final now = DateTime.now();
+    final p = _guide.value.nowOn(_channel, now: now);
+    return p != null && _channel.canReplay(p.start, now) ? p : null;
+  }
+
+  Future<void> _restart(EpgProgramme p) async {
+    await _cover<void>(() => Nav.playArchive(context, _channel, p));
     if (!mounted) return;
-    final picked = await Navigator.of(context).push<Channel>(
-      MaterialPageRoute(
-        builder: (_) => MultiviewScreen(
-          channels: _channels,
-          initial: [_channel],
-          guide: widget.guide,
+    _tuneChannel(_channelIndex);
+    Future.delayed(VistaMotion.sharedElement, _focusRoot);
+  }
+
+  /// Multiview: al ritorno si riparte dal canale scelto, se ne è stato scelto
+  /// uno.
+  Future<void> _openMultiview() async {
+    final picked = await _cover(
+      () => Navigator.of(context).push<Channel>(
+        MaterialPageRoute(
+          builder: (_) =>
+              MultiviewScreen(channels: _channels, initial: [_channel]),
         ),
       ),
     );
     if (!mounted) return;
     final i = picked == null ? -1 : _channels.indexOf(picked);
     _tuneChannel(i >= 0 ? i : _channelIndex);
-    // Dopo l'animazione di ritorno la route è di nuovo in primo piano.
-    // Future.delayed(const Duration(milliseconds: 350), _focusRoot);
     Future.delayed(VistaMotion.sharedElement, _focusRoot);
   }
 
@@ -553,6 +596,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
     recording: _recording,
     canPip: _canPip,
     previous: _previous,
+    onRestart: switch (_replayable) {
+      final p? => () => _restart(p),
+      null => null,
+    },
     onClose: _closeOptions,
     onReopen: _openFresh,
     onToggleRecording: _toggleRecording,
@@ -652,10 +699,19 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final parental = AppScope.of(context).parental;
+    return PinGuard(
+      parental: parental,
+      locked: () => parental.isLocked(_channel),
+      child: _page(context),
+    );
+  }
+
+  Widget _page(BuildContext context) {
     return PopScope(
       canPop: !_list && !_options && (!_banner || _message != null),
       onPopInvokedWithResult: (didPop, _) {
-        if (didPop) return;
+        if (didPop) return _exitVideo();
         if (_options) {
           _closeOptions();
         } else if (_list) {
@@ -726,7 +782,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                         children: [
                           LiveBanner(
                             channel: _channel,
-                            guide: widget.guide,
+                            guide: _guide.value,
                             now: _now,
                             picker: _picker,
                             height: _height,
@@ -766,14 +822,17 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     open: _list,
                     channels: _channels,
                     currentIndex: _channelIndex,
-                    guide: widget.guide,
+                    guide: _guide.value,
                     now: _now,
                     isFavorite: _isFavorite,
                     scroll: _listScroll,
                     currentFocus: _listFocus,
                     onPick: (i) {
                       _closeList();
-                      if (i != _channelIndex) _tuneChannel(i);
+                      // Riscegliendo il canale fermo si riprova ad aprirlo.
+                      if (i != _channelIndex || _message != null) {
+                        _tuneChannel(i);
+                      }
                     },
                     onToggleFavorite: (c) {
                       _user.toggleFavorite(UserKey.channel(c.key));
@@ -796,22 +855,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
   }
 
-  // Versione precedente di _buildMessage (ora PlayerMessage):
-  //   Widget _buildMessage() {
-  //     return Center(
-  //       child: Container(
-  //         padding: const EdgeInsets.all(VistaSpace.s24),
-  //         decoration: BoxDecoration(
-  //           color: VistaColors.surface,
-  //           borderRadius: BorderRadius.circular(VistaRadius.panel),
-  //         ),
-  //         child: ConstrainedBox(
-  //           constraints: const BoxConstraints(maxWidth: VistaSize.playerMessage),
-  //           child: Text(_message!, textAlign: TextAlign.center),
-  //         ),
-  //       ),
-  //     );
-  //   }
-
-  Widget _buildMessage() => PlayerMessage(_message!);
+  Widget _buildMessage() =>
+      PlayerMessage(_message!, onRetry: () => _tuneChannel(_channelIndex));
 }

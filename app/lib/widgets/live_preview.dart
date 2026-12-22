@@ -6,6 +6,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
 import '../app_scope.dart';
+import '../player/platform_player.dart';
 import '../player/stream_picker.dart';
 import '../player/video.dart';
 import '../theme.dart';
@@ -15,7 +16,7 @@ import 'channel_logo.dart';
 ///
 /// Parte dopo una breve pausa sul canale (scorrendo la guida non apre ogni
 /// flusso), prova i flussi alternativi se uno non va e si spegne quando
-/// [enabled] è false (es. mentre è aperto il player a schermo intero).
+/// [enabled] è false o un'altra pagina (es. il player) copre la guida.
 class LivePreview extends StatefulWidget {
   const LivePreview({super.key, required this.channel, this.enabled = true});
 
@@ -40,10 +41,28 @@ class _LivePreviewState extends State<LivePreview> {
   bool _playing = false;
   bool _failed = false;
 
+  /// Falso quando un'altra pagina copre questa: lì sotto non deve suonare.
+  bool _visible = false;
+  bool get _on => widget.enabled && _visible;
+
+  late final AppLifecycleListener _lifecycle = PlayerPlatform.liveLifecycle(
+    onBackground: () => setState(_stop),
+    onForeground: _schedule,
+  );
+
   @override
   void initState() {
     super.initState();
-    _schedule();
+    _lifecycle;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final visible = TickerMode.valuesOf(context).enabled;
+    if (visible == _visible) return;
+    _visible = visible;
+    visible ? _schedule() : _stop();
   }
 
   @override
@@ -58,6 +77,7 @@ class _LivePreviewState extends State<LivePreview> {
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _stop();
     super.dispose();
   }
@@ -65,7 +85,7 @@ class _LivePreviewState extends State<LivePreview> {
   void _schedule() {
     _debounce?.cancel();
     final c = widget.channel;
-    if (!widget.enabled || c == null) return;
+    if (!_on || c == null) return;
     if (c.key != _key) {
       setState(() {
         _playing = false;
@@ -102,21 +122,35 @@ class _LivePreviewState extends State<LivePreview> {
           if (d > const Duration(seconds: 2)) ready();
         }),
       )
-      ..add(p.stream.error.listen((_) => _next()));
+      // Un errore mentre il video va può essere un fotogramma rovinato: si
+      // cambia flusso solo se non arriva più niente.
+      ..add(p.stream.error.listen((_) => _playing ? _arm() : _next()))
+      // Il server ha chiuso la diretta: si riapre lo stesso flusso.
+      ..add(
+        p.stream.completed.listen((done) {
+          final c = widget.channel;
+          if (!done) return;
+          _playing && c != null && c.key == _key ? _open(c) : _next();
+        }),
+      );
   }
 
   void _open(Channel c) {
     final picker = _picker;
-    if (!mounted || !widget.enabled || picker == null) return;
+    if (!mounted || !_on || picker == null) return;
     _ensurePlayer();
     _key = c.key;
     setState(() {
       _playing = false;
       _failed = false;
     });
+    _arm();
+    _player!.open(streamMedia(context, picker.current.url));
+  }
+
+  void _arm() {
     _watchdog?.cancel();
     _watchdog = Timer(_stall, _next);
-    _player!.open(streamMedia(context, picker.current.url));
   }
 
   void _next() {

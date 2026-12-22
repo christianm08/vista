@@ -187,21 +187,11 @@ class _TitleScreenState extends State<TitleScreen> {
   void _toggleList() {
     final user = AppScope.of(context).user;
     user.toggleFavorite(_key);
-//     ScaffoldMessenger.of(context)
-//       ..hideCurrentSnackBar()
-//       ..showSnackBar(
-//         SnackBar(
-//           duration: VistaMotion.toast,
-//           content: Text(
-//             user.isFavorite(_key)
-//                 ? 'Aggiunto alla tua lista'
-//                 : 'Tolto dalla tua lista',
-//           ),
-//         ),
-//       );
     showToast(
       context,
-      user.isFavorite(_key) ? 'Aggiunto alla mia lista' : 'Tolto dalla mia lista',
+      user.isFavorite(_key)
+          ? 'Aggiunto alla mia lista'
+          : 'Tolto dalla mia lista',
     );
   }
 
@@ -271,7 +261,6 @@ class _TitleScreenState extends State<TitleScreen> {
         : (m?.rating ?? s?.rating ?? '');
     final seasons = _episodes == null || _seasons.isEmpty
         ? null
-        // : (_seasons.length == 1 ? '1 stagione' : '${_seasons.length} stagioni');
         : plural(_seasons.length, 'stagione', 'stagioni');
     return metaLine([
       if (year != null) '$year',
@@ -304,7 +293,6 @@ class _TitleScreenState extends State<TitleScreen> {
       // Finché Riproduci è spento (episodi in arrivo) il fuoco sta qui.
       autofocus: !_isMovie && _startEpisode(user) == null,
       icon: fav ? Icons.bookmark_rounded : Icons.bookmark_add_outlined,
-      // label: fav ? 'Nella tua lista' : 'La mia lista',
       label: fav ? 'Nella mia lista' : 'La mia lista',
       onPressed: _toggleList,
     );
@@ -406,7 +394,7 @@ class _TitleScreenState extends State<TitleScreen> {
               meta: _episodeMeta(e, p),
               image: e.image.isNotEmpty ? e.image : fallback,
               restWidth: w,
-              progress: p?.fraction,
+              progress: p == null || p.isNext ? null : p.fraction,
               onTap: () => Nav.playEpisodes(context, widget.series!, eps, e),
             );
           },

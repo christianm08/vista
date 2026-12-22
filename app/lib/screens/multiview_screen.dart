@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
@@ -7,6 +8,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
 import '../app_scope.dart';
+import '../data/parental_store.dart';
 import '../data/window_mode.dart';
 import '../player/platform_player.dart';
 import '../player/stream_picker.dart';
@@ -14,12 +16,10 @@ import '../player/video.dart';
 import '../theme.dart';
 import '../widgets/channel_logo.dart';
 import '../widgets/epg_guide.dart' show hhmm;
-// import '../widgets/focus_card.dart';
 import '../widgets/vista_focus.dart';
 import '../widgets/tv_text_field.dart';
 import '../widgets/vista_controls.dart';
 import 'shell.dart' show EmptyState;
-// import 'vod_player_screen.dart' show PlayerBackButton;
 import '../widgets/player_chrome.dart' show PlayerBackButton;
 
 /// Un riquadro del Multiview: un canale col suo player.
@@ -63,12 +63,10 @@ class MultiviewScreen extends StatefulWidget {
     super.key,
     required this.channels,
     required this.initial,
-    this.guide,
   });
 
   final List<Channel> channels;
   final List<Channel> initial;
-  final EpgGuide? guide;
 
   static const maxTiles = 4;
 
@@ -78,17 +76,41 @@ class MultiviewScreen extends StatefulWidget {
 
 class _MultiviewScreenState extends State<MultiviewScreen> {
   static const _stall = Duration(seconds: 15);
+  static const _reopen = Duration(seconds: 2);
 
   final _tiles = <_Tile>[];
   final _addFocus = FocusNode(debugLabel: 'aggiungi canale');
+  final _backFocus = FocusNode(debugLabel: 'indietro');
   int _audio = 0;
   DateTime _now = DateTime.now();
   late final Timer _clock;
+  late final VoidCallback _exitVideo;
+  late final AppLifecycleListener _lifecycle;
+  late final ValueListenable<EpgGuide> _guide;
+
+  void _redraw() {
+    if (mounted) setState(() {});
+  }
 
   @override
   void initState() {
     super.initState();
-    PlayerPlatform.enterVideo();
+    _exitVideo = PlayerPlatform.enterVideo();
+    _lifecycle = PlayerPlatform.liveLifecycle(
+      onBackground: () {
+        for (final t in _tiles) {
+          t.watchdog?.cancel();
+          t.player.stop();
+        }
+      },
+      onForeground: () {
+        for (final t in _tiles) {
+          t.picker.reset();
+          _open(t);
+        }
+      },
+    );
+    _guide = AppScope.of(context).epg.guide..addListener(_redraw);
     for (final c in widget.initial.take(MultiviewScreen.maxTiles)) {
       _add(c);
     }
@@ -114,25 +136,39 @@ class _MultiviewScreenState extends State<MultiviewScreen> {
     }
 
     WidgetsBinding.instance.addPostFrameCallback((_) => focusStart());
-    // Future.delayed(const Duration(milliseconds: 400), focusStart);
     Future.delayed(VistaMotion.sharedElement, focusStart);
   }
 
   @override
   void dispose() {
-    PlayerPlatform.exitVideo();
+    _exitVideo();
+    _lifecycle.dispose();
+    _guide.removeListener(_redraw);
     _clock.cancel();
     for (final t in _tiles) {
       t.dispose();
     }
     _addFocus.dispose();
+    _backFocus.dispose();
     super.dispose();
   }
 
   void _add(Channel c) {
     final t = _Tile(c);
     t.subs
-      ..add(t.player.stream.error.listen((_) => _fail(t)))
+      // Un errore mentre il video va può essere un fotogramma rovinato: si
+      // cambia flusso solo se non arriva più niente.
+      ..add(t.player.stream.error.listen((_) => t.playing ? _arm(t) : _fail(t)))
+      // Il server ha chiuso la diretta: si riapre lo stesso flusso.
+      ..add(
+        t.player.stream.completed.listen((done) {
+          if (!done) return;
+          if (!t.playing) return _fail(t);
+          setState(() => t.playing = false);
+          t.watchdog?.cancel();
+          t.watchdog = Timer(_reopen, () => _open(t));
+        }),
+      )
       ..add(
         t.player.stream.height.listen((h) {
           if (h != null && h > 0) _ok(t);
@@ -151,11 +187,15 @@ class _MultiviewScreenState extends State<MultiviewScreen> {
     _applyVolumes();
   }
 
+  void _arm(_Tile t) {
+    t.watchdog?.cancel();
+    t.watchdog = Timer(_stall, () => _fail(t));
+  }
+
   void _open(_Tile t) {
     t.playing = false;
     t.failed = false;
-    t.watchdog?.cancel();
-    t.watchdog = Timer(_stall, () => _fail(t));
+    _arm(t);
     t.player.open(streamMedia(context, t.picker.current.url));
   }
 
@@ -191,7 +231,7 @@ class _MultiviewScreenState extends State<MultiviewScreen> {
     final c = await pickChannel(
       context,
       widget.channels,
-      widget.guide,
+      _guide.value,
       exclude: {for (final x in _tiles) x.channel.key},
     );
     if (c == null || !mounted) return;
@@ -207,7 +247,7 @@ class _MultiviewScreenState extends State<MultiviewScreen> {
     final c = await pickChannel(
       context,
       widget.channels,
-      widget.guide,
+      _guide.value,
       exclude: {for (final x in _tiles) x.channel.key},
     );
     if (c == null || !mounted) return;
@@ -235,8 +275,6 @@ class _MultiviewScreenState extends State<MultiviewScreen> {
       builder: (ctx) => SimpleDialog(
         title: Row(
           children: [
-            // ChannelLogo(channel: t.channel, size: 34),
-            // const SizedBox(width: 12),
             ChannelLogo(channel: t.channel, size: VistaSize.playerChannelLogo),
             const SizedBox(width: VistaSpace.s12),
             Expanded(
@@ -300,6 +338,29 @@ class _MultiviewScreenState extends State<MultiviewScreen> {
     ),
   );
 
+  /// Telecomando: Su dalla prima fila di riquadri porta a "Indietro", che sta
+  /// sopra il primo riquadro e con le frecce non si raggiungerebbe; Giù e
+  /// destra riportano ai riquadri.
+  KeyEventResult _onKey(FocusNode _, KeyEvent e) {
+    if (e is KeyUpEvent) return KeyEventResult.ignored;
+    final k = e.logicalKey;
+    if (_backFocus.hasPrimaryFocus) {
+      if (k == LogicalKeyboardKey.arrowDown ||
+          k == LogicalKeyboardKey.arrowRight) {
+        (_tiles.firstOrNull?.focus ?? _addFocus).requestFocus();
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    }
+    final firstRow = [for (final t in _tiles) t.focus, _addFocus].take(2);
+    if (k == LogicalKeyboardKey.arrowUp &&
+        firstRow.any((n) => n.hasPrimaryFocus)) {
+      _backFocus.requestFocus();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
   @override
   Widget build(BuildContext context) {
     final cells = <Widget>[
@@ -335,28 +396,43 @@ class _MultiviewScreenState extends State<MultiviewScreen> {
         ],
       );
     }
-    return Scaffold(
-      backgroundColor: VistaColors.video,
-      body: CallbackShortcuts(
-        bindings: {
-          const SingleActivator(LogicalKeyboardKey.escape): () {
-            if (!WindowMode.leaveOnEscape()) Navigator.of(context).maybePop();
-          },
+    final parental = AppScope.of(context).parental;
+    return PopScope(
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) _exitVideo();
+      },
+      child: PinGuard(
+        parental: parental,
+        locked: () => _tiles.any((t) => parental.isLocked(t.channel)),
+        child: _page(context, grid),
+      ),
+    );
+  }
+
+  Widget _page(BuildContext context, Widget grid) => Scaffold(
+    backgroundColor: VistaColors.video,
+    body: CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): () {
+          if (!WindowMode.leaveOnEscape()) Navigator.of(context).maybePop();
         },
+      },
+      child: Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onKeyEvent: _onKey,
         child: Stack(
           children: [
             Positioned.fill(
-              // child: Padding(padding: const EdgeInsets.all(4), child: grid),
               child: Padding(
                 padding: const EdgeInsets.all(VistaSpace.s4),
                 child: grid,
               ),
             ),
-            if (!Device.isTv)
-              const Align(
-                alignment: Alignment.topLeft,
-                child: PlayerBackButton(),
-              ),
+            Align(
+              alignment: Alignment.topLeft,
+              child: PlayerBackButton(focusNode: _backFocus),
+            ),
             const Align(
               alignment: Alignment.topRight,
               child: FullScreenButton(),
@@ -364,146 +440,12 @@ class _MultiviewScreenState extends State<MultiviewScreen> {
           ],
         ),
       ),
-    );
-  }
-
-  // Versione precedente di _tileView e _addView (FocusCard, valori a mano):
-  //   Widget _tileView(int i) {
-  //     final t = _tiles[i];
-  //     final now = widget.guide?.nowOn(t.channel, now: _now);
-  //     final tx = Theme.of(context).textTheme;
-  //     return Padding(
-  //       padding: const EdgeInsets.all(4),
-  //       child: FocusCard(
-  //         focusNode: t.focus,
-  //         radius: VistaRadius.card,
-  //         focusScale: 1.0,
-  //         fill: VistaColors.video,
-  //         onTap: () {
-  //           if (t.focus.hasFocus || Device.isTv) {
-  //             _tileMenu(t);
-  //           } else {
-  //             t.focus.requestFocus();
-  //             _setAudio(i);
-  //           }
-  //         },
-  //         onLongPress: () => _tileMenu(t),
-  //         child: ClipRRect(
-  //           borderRadius: BorderRadius.circular(VistaRadius.card),
-  //           child: Stack(
-  //             fit: StackFit.expand,
-  //             children: [
-  //               Video(controller: t.video, controls: NoVideoControls),
-  //               if (!t.playing)
-  //                 ColoredBox(
-  //                   color: VistaColors.surface,
-  //                   child: Center(
-  //                     child: Column(
-  //                       mainAxisSize: MainAxisSize.min,
-  //                       children: [
-  //                         ChannelLogo(channel: t.channel, size: 48),
-  //                         const SizedBox(height: 10),
-  //                         if (t.failed)
-  //                           Text(
-  //                             'Non disponibile',
-  //                             style: tx.bodySmall?.copyWith(
-  //                               color: VistaColors.textSecondary,
-  //                             ),
-  //                           )
-  //                         else
-  //                           const SizedBox(
-  //                             width: 18,
-  //                             height: 18,
-  //                             child: CircularProgressIndicator(strokeWidth: 2),
-  //                           ),
-  //                       ],
-  //                     ),
-  //                   ),
-  //                 ),
-  //               Positioned(
-  //                 left: 0,
-  //                 right: 0,
-  //                 bottom: 0,
-  //                 child: DecoratedBox(
-  //                   decoration: const BoxDecoration(
-  //                     gradient: LinearGradient(
-  //                       begin: Alignment.bottomCenter,
-  //                       end: Alignment.topCenter,
-  //                       colors: VistaScrims.playerBottomColors,
-  //                       stops: VistaScrims.playerBottomStops,
-  //                     ),
-  //                   ),
-  //                   child: Padding(
-  //                     padding: const EdgeInsets.fromLTRB(10, 18, 10, 8),
-  //                     child: Row(
-  //                       children: [
-  //                         Icon(
-  //                           i == _audio
-  //                               ? Icons.volume_up_rounded
-  //                               : Icons.volume_off_rounded,
-  //                           size: 18,
-  //                           color: i == _audio
-  //                               ? VistaColors.accent
-  //                               : VistaColors.textSecondary,
-  //                         ),
-  //                         const SizedBox(width: 8),
-  //                         Expanded(
-  //                           child: Text(
-  //                             now == null
-  //                                 ? t.channel.name
-  //                                 : '${t.channel.name} · ${now.title}',
-  //                             maxLines: 1,
-  //                             overflow: TextOverflow.ellipsis,
-  //                             style: tx.bodySmall?.copyWith(
-  //                               fontWeight: FontWeight.w700,
-  //                             ),
-  //                           ),
-  //                         ),
-  //                       ],
-  //                     ),
-  //                   ),
-  //                 ),
-  //               ),
-  //             ],
-  //           ),
-  //         ),
-  //       ),
-  //     );
-  //   }
-  //
-  //   Widget _addView() => Padding(
-  //     padding: const EdgeInsets.all(4),
-  //     child: FocusCard(
-  //       focusNode: _addFocus,
-  //       radius: VistaRadius.card,
-  //       focusScale: 1.0,
-  //       fill: VistaColors.surface,
-  //       onTap: _addNew,
-  //       child: const Center(
-  //         child: Column(
-  //           mainAxisSize: MainAxisSize.min,
-  //           children: [
-  //             Icon(Icons.add_rounded, size: 40),
-  //             SizedBox(height: 8),
-  //             Text(
-  //               'Aggiungi canale',
-  //               style: TextStyle(fontWeight: FontWeight.w700),
-  //             ),
-  //             SizedBox(height: 4),
-  //             Text(
-  //               'fino a 4 canali insieme',
-  //               style: TextStyle(color: VistaColors.textSecondary, fontSize: 12),
-  //             ),
-  //           ],
-  //         ),
-  //       ),
-  //     ),
-  //   );
-  // }
+    ),
+  );
 
   Widget _tileView(int i) {
     final t = _tiles[i];
-    final now = widget.guide?.nowOn(t.channel, now: _now);
+    final now = _guide.value.nowOn(t.channel, now: _now);
     final tx = Theme.of(context).textTheme;
     return Padding(
       padding: const EdgeInsets.all(VistaSpace.s4),
@@ -706,126 +648,6 @@ class _ChannelPickerState extends State<_ChannelPicker> {
     super.dispose();
   }
 
-  // Versione precedente del selettore (FocusCard, IconButton, valori a mano):
-  //   @override
-  //   Widget build(BuildContext context) {
-  //     final t = Theme.of(context).textTheme;
-  //     final f = _q.text.trim().toLowerCase();
-  //     final list = [
-  //       for (final c in widget.channels)
-  //         if (!widget.exclude.contains(c.key) &&
-  //             (f.isEmpty || c.name.toLowerCase().contains(f)))
-  //           c,
-  //     ];
-  //     final now = DateTime.now();
-  //     return Scaffold(
-  //       body: SafeArea(
-  //         child: Center(
-  //           child: ConstrainedBox(
-  //             constraints: const BoxConstraints(maxWidth: 720),
-  //             child: Column(
-  //               children: [
-  //                 Padding(
-  //                   padding: const EdgeInsets.fromLTRB(12, 14, 16, 8),
-  //                   child: Row(
-  //                     children: [
-  //                       IconButton(
-  //                         tooltip: 'Indietro',
-  //                         onPressed: () => Navigator.of(context).maybePop(),
-  //                         icon: const Icon(Icons.arrow_back_rounded),
-  //                       ),
-  //                       const SizedBox(width: 6),
-  //                       Text(
-  //                         'Scegli un canale',
-  //                         style: t.headlineSmall?.copyWith(
-  //                           fontWeight: FontWeight.w800,
-  //                         ),
-  //                       ),
-  //                     ],
-  //                   ),
-  //                 ),
-  //                 Padding(
-  //                   padding: const EdgeInsets.symmetric(horizontal: 16),
-  //                   child: TvTextField(
-  //                     controller: _q,
-  //                     hint: 'Cerca canale',
-  //                     prefixIcon: const Icon(Icons.search_rounded),
-  //                   ),
-  //                 ),
-  //                 const SizedBox(height: 8),
-  //                 Expanded(
-  //                   child: ListView.builder(
-  //                     padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
-  //                     itemExtent: 66,
-  //                     itemCount: list.length,
-  //                     itemBuilder: (_, i) {
-  //                       final c = list[i];
-  //                       final p = widget.guide?.nowOn(c, now: now);
-  //                       return Padding(
-  //                         padding: const EdgeInsets.only(bottom: 4),
-  //                         child: FocusCard(
-  //                           autofocus: i == 0,
-  //                           radius: VistaRadius.card,
-  //                           focusScale: 1.0,
-  //                           outline: false,
-  //                           fill: VistaColors.transparent,
-  //                           padding: const EdgeInsets.symmetric(horizontal: 10),
-  //                           onTap: () => Navigator.of(context).pop(c),
-  //                           child: Row(
-  //                             children: [
-  //                               SizedBox(
-  //                                 width: 40,
-  //                                 child: Text(
-  //                                   '${c.number}',
-  //                                   style: t.labelLarge?.copyWith(
-  //                                     color: VistaColors.textSecondary,
-  //                                   ),
-  //                                 ),
-  //                               ),
-  //                               ChannelLogo(channel: c, size: 40),
-  //                               const SizedBox(width: 12),
-  //                               Expanded(
-  //                                 child: Column(
-  //                                   mainAxisAlignment: MainAxisAlignment.center,
-  //                                   crossAxisAlignment: CrossAxisAlignment.start,
-  //                                   children: [
-  //                                     Text(
-  //                                       c.name,
-  //                                       maxLines: 1,
-  //                                       overflow: TextOverflow.ellipsis,
-  //                                       style: t.bodyMedium?.copyWith(
-  //                                         fontWeight: FontWeight.w700,
-  //                                       ),
-  //                                     ),
-  //                                     Text(
-  //                                       p == null
-  //                                           ? c.group
-  //                                           : '${hhmm(p.start)}  ${p.title}',
-  //                                       maxLines: 1,
-  //                                       overflow: TextOverflow.ellipsis,
-  //                                       style: t.bodySmall?.copyWith(
-  //                                         color: VistaColors.textSecondary,
-  //                                       ),
-  //                                     ),
-  //                                   ],
-  //                                 ),
-  //                               ),
-  //                             ],
-  //                           ),
-  //                         ),
-  //                       );
-  //                     },
-  //                   ),
-  //                 ),
-  //               ],
-  //             ),
-  //           ),
-  //         ),
-  //       ),
-  //     );
-  //   }
-  // }
-
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
@@ -911,7 +733,9 @@ class _ChannelPickerState extends State<_ChannelPicker> {
                                   child: Row(
                                     children: [
                                       SizedBox(
-                                        width: VistaSize.guideNumber + VistaSpace.s8,
+                                        width:
+                                            VistaSize.guideNumber +
+                                            VistaSpace.s8,
                                         child: Text(
                                           '${c.number}',
                                           style: t.labelLarge?.copyWith(

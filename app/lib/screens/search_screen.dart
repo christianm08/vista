@@ -121,6 +121,7 @@ class _SearchScreenState extends State<SearchScreen> {
         app.store.library,
         app.user,
         app.epg.guide,
+        app.parental,
       ]),
       builder: (context, _) => _results(context, app, layout),
     );
@@ -204,7 +205,7 @@ class _SearchScreenState extends State<SearchScreen> {
             'Cerca tra i canali, i programmi della guida, i film e le serie.',
       );
     }
-    final c = lib.catalog;
+    final c = app.parental.visible(lib.catalog);
     _memo(c);
     final user = app.user;
     final guide = app.epg.guide.value;

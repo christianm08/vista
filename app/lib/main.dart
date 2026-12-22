@@ -7,11 +7,14 @@ import 'package:vista_resolver/vista_resolver.dart';
 
 import 'app_scope.dart';
 import 'data/channel_logos.dart';
+import 'data/backup.dart';
+import 'data/drive_backup.dart';
 import 'data/epg_store.dart';
 import 'data/parental_store.dart';
 import 'data/recordings.dart';
 import 'data/source_store.dart';
 import 'data/tmdb_store.dart';
+import 'data/updates.dart';
 import 'data/user_store.dart';
 import 'data/window_mode.dart';
 import 'player/platform_player.dart';
@@ -31,7 +34,6 @@ Future<void> main() async {
   PaintingBinding.instance.imageCache
     ..maximumSizeBytes = 192 << 20
     ..maximumSize = 2000;
-  //   await Future.wait([ChannelLogos.init(), Device.init()]);
   unawaited(ChannelLogos.init());
   await Device.init();
   PlayerPlatform.restoreOrientation();
@@ -43,6 +45,7 @@ Future<void> main() async {
     tmdb.init(),
     parental.load(),
     RecordingService.instance.load(),
+    DriveBackup.instance.load(),
   ]);
   runApp(VistaApp(user: user, tmdb: tmdb, parental: parental));
 }
@@ -69,24 +72,18 @@ class _VistaAppState extends State<VistaApp> with WidgetsBindingObserver {
   Timer? _autoRefresh;
   Timer? _reminders;
 
+  /// L'app è stata in background: al ritorno serve di nuovo il PIN.
+  bool _relock = false;
+
   /// Avvia e ferma le registrazioni programmate.
   Future<void> _checkRecordings() async {
     final lib = _store.library.value;
     if (lib == null) return;
     final service = RecordingService.instance;
-    await service.tick(lib.catalog.live.channels, (url) {
-      final ua = _store.userAgentFor(url);
-      return ua == null ? null : {'User-Agent': ua};
-    });
+    await service.tick(lib.catalog.live.channels, _store.headersFor);
     // Spazio finito, registrazione saltata…: lo si dice subito.
     final warning = service.takeWarning();
-    final context = _nav.currentContext;
-    if (warning != null && context != null && context.mounted) {
-      // ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      //   SnackBar(content: Text(warning), duration: const Duration(seconds: 8)),
-      // );
-      showToast(context, warning, duration: VistaMotion.toastLong);
-    }
+    if (warning != null) _toast(warning);
   }
 
   /// Ogni 20 s: i programmi con promemoria che stanno per iniziare.
@@ -101,7 +98,6 @@ class _VistaAppState extends State<VistaApp> with WidgetsBindingObserver {
           title: Row(
             children: [
               const Icon(Icons.notifications_active_outlined),
-              // const SizedBox(width: 10),
               const SizedBox(width: VistaSpace.s12),
               Expanded(
                 child: Text(
@@ -114,13 +110,6 @@ class _VistaAppState extends State<VistaApp> with WidgetsBindingObserver {
           ),
           content: Text('${r.title}\nsu ${r.channelName}'),
           actions: [
-            // TextButton(
-            // onPressed: () => Navigator.pop(ctx),
-            // child: const Text('Chiudi'),
-            // ),
-            // FilledButton(
-            // autofocus: true,
-            // onPressed: () {
             VistaButton.tonal(
               label: 'Chiudi',
               onPressed: () => Navigator.pop(ctx),
@@ -143,20 +132,55 @@ class _VistaAppState extends State<VistaApp> with WidgetsBindingObserver {
                 if (c != null && nav != null) {
                   Nav.playChannel(nav, channels, c);
                 }
-                // },
-                // child: const Text('Guarda'),
-                // ),
-                // ],
-                // ),
-                // );
-                // }
-                // }
               },
             ),
           ],
         ),
       );
     }
+  }
+
+  void _toast(String text) {
+    final context = _nav.currentContext;
+    if (context != null && context.mounted) {
+      showToast(context, text, duration: VistaMotion.toastLong);
+    }
+  }
+
+  Future<void> _checkUpdate() async {
+    final version = await checkForUpdate(widget.user);
+    if (version != null) {
+      _toast('È uscita Vista $version: la trovi in Impostazioni.');
+    }
+  }
+
+  /// Abbonamenti che stanno per scadere.
+  Future<void> _checkExpiry() async {
+    final now = DateTime.now();
+    final notices = <String>[];
+    for (final s in _store.sources) {
+      final account = await _store.account(s);
+      if (expiryNotice(account?.expiresAt, now) case final n?) {
+        notices.add('L\'abbonamento di ${s.displayName} $n.');
+      }
+    }
+    if (notices.isNotEmpty) _toast(notices.join('\n'));
+  }
+
+  Future<void> _onLoaded() async {
+    unawaited(_refreshStale());
+    await _checkExpiry();
+    await _checkUpdate();
+    await _backup();
+  }
+
+  /// Backup su Google Drive, se l'account è collegato (una volta al giorno).
+  /// Senza fonti non c'è niente da salvare.
+  Future<void> _backup() async {
+    final context = _nav.currentContext;
+    if (context == null || _store.library.value == null) return;
+    final app = AppScope.of(context);
+    await DriveBackup.instance.saveIfDue(() => Backup.create(app));
   }
 
   /// Riscarica in silenzio le liste più vecchie di quanto scelto.
@@ -177,6 +201,9 @@ class _VistaAppState extends State<VistaApp> with WidgetsBindingObserver {
     });
     _autoRefresh = Timer.periodic(const Duration(hours: 1), (_) {
       if (widget.user.autoRefresh != AutoRefresh.start) _refreshStale();
+      _epg.refreshIfStale();
+      _checkUpdate();
+      _backup();
     });
     // Su TV il focus si vede sempre, anche prima del primo tasto; su PC e
     // telefono solo usando la tastiera.
@@ -200,6 +227,13 @@ class _VistaAppState extends State<VistaApp> with WidgetsBindingObserver {
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
       widget.user.flush();
+      _relock = !widget.parental.held;
+    } else if (state == AppLifecycleState.resumed) {
+      // Al ritorno e non prima: chiudere le pagine protette mentre l'app è
+      // nascosta farebbe ripartire i video che hanno sotto.
+      if (_relock) widget.parental.lock();
+      _relock = false;
+      _epg.refreshIfStale();
     }
   }
 
@@ -234,14 +268,8 @@ class _VistaAppState extends State<VistaApp> with WidgetsBindingObserver {
             },
             const SingleActivator(LogicalKeyboardKey.f11): WindowMode.toggle,
           },
-          // child: TvCanvas(
-          //   child: VistaThemeScope(child: VistaBackground(child: child!)),
-          // ),
           child: MediaQuery.withClampedTextScaling(
             maxScaleFactor: VistaSize.textScaleMax,
-            // child: TvCanvas(
-            //   child: VistaThemeScope(child: VistaBackground(child: child!)),
-            // ),
             child: FocusTraversalGroup(
               policy: VistaTraversalPolicy(),
               child: TvCanvas(
@@ -254,7 +282,7 @@ class _VistaAppState extends State<VistaApp> with WidgetsBindingObserver {
         // --dart-define=VISTA_GALLERY=true
         home: const bool.fromEnvironment('VISTA_GALLERY')
             ? const GalleryScreen()
-            : _Root(store: _store, onLoaded: _refreshStale),
+            : _Root(store: _store, onLoaded: _onLoaded),
       ),
     );
   }
@@ -300,7 +328,6 @@ class _RootState extends State<_Root> {
   @override
   Widget build(BuildContext context) {
     if (_loading) {
-      // return const Scaffold(body: Center(child: CircularProgressIndicator()));
       return const Scaffold(body: VistaLoading());
     }
     return ValueListenableBuilder<Library?>(

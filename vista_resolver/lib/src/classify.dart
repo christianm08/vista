@@ -1,3 +1,4 @@
+import 'fingerprint.dart';
 import 'models.dart';
 import 'resolver.dart';
 
@@ -112,7 +113,7 @@ Catalog buildM3uCatalog(
     if (!movieUrls.add(e.url)) return;
     final t = splitTitleYear(e.name);
     movies.add(Movie(
-      id: e.url,
+      id: fingerprint(e.url),
       title: t.title,
       year: t.year,
       url: e.url,
@@ -141,7 +142,7 @@ Catalog buildM3uCatalog(
     if (show.poster.isEmpty) show.poster = e.logo;
     if (!show.urls.add(e.url)) continue;
     show.episodes.add(Episode(
-      id: e.url,
+      id: fingerprint(e.url),
       title: marker.rest.isEmpty ? 'Episodio ${marker.episode}' : marker.rest,
       url: e.url,
       season: marker.season,
@@ -167,6 +168,10 @@ Catalog buildM3uCatalog(
           episodes: sortEpisodes(s.episodes),
         ),
     ],
+    headers: {
+      for (final e in playlist.entries)
+        if (e.headers.isNotEmpty) e.url: e.headers,
+    },
   );
 }
 

@@ -178,18 +178,6 @@ class _VistaRowState extends State<VistaRow> {
     if (!has) _inside = false;
   }
 
-  // void _rowFocusChanged(bool has) {
-  //   if (!has) return;
-  //   final slot = _remembered == null ? null : _slots[_remembered];
-  //   final primary = FocusManager.instance.primaryFocus;
-  //   if (slot == null || slot.context == null || primary == null) return;
-  //   if (primary == slot || primary.ancestors.contains(slot)) return;
-  //   final target = slot.descendants
-  //       .where((n) => n.canRequestFocus && !n.skipTraversal)
-  //       .firstOrNull;
-  //   target?.requestFocus();
-  // }
-
   int? _indexOf(Key key) {
     for (var i = 0; i < widget.itemCount; i++) {
       if (widget.itemKey(i) == key) return i;

@@ -11,7 +11,7 @@ import 'options_panel.dart';
 import 'platform_player.dart';
 import 'stream_picker.dart';
 
-/// Voci del menu del player dal vivo: flusso, tracce, immagine e "Altro"
+/// Voci del menu del player dal vivo: ricomincia, flusso, tracce, immagine e "Altro"
 /// (registra, PiP, player esterno, decodifica, canale precedente, Multiview,
 /// preferiti).
 ///
@@ -27,6 +27,7 @@ List<PlayerOptionSection> liveOptionSections({
   required LiveRecording recording,
   required bool canPip,
   required Channel? previous,
+  required VoidCallback? onRestart,
   required VoidCallback onClose,
   required VoidCallback onReopen,
   required VoidCallback onToggleRecording,
@@ -38,6 +39,15 @@ List<PlayerOptionSection> liveOptionSections({
   final favorite = user.isFavorite(UserKey.channel(channel.key));
   final software = user.softwareDecode(channel.key);
   return [
+    if (onRestart != null)
+      PlayerOptionSection('Programma', [
+        PlayerOption(
+          icon: Icons.replay_rounded,
+          label: 'Ricomincia',
+          detail: 'Il programma in onda dall\'inizio',
+          onTap: onRestart,
+        ),
+      ]),
     if (picker.streams.length > 1)
       PlayerOptionSection('Flusso', [
         PlayerOption(

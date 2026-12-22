@@ -68,6 +68,8 @@ class EpgData {
   }
 }
 
+const _pastDescription = 200;
+
 /// Chiave di abbinamento di un id XMLTV o di un `tvg-id`: senza paese, senza
 /// numero del canale e senza qualità. `Rai.1.HD..101.it`, `Rai1.it@HD` e
 /// `Rai1.it` → `rai1`.
@@ -89,9 +91,14 @@ String epgNameKey(String name) => logoKey(normalizeName(name).key);
 /// primi byte) tenendo solo i programmi fra [from] e [to]: le guide complete
 /// pesano decine di MB. [shift] corregge le guide con gli orari sbagliati
 /// (si somma a inizio e fine di ogni programma).
+///
+/// [archiveFrom]: per i canali con l'archivio, da quando tenere i programmi
+/// (chiavi di [EpgGuide.keysOf]). Dei programmi prima di [from] si accorcia la
+/// descrizione: possono essere giorni interi per centinaia di canali.
 Future<EpgData> parseXmltv(
   Stream<List<int>> bytes, {
   DateTime? from,
+  Map<String, DateTime> archiveFrom = const {},
   DateTime? to,
   Duration shift = Duration.zero,
 }) async {
@@ -103,6 +110,16 @@ Future<EpgData> parseXmltv(
 
   final names = <String, List<String>>{};
   final programmes = <String, List<EpgProgramme>>{};
+
+  final since = <String, DateTime?>{};
+  DateTime? sinceFor(String id) => archiveFrom.isEmpty
+      ? from
+      : since.putIfAbsent(id, () {
+          for (final k in EpgGuide._keysOfId(id, names[id])) {
+            if (archiveFrom[k] case final t?) return t;
+          }
+          return from;
+        });
 
   String? channelId;
   _Programme? cur;
@@ -125,7 +142,8 @@ Future<EpgData> parseXmltv(
           final channel = _attr(e, 'channel');
           if (start == null || channel.isEmpty) break;
           final end = stop ?? start.add(const Duration(minutes: 30));
-          if ((from != null && !end.isAfter(from)) ||
+          final oldest = sinceFor(channel);
+          if ((oldest != null && !end.isAfter(oldest)) ||
               (to != null && !start.isBefore(to))) {
             break;
           }
@@ -157,12 +175,16 @@ Future<EpgData> parseXmltv(
         case 'programme':
           final p = cur;
           if (p != null && (p.title ?? '').isNotEmpty) {
+            final about = p.description ?? '';
+            final past = from != null && !p.stop.isAfter(from);
             programmes.putIfAbsent(p.channel, () => []).add(EpgProgramme(
                   start: p.start,
                   stop: p.stop,
                   title: p.title!,
                   subtitle: p.subtitle ?? '',
-                  description: p.description ?? '',
+                  description: past && about.length > _pastDescription
+                      ? '${about.substring(0, _pastDescription)}…'
+                      : about,
                   category: p.category ?? '',
                 ));
           }
@@ -202,25 +224,6 @@ DateTime? parseXmltvTime(String s) {
 
 /// Una o più guide in ordine di priorità, con l'abbinamento ai canali.
 class EpgGuide {
-//   EpgGuide(this.sources) {
-//     for (final s in sources) {
-//       final index = <String, List<String>>{};
-//       void add(String key, String id) {
-//         if (key.isEmpty) return;
-//         final ids = index.putIfAbsent(key, () => []);
-//         if (!ids.contains(id)) ids.add(id);
-//       }
-//
-//       for (final id in {...s.programmes.keys, ...s.names.keys}) {
-//         index.putIfAbsent('#${id.toLowerCase()}', () => [id]);
-//         add(epgIdKey(id), id);
-//         for (final n in s.names[id] ?? const <String>[]) {
-//           add(epgNameKey(n), id);
-//         }
-//       }
-//       _indexes.add(index);
-//     }
-//   }
 
   EpgGuide(this.sources, {List<Map<String, List<String>>>? indexes}) {
     _indexes.addAll(indexes ?? [for (final s in sources) indexFor(s)]);
@@ -230,21 +233,34 @@ class EpgGuide {
   /// quindi si può calcolare in un isolate e passarlo al costruttore.
   static Map<String, List<String>> indexFor(EpgData s) {
     final index = <String, List<String>>{};
-    void add(String key, String id) {
-      if (key.isEmpty) return;
-      final ids = index.putIfAbsent(key, () => []);
-      if (!ids.contains(id)) ids.add(id);
-    }
-
     for (final id in {...s.programmes.keys, ...s.names.keys}) {
-      index.putIfAbsent('#${id.toLowerCase()}', () => [id]);
-      add(epgIdKey(id), id);
-      for (final n in s.names[id] ?? const <String>[]) {
-        add(epgNameKey(n), id);
+      final [exact, ...others] = _keysOfId(id, s.names[id]);
+      index.putIfAbsent(exact, () => [id]);
+      for (final key in others) {
+        if (key.isEmpty) continue;
+        final ids = index.putIfAbsent(key, () => []);
+        if (!ids.contains(id)) ids.add(id);
       }
     }
     return index;
   }
+
+  /// Le chiavi di un canale della guida: l'id esatto, semplificato, i nomi.
+  static List<String> _keysOfId(String id, List<String>? names) => [
+        '#${id.toLowerCase()}',
+        epgIdKey(id),
+        for (final n in names ?? const <String>[]) epgNameKey(n),
+      ];
+
+  /// Le chiavi con cui si cerca un canale, dalla più precisa.
+  static List<String> keysOf(Channel c) => c.epgId.isNotEmpty
+      ? ['#${c.epgId.toLowerCase()}']
+      : [
+          if (c.tvgId.isNotEmpty) '#${c.tvgId.toLowerCase()}',
+          if (c.tvgId.isNotEmpty) epgIdKey(c.tvgId),
+          epgNameKey(c.key),
+          if (c.renamed) epgNameKey(c.name),
+        ];
 
   static final empty = EpgGuide(const []);
 
@@ -266,31 +282,44 @@ class EpgGuide {
 
   (String, List<EpgProgramme>) _match(Channel c, DateTime? now) =>
       _cache.putIfAbsent(
-        '${c.key}#${c.epgId}',
+        '${c.key}#${c.epgId}#${c.tvgId}#${c.renamed ? c.name : ''}',
         () => _lookup(c, now ?? DateTime.now()),
       );
 
   (String, List<EpgProgramme>) _lookup(Channel c, DateTime now) {
-    final keys = c.epgId.isNotEmpty
-        ? ['#${c.epgId.toLowerCase()}']
-        : [
-            if (c.tvgId.isNotEmpty) '#${c.tvgId.toLowerCase()}',
-            if (c.tvgId.isNotEmpty) epgIdKey(c.tvgId),
-            epgNameKey(c.key),
-            if (c.renamed) epgNameKey(c.name),
-          ];
+    final keys = keysOf(c);
+    (String, List<EpgProgramme>)? best;
     (String, List<EpgProgramme>)? stale;
+    // Le guide successive completano solo i giorni passati dell'archivio.
+    List<EpgProgramme> withPast(
+      List<EpgProgramme> list,
+      List<EpgProgramme> other,
+    ) {
+      final first = list.first.start;
+      final past = [
+        for (final p in other)
+          if (!p.stop.isAfter(first)) p,
+      ];
+      return past.isEmpty ? list : [...past, ...list];
+    }
+
     for (var i = 0; i < sources.length; i++) {
       for (final k in keys) {
         for (final id in _indexes[i][k] ?? const <String>[]) {
           final list = sources[i].programmes[id];
           if (list == null || list.isEmpty) continue;
-          if (list.last.stop.isAfter(now)) return (id, list);
-          stale ??= (id, list);
+          if (best != null) {
+            best = (best.$1, withPast(best.$2, list));
+          } else if (list.last.stop.isAfter(now)) {
+            best = (id, stale == null ? list : withPast(list, stale.$2));
+            if (c.archiveDays == 0) return (id, list);
+          } else {
+            stale ??= (id, list);
+          }
         }
       }
     }
-    return stale ?? ('', const []);
+    return best ?? stale ?? ('', const []);
   }
 
   /// Canali di tutte le guide (id → primo nome), per la scelta manuale.

@@ -2,6 +2,35 @@
 
 Le versioni seguono [Semantic Versioning](https://semver.org/lang/it/). Le date sono quelle di pubblicazione.
 
+## 2.6.0 (dicembre 2026)
+
+### Novità
+- **Programmi passati** (catch-up): sui canali che il fornitore permette di rivedere, nella guida Sinistra va indietro nel tempo e OK apre il programma. Si arriva fino a 7 giorni, se la guida del fornitore li contiene (epg.lat parte dal giorno prima). Nel menu del canale c'è l'elenco **Programmi passati**; nel menu del player **Ricomincia** riparte dall'inizio di quello in onda. Account Xtream e liste M3U con `catchup`.
+- **Backup automatico su Google Drive**, una volta al giorno, in un file "Backup Vista" per ogni dispositivo. Vista non vede gli altri file. L'account si collega con un codice, anche dalla TV. Chi compila Vista da sé deve usare le proprie chiavi Google (vedi README).
+- **PIN su film e serie**, per categoria. I titoli protetti spariscono da Home, ricerca e "Continua a guardare" finché non si inserisce il PIN, che si richiede ogni volta che si torna nell'app.
+- **Lingua preferita** per audio e sottotitoli, **velocità** di riproduzione per film e serie, **episodio successivo e precedente** nel menu del player.
+- "Continua a guardare" propone l'**episodio dopo** quando ne finisci uno; le registrazioni ricordano dove eri arrivato.
+- Scadenza e numero di connessioni degli account Xtream in Impostazioni, con un avviso negli ultimi 7 giorni.
+- Avviso quando esce una nuova versione di Vista.
+
+### Correzioni
+- **Telefono**: niente più audio doppio né Home sopra o dietro il video, e le barre di Android restano nascoste durante la riproduzione.
+- **TV**: il tasto Indietro del Multiview si raggiunge col telecomando.
+- Le dirette ripartono da sole quando il server chiude il flusso e quando si torna nell'app.
+- Un film interrotto dalla rete non viene più segnato come visto: si riprende dal punto giusto.
+- La guida TV si aggiorna anche con l'app sempre aperta, e dopo aver rinominato un canale.
+- Le registrazioni riprovano fino all'orario di fine se il canale non parte o cade.
+- Una lista salvata male viene riscaricata, senza bloccare l'avvio.
+- Lo user-agent personalizzato vale per tutti i flussi della lista; si leggono anche `#EXTGRP` e `#EXTVLCOPT`, e i nomi con le virgole.
+- PIN: rinominare una categoria protetta, spostare un canale o registrarlo non toglie più la protezione.
+
+### Privacy
+- I film e gli episodi M3U si salvano con un'impronta e non più con l'indirizzo, che può contenere la password: nei backup non ci sono indirizzi delle liste.
+
+### Da sapere
+- I preferiti e l'avanzamento di canali e serie M3U **con una virgola nel nome** possono andare persi: prima il nome veniva letto a metà.
+- Le registrazioni fatte prima di questa versione non sono collegate al loro canale, quindi il PIN non le protegge.
+
 ## 2.5.1 (dicembre 2026)
 
 Solo la build di release; nessuna funzione cambia rispetto alla 2.5.0.

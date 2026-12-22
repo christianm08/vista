@@ -116,7 +116,7 @@ class LiveBanner extends StatelessWidget {
                         ],
                       ),
                     ),
-                    if (!layout.compact)
+                    if (!layout.narrow)
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [

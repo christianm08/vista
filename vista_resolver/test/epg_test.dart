@@ -159,6 +159,18 @@ void main() {
     expect(indietro.programmes, isEmpty);
   });
 
+  test('rinominando il canale la guida si abbina di nuovo', () async {
+    final data = await parseXmltv(chunks(utf8.encode(
+        '<tv><channel id="x9"><display-name>Rete Nuova</display-name></channel>'
+        '<programme start="20261110180000 +0000" stop="20261110190000 +0000" '
+        'channel="x9"><title>Tg</title></programme></tv>')));
+    final guide = EpgGuide([data]);
+    final c = channel('Sconosciuto');
+    expect(guide.nowOn(c, now: now), isNull);
+    final renamed = c.copyWith(name: 'Rete Nuova', renamed: true);
+    expect(guide.nowOn(renamed, now: now)!.title, 'Tg');
+  });
+
   test('file vuoto o senza programmi', () async {
     expect((await parseXmltv(const Stream.empty())).programmes, isEmpty);
     expect(EpgGuide([EpgData.empty]).isEmpty, isTrue);

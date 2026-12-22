@@ -78,5 +78,6 @@ Catalog mergeCatalogs(List<(String idPrefix, Catalog catalog)> parts) {
       for (final (p, c) in parts)
         for (final s in c.series) s.withIdPrefix(p),
     ],
+    headers: {for (final (_, c) in parts) ...c.headers},
   );
 }

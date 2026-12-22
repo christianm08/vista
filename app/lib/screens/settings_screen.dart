@@ -4,12 +4,18 @@ import 'package:flutter/material.dart';
 
 import '../app_scope.dart';
 import '../data/backup.dart';
+import '../data/drive_backup.dart';
 import '../data/epg_store.dart';
 import '../data/parental_store.dart';
+import '../data/service_launcher.dart';
 import '../data/source_store.dart';
+import '../data/updates.dart';
 import '../data/user_store.dart';
 import '../theme.dart';
 import '../widgets/channel_dialogs.dart';
+import '../widgets/drive_link_dialog.dart';
+import '../widgets/epg_guide.dart' show hhmm;
+import '../widgets/list_titles.dart';
 import '../widgets/vista_focus.dart';
 import '../widgets/vista_list.dart';
 import '../widgets/tv_text_field.dart';
@@ -51,7 +57,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final app = AppScope.of(context);
     Map<String, dynamic>? data;
     try {
-      data = await Backup.pick();
+      data = await Backup.pick(app);
     } on FormatException catch (e) {
       if (mounted) showToast(context, e.message);
       return;
@@ -59,7 +65,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (mounted) showToast(context, 'File non letto: ${redactError(e)}');
       return;
     }
-    if (data == null || !mounted) return;
+    if (data != null) await _applyBackup(app, data);
+  }
+
+  Future<void> _applyBackup(AppScope app, Map<String, dynamic> data) async {
+    if (!mounted) return;
     final ok = await _confirm(
       'Ripristinare il backup?',
       'Preferiti, avanzamento, canali e preferenze verranno sostituiti con '
@@ -67,9 +77,114 @@ class _SettingsScreenState extends State<SettingsScreen> {
       'Ripristina',
     );
     if (!ok || !mounted) return;
+    // Il backup sostituisce anche i blocchi.
+    if (!await app.parental.unlock(context, reason: 'Inserisci il PIN.')) {
+      return;
+    }
     await Backup.restore(app, data);
     if (mounted) showToast(context, 'Backup ripristinato.');
   }
+
+  static final _drive = DriveBackup.instance;
+
+  Future<void> _connectDrive() async {
+    final app = AppScope.of(context);
+    // Per inserire il codice si passa al browser: il PIN non deve tornare.
+    final ok = await app.parental.hold(
+      () => showDialog<bool>(
+        context: context,
+        builder: (_) => DriveLinkDialog(drive: _drive),
+      ),
+    );
+    if (ok != true || !mounted) return;
+    showToast(context, 'Google Drive collegato.');
+    // Su un dispositivo nuovo di solito si vuole il backup di prima.
+    try {
+      if ((await _drive.list()).isNotEmpty) await _restoreFromDrive();
+    } on DriveException {
+      // Si può sempre ripristinare dal menu.
+    }
+    unawaited(_drive.saveIfDue(() => Backup.create(app)));
+  }
+
+  Future<void> _driveActions() async {
+    final app = AppScope.of(context);
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Backup su Google Drive'),
+        children: [
+          VistaChoice(
+            autofocus: true,
+            onTap: () => Navigator.pop(ctx, 'save'),
+            child: const Text('Salva ora'),
+          ),
+          VistaChoice(
+            onTap: () => Navigator.pop(ctx, 'restore'),
+            child: const Text('Ripristina'),
+          ),
+          VistaChoice(
+            onTap: () => Navigator.pop(ctx, 'disconnect'),
+            child: const Text('Scollega'),
+          ),
+        ],
+      ),
+    );
+    if (choice == null || !mounted) return;
+    try {
+      switch (choice) {
+        case 'save':
+          await _drive.save(Backup.create(app));
+          if (mounted) showToast(context, 'Backup salvato su Google Drive.');
+        case 'restore':
+          await _restoreFromDrive();
+        case 'disconnect':
+          await _drive.disconnect();
+          if (mounted) {
+            showToast(context, 'Scollegato. I backup restano su Google Drive.');
+          }
+      }
+    } on DriveException catch (e) {
+      if (mounted) showToast(context, e.message);
+    }
+  }
+
+  Future<void> _restoreFromDrive() async {
+    final app = AppScope.of(context);
+    final files = await _drive.list();
+    if (!mounted) return;
+    if (files.isEmpty) {
+      showToast(context, 'Su Google Drive non c\'è ancora nessun backup.');
+      return;
+    }
+    final file = await showDialog<DriveFile>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Quale backup ripristinare?'),
+        children: [
+          for (final (i, f) in files.take(6).indexed)
+            VistaChoice(
+              autofocus: i == 0,
+              onTap: () => Navigator.pop(ctx, f),
+              child: Text('${f.device} · ${_when(f.modified)}'),
+            ),
+          VistaChoice(
+            onTap: () => Navigator.pop(ctx),
+            child: const Text('Nessuno'),
+          ),
+        ],
+      ),
+    );
+    if (file == null) return;
+    try {
+      await _applyBackup(app, Backup.parse(await _drive.read(file)));
+    } on FormatException {
+      if (mounted) showToast(context, 'Questo backup non è leggibile.');
+    }
+  }
+
+  static String _when(DateTime d) =>
+      '${d.day}/${d.month}/${d.year} alle ${hhmm(d)}';
 
   Future<void> _clearCache() async {
     final ok = await _confirm(
@@ -218,6 +333,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  Future<void> _openReleases() async {
+    if (!await openLink(releasesPage) && mounted) {
+      showToast(context, 'Apri $releasesPage dal telefono o dal PC.');
+    }
+  }
+
+  Future<void> _pickLanguage({required bool audio}) async {
+    final user = AppScope.of(context).user;
+    final current = audio ? user.audioLanguage : user.subtitleLanguage;
+    final picked = await showDialog<TrackLanguage>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: Text(audio ? 'Lingua dell\'audio' : 'Lingua dei sottotitoli'),
+        children: [
+          for (final l in TrackLanguage.values)
+            VistaChoice(
+              autofocus: l == current,
+              selected: l == current,
+              onTap: () => Navigator.pop(ctx, l),
+              child: Text(l.label),
+            ),
+        ],
+      ),
+    );
+    if (picked == null) return;
+    audio ? user.setAudioLanguage(picked) : user.setSubtitleLanguage(picked);
+  }
+
   Future<void> _pickAutoRefresh() async {
     final user = AppScope.of(context).user;
     final picked = await showDialog<AutoRefresh>(
@@ -311,16 +454,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             actions: [
               if (epg.customUri.value != null)
-                // TextButton(
-                // onPressed: () => Navigator.pop(ctx, (true, null)),
-                // // child: const Text('Rimuovi link'),
-                // child: const Text('Togli il link'),
-                // ),
-                // TextButton(
-                // onPressed: () => Navigator.pop(ctx),
-                // child: const Text('Annulla'),
-                // ),
-                // FilledButton(onPressed: save, child: const Text('Salva')),
                 VistaButton.tonal(
                   label: 'Togli il link',
                   onPressed: () => Navigator.pop(ctx, (true, null)),
@@ -335,7 +468,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         },
       ),
     );
-    ctl.dispose();
+    // Niente ctl.dispose(): la finestra lo usa ancora mentre si chiude.
     if (result == null || !result.$1 || !mounted) return;
     await epg.setCustomUri(result.$2);
     if (mounted) {
@@ -422,7 +555,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (!await askPin(
       context,
       title: 'Nuovo PIN',
-      reason: 'Servirà per i canali e le categorie protetti.',
+      reason: 'Servirà per i contenuti protetti.',
       onEntered: (p) => first = p,
     )) {
       return;
@@ -442,9 +575,62 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (mounted) {
       showToast(
         context,
-        'PIN impostato. Blocca canali e categorie da Gestisci canali.',
+        'PIN impostato. Blocca i canali da Gestisci canali, film e serie da '
+        'qui.',
       );
     }
+  }
+
+  /// Sceglie le categorie di film ([movies]) o di serie protette dal PIN.
+  Future<void> _editCatalogLocks({required bool movies}) async {
+    final app = AppScope.of(context);
+    final parental = app.parental;
+    final catalog = app.library?.catalog;
+    if (catalog == null ||
+        !await parental.unlock(context, reason: 'Inserisci il PIN.') ||
+        !mounted) {
+      return;
+    }
+    final groups = {
+      if (movies)
+        for (final m in catalog.movies) m.group
+      else
+        for (final s in catalog.series) s.group,
+    }.toList();
+    final names = groupLabels(groups);
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: Text(
+          movies ? 'Film protetti dal PIN' : 'Serie protette dal PIN',
+        ),
+        children: [
+          SizedBox(
+            width: VistaSize.dialogNarrow,
+            height: VistaSize.dialogList,
+            child: ListenableBuilder(
+              listenable: parental,
+              builder: (_, _) => ListView.builder(
+                itemCount: groups.length,
+                itemBuilder: (_, i) {
+                  final g = groups[i];
+                  final key = movies
+                      ? ParentalStore.movieGroup(g)
+                      : ParentalStore.seriesGroup(g);
+                  final locked = parental.lockedCatalog.contains(key);
+                  return VistaChoice(
+                    autofocus: i == 0,
+                    selected: locked,
+                    onTap: () => parental.setCatalogLocked(key, !locked),
+                    child: Text(names[g] ?? g),
+                  );
+                },
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<bool> _confirm(String title, String body, String action) async {
@@ -454,15 +640,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
         title: Text(title),
         content: body.isEmpty ? null : Text(body),
         actions: [
-          // TextButton(
-          // onPressed: () => Navigator.pop(ctx, false),
-          // child: const Text('Annulla'),
-          // ),
-          // FilledButton(
-          // autofocus: true,
-          // onPressed: () => Navigator.pop(ctx, true),
-          // child: Text(action),
-          // ),
           VistaButton.tonal(
             label: 'Annulla',
             onPressed: () => Navigator.pop(ctx, false),
@@ -519,19 +696,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 children: [
                   const _Header('Fonti'),
                   for (final (i, src) in (lib?.sources ?? const []).indexed)
-                    _Tile(
-                      icon: src is XtreamSource
-                          ? Icons.dns_rounded
-                          : Icons.playlist_play_rounded,
-                      title: src.displayName,
-                      subtitle: [
-                        src is XtreamSource ? 'Account Xtream' : 'Lista M3U',
-                        if (src.name.isNotEmpty) src.label,
-                        if (src.userAgent.isNotEmpty)
-                          'user-agent personalizzato',
-                      ].join(' · '),
-                      autofocus: i == 0,
-                      onTap: () => _sourceActions(src),
+                    FutureBuilder(
+                      future: app.store.account(src),
+                      builder: (context, account) => _Tile(
+                        icon: src is XtreamSource
+                            ? Icons.dns_rounded
+                            : Icons.playlist_play_rounded,
+                        title: src.displayName,
+                        subtitle: [
+                          src is XtreamSource ? 'Account Xtream' : 'Lista M3U',
+                          if (src.name.isNotEmpty) src.label,
+                          if (account.data?.expiresAt case final at?)
+                            expiryNotice(at, DateTime.now()) ??
+                                'scade il ${at.day}/${at.month}/${at.year}',
+                          if (account.data?.maxConnections case final n?
+                              when n > 0)
+                            plural(
+                              n,
+                              'connessione alla volta',
+                              'connessioni insieme',
+                            ),
+                          if (src.userAgent.isNotEmpty)
+                            'user-agent personalizzato',
+                        ].join(' · '),
+                        autofocus: i == 0,
+                        onTap: () => _sourceActions(src),
+                      ),
                     ),
                   _Tile(
                     icon: Icons.refresh_rounded,
@@ -582,6 +772,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                     ),
                   ),
+                  const _Header('Riproduzione'),
+                  for (final audio in [true, false])
+                    ListenableBuilder(
+                      listenable: app.user,
+                      builder: (context, _) => _Tile(
+                        icon: audio
+                            ? Icons.record_voice_over_outlined
+                            : Icons.subtitles_outlined,
+                        title: audio
+                            ? 'Lingua dell\'audio'
+                            : 'Lingua dei sottotitoli',
+                        subtitle:
+                            '${(audio ? app.user.audioLanguage : app.user.subtitleLanguage).label}. '
+                            'Vale quando il video ne ha più di una.',
+                        onTap: () => _pickLanguage(audio: audio),
+                      ),
+                    ),
                   const _Header('TV in diretta'),
                   _Tile(
                     icon: Icons.tune_rounded,
@@ -681,6 +888,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         'dispositivo.',
                     onTap: _restoreBackup,
                   ),
+                  if (_drive.available)
+                    ListenableBuilder(
+                      listenable: _drive,
+                      builder: (context, _) => _Tile(
+                        icon: Icons.cloud_upload_outlined,
+                        title: _drive.connected
+                            ? 'Backup su Google Drive'
+                            : 'Collega Google Drive',
+                        subtitle: !_drive.connected
+                            ? _drive.error.isNotEmpty
+                                  ? _drive.error
+                                  : 'Un backup al giorno, da solo, in una cartella '
+                                        'che vede solo Vista. Senza password né '
+                                        'indirizzi delle liste.'
+                            : [
+                                if (_drive.error.isNotEmpty) _drive.error,
+                                _drive.savedAt == null
+                                    ? 'Ancora nessun backup.'
+                                    : 'Ultimo: ${_when(_drive.savedAt!)}.',
+                              ].join(' '),
+                        onTap: _drive.connected ? _driveActions : _connectDrive,
+                      ),
+                    ),
                   FutureBuilder<int>(
                     future: _cacheSize,
                     builder: (context, size) => _Tile(
@@ -707,10 +937,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           subtitle: app.parental.enabled
                               ? '${app.parental.lockedChannels.length} canali e '
                                     '${app.parental.lockedGroups.length} categorie '
-                                    'protetti.'
-                              : 'Proteggi canali, categorie e impostazioni.',
+                                    'protetti. Si richiede ogni volta che '
+                                    'torni in Vista.'
+                              : 'Proteggi canali, film, serie e impostazioni.',
                           onTap: _editPin,
                         ),
+                        if (app.parental.enabled)
+                          for (final movies in [true, false])
+                            if (movies
+                                ? c?.movies.isNotEmpty ?? false
+                                : c?.series.isNotEmpty ?? false)
+                              _Tile(
+                                icon: movies
+                                    ? Icons.movie_outlined
+                                    : Icons.video_library_outlined,
+                                title: movies
+                                    ? 'Film protetti'
+                                    : 'Serie protette',
+                                subtitle: _lockedCount(app.parental, movies),
+                                onTap: () => _editCatalogLocks(movies: movies),
+                              ),
                         if (app.parental.enabled)
                           _Tile(
                             icon: Icons.settings_outlined,
@@ -733,9 +979,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   ),
                   const _Header('Informazioni'),
+                  if (isNewer(app.user.release, appVersion))
+                    _Tile(
+                      icon: Icons.system_update_alt_rounded,
+                      title: 'È uscita Vista ${app.user.release}',
+                      subtitle: 'Scaricala da ${releasesPage.substring(8)}',
+                      onTap: () => _openReleases(),
+                    ),
                   const _Tile(
                     icon: Icons.info_outline_rounded,
-                    title: 'Vista 2.5.1',
+                    title: 'Vista $appVersion',
                     subtitle:
                         'Vista è un lettore: non fornisce né include canali, film o liste. '
                         'Usa solo contenuti che hai il diritto di guardare.',
@@ -757,6 +1010,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 }
 
+String _lockedCount(ParentalStore parental, bool movies) {
+  final kind = movies
+      ? ParentalStore.movieGroup('')
+      : ParentalStore.seriesGroup('');
+  final n = parental.lockedCatalog.where((k) => k.startsWith(kind)).length;
+  return n == 0
+      ? 'Scegli le categorie da nascondere senza PIN.'
+      : '${plural(n, 'categoria nascosta', 'categorie nascoste')} senza PIN.';
+}
+
 /// `+1 h`, `−2 h`, `nessuna correzione`.
 String shiftLabel(Duration d) {
   final h = d.inHours;
@@ -766,102 +1029,3 @@ String shiftLabel(Duration d) {
 
 typedef _Header = VistaListHeader;
 typedef _Tile = VistaListTile;
-
-// Definizioni di prima, ora in widgets/vista_list.dart:
-// /// Titolo di una sezione dell'elenco.
-// class _Header extends StatelessWidget {
-//   const _Header(this.text);
-//   final String text;
-//
-//   @override
-//   Widget build(BuildContext context) => Padding(
-//     padding: const EdgeInsets.fromLTRB(
-//       VistaSpace.s16,
-//       VistaSpace.s32,
-//       VistaSpace.s16,
-//       VistaSpace.s8,
-//     ),
-//     child: Text(
-//       text,
-//       style: Theme.of(context).textTheme.labelLarge
-//           ?.copyWith(color: VistaColors.textSecondary),
-//     ),
-//   );
-// }
-//
-// /// Voce dell'elenco: icona, titolo e una riga di spiegazione. A riposo
-// /// niente fondo; a fuoco superficie più chiara e anello, senza scala.
-// class _Tile extends StatelessWidget {
-//   const _Tile({
-//     required this.icon,
-//     required this.title,
-//     this.subtitle = '',
-//     this.onTap,
-//     this.autofocus = false,
-//     this.trailing,
-//   });
-//
-//   final IconData icon;
-//   final String title;
-//   final String subtitle;
-//   final VoidCallback? onTap;
-//   final bool autofocus;
-//
-//   /// Al posto della freccia (es. un interruttore).
-//   final Widget? trailing;
-//
-//   @override
-//   Widget build(BuildContext context) {
-//     final t = Theme.of(context).textTheme;
-//     return Padding(
-//       padding: const EdgeInsets.only(bottom: VistaSpace.s4),
-//       child: VistaCenterOnFocus(
-//         child: VistaFocusable(
-//           autofocus: autofocus,
-//           kind: VistaFocusKind.flat,
-//           radius: VistaRadius.card,
-//           fill: VistaColors.transparent,
-//           activeFill: VistaColors.surfaceHigh,
-//           onTap: onTap ?? () {},
-//           child: Padding(
-//             padding: const EdgeInsets.symmetric(
-//               horizontal: VistaSpace.s16,
-//               vertical: VistaSpace.s12,
-//             ),
-//             child: Row(
-//               children: [
-//                 Icon(icon, color: VistaColors.textSecondary),
-//                 const SizedBox(width: VistaSpace.s16),
-//                 Expanded(
-//                   child: Column(
-//                     crossAxisAlignment: CrossAxisAlignment.start,
-//                     children: [
-//                       Text(title, style: t.titleSmall),
-//                       if (subtitle.isNotEmpty) ...[
-//                         const SizedBox(height: VistaSpace.s4),
-//                         Text(
-//                           subtitle,
-//                           style: t.bodySmall?.copyWith(
-//                             color: VistaColors.textSecondary,
-//                           ),
-//                         ),
-//                       ],
-//                     ],
-//                   ),
-//                 ),
-//                 if (trailing != null) ...[
-//                   const SizedBox(width: VistaSpace.s16),
-//                   trailing!,
-//                 ] else if (onTap != null)
-//                   const Icon(
-//                     Icons.chevron_right_rounded,
-//                     color: VistaColors.textSecondary,
-//                   ),
-//               ],
-//             ),
-//           ),
-//         ),
-//       ),
-//     );
-//   }
-// }

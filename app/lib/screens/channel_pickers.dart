@@ -3,7 +3,6 @@ import 'package:vista_resolver/vista_resolver.dart';
 
 import '../data/source_store.dart';
 import '../theme.dart';
-// import '../widgets/focus_card.dart';
 import '../widgets/tv_text_field.dart';
 import '../widgets/vista_focus.dart';
 import 'channel_admin_common.dart';
@@ -65,7 +64,6 @@ class _ChannelPickerScreenState extends State<ChannelPickerScreen> {
                       'Quale canale unire?',
                       'Diventerà parte di ${displayName(widget.exclude)}.',
                     ),
-                    // const SizedBox(height: 16),
                     const SizedBox(height: VistaSpace.s16),
                     TvTextField(controller: _search, hint: 'Cerca un canale'),
                   ],
@@ -83,7 +81,6 @@ class _ChannelPickerScreenState extends State<ChannelPickerScreen> {
                     )
                   : SliverList.separated(
                       itemCount: channels.length,
-                      // separatorBuilder: (_, _) => const SizedBox(height: 10),
                       separatorBuilder: (_, _) =>
                           const SizedBox(height: VistaSpace.s8),
                       itemBuilder: (_, i) => ChannelRow(
@@ -177,7 +174,6 @@ class _EpgPickerScreenState extends State<EpgPickerScreen> {
                         'Quale canale della guida?',
                         '${_all.length} canali nelle guide caricate.',
                       ),
-                      // const SizedBox(height: 16),
                       const SizedBox(height: VistaSpace.s16),
                       TvTextField(
                         controller: _search,
@@ -203,7 +199,6 @@ class _EpgPickerScreenState extends State<EpgPickerScreen> {
                         itemBuilder: (_, i) {
                           final MapEntry(key: id, value: name) = shown[i];
                           return VistaCenterOnFocus(
-                            // child: FocusCard(autofocus: i == 0, focusScale: 1.0, padding: ... onTap: ... child: Column(...)),
                             child: VistaFocusable(
                               autofocus: i == 0,
                               kind: VistaFocusKind.flat,

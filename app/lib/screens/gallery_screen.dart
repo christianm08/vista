@@ -55,11 +55,6 @@ class _GalleryScreenState extends State<GalleryScreen> {
   final _saved = <int>{3, 7};
 
   void _open(String what) {
-//     ScaffoldMessenger.of(context)
-//       ..hideCurrentSnackBar()
-//       ..showSnackBar(
-//         SnackBar(duration: VistaMotion.toast, content: Text('Aperto: $what')),
-//       );
     showToast(context, 'Aperto: $what');
   }
 
