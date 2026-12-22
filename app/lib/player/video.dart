@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+import '../data/user_store.dart';
+
 /// VideoController di Vista: uscita video standard di media_kit (`vo=gpu`).
 ///
 /// Non usare `vo=mediacodec_embed` su Android: dal Flutter 3.29 il thread di
@@ -34,10 +36,18 @@ const _fastProps = {
   'hdr-compute-peak': 'no',
 };
 
-Future<void> _fastRendering(Player player) async {
+Future<void> _fastRendering(Player player) => _set(player, _fastProps);
+
+/// Lingue preferite di audio e sottotitoli: da chiamare prima di aprire.
+Future<void> preferLanguages(Player player, UserStore user) => _set(player, {
+  'alang': user.audioLanguage.codes,
+  'slang': user.subtitleLanguage.codes,
+});
+
+Future<void> _set(Player player, Map<String, String> props) async {
   final p = player.platform;
   if (p is! NativePlayer) return;
-  for (final e in _fastProps.entries) {
+  for (final e in props.entries) {
     try {
       await p.setProperty(e.key, e.value);
     } catch (_) {

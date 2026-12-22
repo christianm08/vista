@@ -312,11 +312,13 @@ class _HomeScreenState extends State<HomeScreen> {
             title: _resumePreview(p).title,
             meta: [
               if (p.subtitle.isNotEmpty) p.subtitle,
-              'mancano ${formatDuration(p.duration - p.position)}',
+              p.isNext
+                  ? 'prossimo episodio'
+                  : 'mancano ${formatDuration(p.duration - p.position)}',
             ].join(' · '),
             image: p.image,
             restWidth: ww,
-            progress: p.fraction,
+            progress: p.isNext ? null : p.fraction,
             autofocus: autofocus && i == 0,
             onFocusChange: _onFocus(() => _resumePreview(p)),
             onTap: () => Nav.resume(context, p),
@@ -467,7 +469,9 @@ class _HomeScreenState extends State<HomeScreen> {
     final movie = p.key.startsWith('mv:')
         ? _moviesById[p.key.substring(3)]
         : null;
-    final left = '${formatDuration(p.duration - p.position)} rimanenti';
+    final left = p.isNext
+        ? 'Prossimo episodio'
+        : '${formatDuration(p.duration - p.position)} rimanenti';
     if (series == null && movie != null) {
       final m = _moviePreview(movie);
       return VistaPreviewData(

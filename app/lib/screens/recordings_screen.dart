@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../app_scope.dart';
 import '../data/recordings.dart';
+import '../data/user_store.dart';
 import '../theme.dart';
 import '../widgets/vista_controls.dart';
 import '../widgets/vista_list.dart';
@@ -138,7 +139,11 @@ class _RecordingsScreenState extends State<RecordingsScreen> {
     if (ok != true) return;
     try {
       await f.delete();
-      if (mounted) showToast(context, 'Registrazione cancellata.');
+      if (mounted) {
+        AppScope.of(context).user
+            .clearProgress(UserKey.recording(f.uri.pathSegments.last));
+        showToast(context, 'Registrazione cancellata.');
+      }
     } on FileSystemException {
       if (mounted) showToast(context, 'File in uso: riprova tra poco.');
     }

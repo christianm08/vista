@@ -12,6 +12,7 @@ import 'data/parental_store.dart';
 import 'data/recordings.dart';
 import 'data/source_store.dart';
 import 'data/tmdb_store.dart';
+import 'data/updates.dart';
 import 'data/user_store.dart';
 import 'data/window_mode.dart';
 import 'player/platform_player.dart';
@@ -79,10 +80,7 @@ class _VistaAppState extends State<VistaApp> with WidgetsBindingObserver {
     await service.tick(lib.catalog.live.channels, _store.headersFor);
     // Spazio finito, registrazione saltata…: lo si dice subito.
     final warning = service.takeWarning();
-    final context = _nav.currentContext;
-    if (warning != null && context != null && context.mounted) {
-      showToast(context, warning, duration: VistaMotion.toastLong);
-    }
+    if (warning != null) _toast(warning);
   }
 
   /// Ogni 20 s: i programmi con promemoria che stanno per iniziare.
@@ -139,6 +137,39 @@ class _VistaAppState extends State<VistaApp> with WidgetsBindingObserver {
     }
   }
 
+  void _toast(String text) {
+    final context = _nav.currentContext;
+    if (context != null && context.mounted) {
+      showToast(context, text, duration: VistaMotion.toastLong);
+    }
+  }
+
+  Future<void> _checkUpdate() async {
+    final version = await checkForUpdate(widget.user);
+    if (version != null) {
+      _toast('È uscita Vista $version: la trovi in Impostazioni.');
+    }
+  }
+
+  /// Abbonamenti che stanno per scadere.
+  Future<void> _checkExpiry() async {
+    final now = DateTime.now();
+    final notices = <String>[];
+    for (final s in _store.sources) {
+      final account = await _store.account(s);
+      if (expiryNotice(account?.expiresAt, now) case final n?) {
+        notices.add('L\'abbonamento di ${s.displayName} $n.');
+      }
+    }
+    if (notices.isNotEmpty) _toast(notices.join('\n'));
+  }
+
+  Future<void> _onLoaded() async {
+    unawaited(_refreshStale());
+    await _checkExpiry();
+    await _checkUpdate();
+  }
+
   /// Riscarica in silenzio le liste più vecchie di quanto scelto.
   Future<void> _refreshStale() async {
     final age = widget.user.autoRefresh.maxAge;
@@ -158,6 +189,7 @@ class _VistaAppState extends State<VistaApp> with WidgetsBindingObserver {
     _autoRefresh = Timer.periodic(const Duration(hours: 1), (_) {
       if (widget.user.autoRefresh != AutoRefresh.start) _refreshStale();
       _epg.refreshIfStale();
+      _checkUpdate();
     });
     // Su TV il focus si vede sempre, anche prima del primo tasto; su PC e
     // telefono solo usando la tastiera.
@@ -236,7 +268,7 @@ class _VistaAppState extends State<VistaApp> with WidgetsBindingObserver {
         // --dart-define=VISTA_GALLERY=true
         home: const bool.fromEnvironment('VISTA_GALLERY')
             ? const GalleryScreen()
-            : _Root(store: _store, onLoaded: _refreshStale),
+            : _Root(store: _store, onLoaded: _onLoaded),
       ),
     );
   }

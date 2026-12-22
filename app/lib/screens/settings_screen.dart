@@ -6,7 +6,9 @@ import '../app_scope.dart';
 import '../data/backup.dart';
 import '../data/epg_store.dart';
 import '../data/parental_store.dart';
+import '../data/service_launcher.dart';
 import '../data/source_store.dart';
+import '../data/updates.dart';
 import '../data/user_store.dart';
 import '../theme.dart';
 import '../widgets/channel_dialogs.dart';
@@ -221,6 +223,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
           if (mounted && !last) unawaited(app.epg.refresh());
         }
     }
+  }
+
+  Future<void> _openReleases() async {
+    if (!await openLink(releasesPage) && mounted) {
+      showToast(context, 'Apri $releasesPage dal telefono o dal PC.');
+    }
+  }
+
+  Future<void> _pickLanguage({required bool audio}) async {
+    final user = AppScope.of(context).user;
+    final current = audio ? user.audioLanguage : user.subtitleLanguage;
+    final picked = await showDialog<TrackLanguage>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: Text(audio ? 'Lingua dell\'audio' : 'Lingua dei sottotitoli'),
+        children: [
+          for (final l in TrackLanguage.values)
+            VistaChoice(
+              autofocus: l == current,
+              selected: l == current,
+              onTap: () => Navigator.pop(ctx, l),
+              child: Text(l.label),
+            ),
+        ],
+      ),
+    );
+    if (picked == null) return;
+    audio ? user.setAudioLanguage(picked) : user.setSubtitleLanguage(picked);
   }
 
   Future<void> _pickAutoRefresh() async {
@@ -558,19 +588,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 children: [
                   const _Header('Fonti'),
                   for (final (i, src) in (lib?.sources ?? const []).indexed)
-                    _Tile(
-                      icon: src is XtreamSource
-                          ? Icons.dns_rounded
-                          : Icons.playlist_play_rounded,
-                      title: src.displayName,
-                      subtitle: [
-                        src is XtreamSource ? 'Account Xtream' : 'Lista M3U',
-                        if (src.name.isNotEmpty) src.label,
-                        if (src.userAgent.isNotEmpty)
-                          'user-agent personalizzato',
-                      ].join(' · '),
-                      autofocus: i == 0,
-                      onTap: () => _sourceActions(src),
+                    FutureBuilder(
+                      future: app.store.account(src),
+                      builder: (context, account) => _Tile(
+                        icon: src is XtreamSource
+                            ? Icons.dns_rounded
+                            : Icons.playlist_play_rounded,
+                        title: src.displayName,
+                        subtitle: [
+                          src is XtreamSource ? 'Account Xtream' : 'Lista M3U',
+                          if (src.name.isNotEmpty) src.label,
+                          if (account.data?.expiresAt case final at?)
+                            expiryNotice(at, DateTime.now()) ??
+                                'scade il ${at.day}/${at.month}/${at.year}',
+                          if (account.data?.maxConnections case final n?
+                              when n > 0)
+                            plural(
+                              n,
+                              'connessione alla volta',
+                              'connessioni insieme',
+                            ),
+                          if (src.userAgent.isNotEmpty)
+                            'user-agent personalizzato',
+                        ].join(' · '),
+                        autofocus: i == 0,
+                        onTap: () => _sourceActions(src),
+                      ),
                     ),
                   _Tile(
                     icon: Icons.refresh_rounded,
@@ -621,6 +664,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                     ),
                   ),
+                  const _Header('Riproduzione'),
+                  for (final audio in [true, false])
+                    ListenableBuilder(
+                      listenable: app.user,
+                      builder: (context, _) => _Tile(
+                        icon: audio
+                            ? Icons.record_voice_over_outlined
+                            : Icons.subtitles_outlined,
+                        title: audio
+                            ? 'Lingua dell\'audio'
+                            : 'Lingua dei sottotitoli',
+                        subtitle:
+                            '${(audio ? app.user.audioLanguage : app.user.subtitleLanguage).label}. '
+                            'Vale quando il video ne ha più di una.',
+                        onTap: () => _pickLanguage(audio: audio),
+                      ),
+                    ),
                   const _Header('TV in diretta'),
                   _Tile(
                     icon: Icons.tune_rounded,
@@ -788,9 +848,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   ),
                   const _Header('Informazioni'),
+                  if (isNewer(app.user.release, appVersion))
+                    _Tile(
+                      icon: Icons.system_update_alt_rounded,
+                      title: 'È uscita Vista ${app.user.release}',
+                      subtitle: 'Scaricala da ${releasesPage.substring(8)}',
+                      onTap: () => _openReleases(),
+                    ),
                   const _Tile(
                     icon: Icons.info_outline_rounded,
-                    title: 'Vista 2.5.1',
+                    title: 'Vista $appVersion',
                     subtitle:
                         'Vista è un lettore: non fornisce né include canali, film o liste. '
                         'Usa solo contenuti che hai il diritto di guardare.',

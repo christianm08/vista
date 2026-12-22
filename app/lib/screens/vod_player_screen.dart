@@ -125,13 +125,47 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
       ),
       notify: force,
     );
+    // Finito un episodio, "Continua a guardare" propone il successivo.
+    if (!_hasNext || !(user.progressOf(key)?.finished ?? false)) return;
+    final next = widget.items[_index + 1];
+    if (next.key == null) return;
+    user.saveProgress(
+      WatchProgress(
+        key: next.key!,
+        position: Duration.zero,
+        duration: Duration.zero,
+        // Dopo quello appena finito: è lui il prossimo della serie.
+        updatedAt: now.add(const Duration(seconds: 1)),
+        title: next.title,
+        subtitle: next.subtitle,
+        image: next.image,
+        seriesId: next.seriesId,
+        isNext: true,
+      ),
+      notify: force,
+    );
+  }
+
+  static const _rates = [0.75, 1.0, 1.25, 1.5, 2.0];
+  double _rate = 1;
+
+  void _setRate(double r) {
+    _player.setRate(r);
+    _closeOptions();
+    setState(() => _rate = r);
+  }
+
+  void _goTo(int i) {
+    _closeOptions();
+    _openAt(i);
   }
 
   @override
   void initState() {
     super.initState();
     _exitVideo = PlayerPlatform.enterVideo();
-    _user = AppScope.of(context).user;
+    final user = _user = AppScope.of(context).user;
+    preferLanguages(_player, user);
     PlayerPlatform.setAutoPip(true);
     PlayerPlatform.pip.addListener(_onPip);
     PlayerPlatform.canPip().then((v) {
@@ -483,6 +517,22 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
                       title: _item.title,
                       sections: _options
                           ? [
+                              PlayerOptionSection('Episodi', [
+                                if (_hasNext)
+                                  PlayerOption(
+                                    icon: Icons.skip_next_rounded,
+                                    label: 'Episodio successivo',
+                                    detail: widget.items[_index + 1].subtitle,
+                                    onTap: () => _goTo(_index + 1),
+                                  ),
+                                if (_index > 0)
+                                  PlayerOption(
+                                    icon: Icons.skip_previous_rounded,
+                                    label: 'Episodio precedente',
+                                    detail: widget.items[_index - 1].subtitle,
+                                    onTap: () => _goTo(_index - 1),
+                                  ),
+                              ]),
                               ...trackSections(
                                 _player,
                                 _tracks,
@@ -491,6 +541,16 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
                               ),
                               if (_user case final u?)
                                 pictureSection(u, onPicked: _closeOptions),
+                              PlayerOptionSection('Velocità', [
+                                for (final r in _rates)
+                                  PlayerOption(
+                                    label: r == 1
+                                        ? 'Normale'
+                                        : '${'$r'.replaceFirst('.0', '').replaceFirst('.', ',')}×',
+                                    selected: r == _rate,
+                                    onTap: () => _setRate(r),
+                                  ),
+                              ]),
                               PlayerOptionSection('Altro', [
                                 if (_canPip)
                                   PlayerOption(

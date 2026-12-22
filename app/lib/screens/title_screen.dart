@@ -394,7 +394,7 @@ class _TitleScreenState extends State<TitleScreen> {
               meta: _episodeMeta(e, p),
               image: e.image.isNotEmpty ? e.image : fallback,
               restWidth: w,
-              progress: p?.fraction,
+              progress: p == null || p.isNext ? null : p.fraction,
               onTap: () => Nav.playEpisodes(context, widget.series!, eps, e),
             );
           },

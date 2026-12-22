@@ -160,6 +160,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _guide = AppScope.of(context).epg.guide..addListener(_redraw);
     _user = AppScope.of(context).user;
     _user.addListener(_onUserChanged);
+    preferLanguages(_player, _user);
     _userSeen = Object.hash(_user.picture, _user.favorites.length);
     PlayerPlatform.setAutoPip(true);
     PlayerPlatform.pip.addListener(_onPip);

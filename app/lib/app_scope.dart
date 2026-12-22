@@ -235,11 +235,21 @@ abstract final class Nav {
         ? app.parental.isLocked(c)
         : app.parental.lockedChannels.contains(key);
     final title = RecordingService.label(f);
+    final progress = UserKey.recording(f.uri.pathSegments.last);
+    final saved = app.user.progressOf(progress);
     if (!await _allowed(context, locked, title) || !context.mounted) return;
     return _push(
       context,
       VodPlayerScreen(
-        items: [VodItem(title: title, subtitle: 'Registrazione', url: f.path)],
+        items: [
+          VodItem(
+            key: progress,
+            title: title,
+            subtitle: 'Registrazione',
+            url: f.path,
+            startAt: saved != null && saved.resumable ? saved.position : null,
+          ),
+        ],
       ),
       locked: locked,
     );

@@ -517,6 +517,21 @@ class SourceStore {
     );
   }
 
+  final _accounts = <String, XtreamAccount>{};
+
+  /// Scadenza e connessioni di un account Xtream, chieste una volta per
+  /// sessione. `null` per le liste M3U o se il server non risponde.
+  Future<XtreamAccount?> account(VistaSource s) async {
+    if (s is! XtreamSource) return null;
+    try {
+      return _accounts[s.id] ??= await _xtream(
+        XtreamClient(s.credentials, (u) => _get(u, s.userAgent)).login,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Scarica di nuovo i contenuti di una fonte.
   Future<Library> refresh(VistaSource source) async {
     await _download(source);
