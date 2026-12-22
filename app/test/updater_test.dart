@@ -112,6 +112,7 @@ void main() {
     tester,
   ) async {
     var online = false;
+    var broken = false;
     await http.runWithClient(
       () async {
         await tester.pumpWidget(
@@ -123,13 +124,17 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('GitHub non è raggiungibile.'), findsOneWidget);
         expect(find.text('Apri la pagina'), findsOneWidget);
-        online = true;
+        online = broken = true;
+        await tester.tap(find.text('Riprova'));
+        await tester.pumpAndSettle();
+        expect(find.text('Aggiornamento non riuscito.'), findsOneWidget);
+        broken = false;
         await tester.tap(find.text('Riprova'));
         await tester.pumpAndSettle();
       },
       () => MockClient((_) async {
         if (!online) throw const SocketException('no');
-        return http.Response(jsonEncode(release()), 200);
+        return http.Response(broken ? '<html>' : jsonEncode(release()), 200);
       }),
     );
     expect(find.text('Aggiorna a Vista 99.0.0'), findsOneWidget);
@@ -174,10 +179,17 @@ void main() {
       await Updater.stageWindows(zip, app);
     }
 
-    Future<void> swapped() async {
+    Future<void> swapped({
+      int? waitFor,
+      Duration wait = const Duration(minutes: 1),
+    }) async {
       // Un processo già chiuso: lo scambio parte subito.
-      final p = await Process.run('cmd', ['/c', 'exit']);
-      await Updater.swapWindows(app, waitFor: p.pid);
+      final closed = await Process.run('cmd', ['/c', 'exit']);
+      await Updater.swapWindows(
+        app,
+        waitFor: waitFor ?? closed.pid,
+        wait: wait,
+      );
       for (var i = 0; i < 100; i++) {
         if (!Directory('${app.path}\\.vista-new').existsSync() &&
             !Directory('${app.path}\\.vista-old').existsSync()) {
@@ -216,6 +228,19 @@ void main() {
       expect(at('data\\app.so').readAsStringSync(), 'vecchio');
       expect(at('nuova.dll').existsSync(), isFalse);
       expect(at('vista.exe').existsSync(), isTrue);
+    });
+
+    test('se Vista è ancora aperta non tocca niente', () async {
+      await stage();
+      final open = await Process.start('ping', ['-n', '60', '127.0.0.1']);
+      try {
+        await swapped(waitFor: open.pid, wait: const Duration(seconds: 1));
+      } finally {
+        open.kill();
+        await open.exitCode;
+      }
+      expect(at('data\\app.so').readAsStringSync(), 'vecchio');
+      expect(at('nuova.dll').existsSync(), isFalse);
     });
 
     test('uno zip che non è Vista non tocca niente', () async {

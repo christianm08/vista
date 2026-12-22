@@ -230,7 +230,11 @@ abstract final class Updater {
 
   /// Avvia lo scambio dei file, che parte quando il processo [waitFor] si è
   /// chiuso. Torna solo quando è pronto: altrimenti Vista non deve chiudersi.
-  static Future<void> swapWindows(Directory app, {required int waitFor}) async {
+  static Future<void> swapWindows(
+    Directory app, {
+    required int waitFor,
+    Duration wait = const Duration(minutes: 1),
+  }) async {
     final ready = Directory('${app.path}\\$_old');
     try {
       if (await ready.exists()) await ready.delete(recursive: true);
@@ -240,7 +244,11 @@ abstract final class Updater {
         '${Platform.environment['SystemRoot']}\\System32\\'
         'WindowsPowerShell\\v1.0\\powershell.exe',
         ['-NoProfile', '-NonInteractive', '-Command', _swap],
-        environment: {'VISTA_DIR': app.path, 'VISTA_PID': '$waitFor'},
+        environment: {
+          'VISTA_DIR': app.path,
+          'VISTA_PID': '$waitFor',
+          'VISTA_WAIT': '${wait.inSeconds}',
+        },
         workingDirectory: Directory.systemTemp.path,
       );
       for (var i = 0; i < 100; i++) {
@@ -259,15 +267,20 @@ abstract final class Updater {
   }
 
   /// Solo spostamenti dentro la stessa cartella: se uno fallisce si rimette
-  /// tutto com'era. Tocca solo i file che fanno parte di Vista. In ogni caso
-  /// riapre l'app.
+  /// tutto com'era. Tocca solo i file che fanno parte di Vista, poi la riapre.
+  /// Se Vista non si è chiusa non fa niente: Windows lascerebbe spostare anche
+  /// i file in uso.
   static const _swap = r'''
 $ErrorActionPreference = 'Stop'
 $app = $env:VISTA_DIR
 $new = Join-Path $app '.vista-new'
 $old = Join-Path $app '.vista-old'
 New-Item -ItemType Directory $old | Out-Null
-Wait-Process -Id $env:VISTA_PID -Timeout 60 -ErrorAction SilentlyContinue
+Wait-Process -Id $env:VISTA_PID -Timeout $env:VISTA_WAIT -ErrorAction SilentlyContinue
+if (Get-Process -Id $env:VISTA_PID -ErrorAction SilentlyContinue) {
+  Remove-Item -LiteralPath $new, $old -Recurse -Force -ErrorAction SilentlyContinue
+  exit
+}
 $moved = @()
 $added = @()
 function Move-Safe($from, $to) {

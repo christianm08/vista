@@ -41,10 +41,12 @@ class _UpdateDialogState extends State<UpdateDialog> {
     try {
       final next = await action();
       if (mounted && next != null) setState(() => _step = next);
-    } on UpdateException catch (e) {
+    } catch (e) {
       if (mounted) {
         setState(() {
-          _error = e.message;
+          _error = e is UpdateException
+              ? e.message
+              : 'Aggiornamento non riuscito.';
           _step = _Step.failed;
         });
       }
