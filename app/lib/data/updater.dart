@@ -19,13 +19,16 @@ class UpdateException implements Exception {
 
 /// Il file di una nuova versione per questo dispositivo.
 class UpdateFile {
-  const UpdateFile(this.version, this.url, this.size, this.sha256);
+  UpdateFile(this.version, this.url, this.size, this.sha256);
   final String version;
   final Uri url;
   final int size;
 
   /// L'impronta calcolata da GitHub.
   final String sha256;
+
+  /// Le novità dalla versione installata; vuote se non si riesce a leggerle.
+  String news = '';
 }
 
 /// Aggiorna Vista da dentro l'app: scarica il file della release, ne controlla
@@ -49,10 +52,21 @@ abstract final class Updater {
     if (res.statusCode != 200) {
       throw UpdateException('GitHub non risponde (errore ${res.statusCode}).');
     }
-    return pick(
+    final update = pick(
       jsonDecode(utf8.decode(res.bodyBytes)),
       Platform.isWindows ? '-windows-x64.zip' : '-android.apk',
     );
+    try {
+      final log = await http
+          .get(changelogAt('v${update.version}'))
+          .timeout(_timeout);
+      if (log.statusCode == 200) {
+        update.news = newsUpTo(update.version, utf8.decode(log.bodyBytes));
+      }
+    } catch (_) {
+      // Si può aggiornare anche senza sapere cosa cambia.
+    }
+    return update;
   }
 
   /// Il file della release che finisce per [suffix]. Senza impronta, o fuori

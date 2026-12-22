@@ -58,7 +58,7 @@ sui servizi si inserisce la propria in Impostazioni › I miei servizi.
 - **Controllo genitori**: PIN su canali, film, serie, categorie e impostazioni; si richiede ogni volta che si torna nell'app.
 
 ### Impostazioni
-- **Aggiornamento da dentro l'app** quando esce una nuova versione, anche dalla TV (Impostazioni › Informazioni).
+- **Aggiornamento da dentro l'app** quando esce una nuova versione, anche dalla TV: una finestra mostra le novità e il pulsante Aggiorna.
 - **Backup e ripristino** in un file o, da solo ogni giorno, su **Google Drive** (preferiti, avanzamento, canali, preferenze; senza password, chiavi né indirizzi delle liste).
 - **Scadenza** dell'abbonamento Xtream, **lingua preferita** di audio e sottotitoli, avviso di nuove versioni.
 - **Svuota cache** (locandine, loghi e guide salvati).

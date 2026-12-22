@@ -23,6 +23,7 @@ import 'screens/gallery_screen.dart';
 import 'screens/import_screen.dart';
 import 'screens/shell.dart';
 import 'theme.dart';
+import 'widgets/update_dialog.dart';
 import 'widgets/vista_controls.dart';
 import 'widgets/vista_focus.dart';
 
@@ -149,10 +150,20 @@ class _VistaAppState extends State<VistaApp> with WidgetsBindingObserver {
   }
 
   Future<void> _checkUpdate({bool atStart = false}) async {
-    final version = await checkForUpdate(widget.user, atStart: atStart);
-    if (version != null) {
-      _toast('È uscita Vista $version: la trovi in Impostazioni.');
+    if (await checkForUpdate(widget.user, atStart: atStart) == null) return;
+    final UpdateFile update;
+    try {
+      update = await Updater.find();
+    } catch (_) {
+      return; // Resta la voce nelle Impostazioni.
     }
+    final context = _nav.currentContext;
+    // Mai sopra un video o un'altra finestra: si riprova entro un'ora.
+    if (context == null || !context.mounted || _nav.currentState!.canPop()) {
+      return;
+    }
+    widget.user.setAnnouncedRelease(update.version);
+    unawaited(UpdateDialog.show(context, widget.user, update));
   }
 
   /// Abbonamenti che stanno per scadere.
@@ -171,8 +182,9 @@ class _VistaAppState extends State<VistaApp> with WidgetsBindingObserver {
   Future<void> _onLoaded() async {
     unawaited(_refreshStale());
     unawaited(Updater.clean());
+    // Subito, prima che si apra un video.
+    unawaited(_checkUpdate(atStart: true));
     await _checkExpiry();
-    await _checkUpdate(atStart: true);
     await _backup();
   }
 

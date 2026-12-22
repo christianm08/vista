@@ -333,13 +333,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  Future<void> _update() => showDialog<void>(
-    context: context,
-    // Un tocco fuori non deve fermare il download.
-    barrierDismissible: false,
-    builder: (_) => UpdateDialog(beforeExit: AppScope.of(context).user.flush),
-  );
-
   Future<void> _pickLanguage({required bool audio}) async {
     final user = AppScope.of(context).user;
     final current = audio ? user.audioLanguage : user.subtitleLanguage;
@@ -984,8 +977,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     _Tile(
                       icon: Icons.system_update_alt_rounded,
                       title: 'È uscita Vista ${app.user.release}',
-                      subtitle: 'Aggiorna senza perdere liste e preferiti.',
-                      onTap: _update,
+                      subtitle: 'Leggi le novità e aggiorna.',
+                      onTap: () => UpdateDialog.show(context, app.user),
                     ),
                   const _Tile(
                     icon: Icons.info_outline_rounded,

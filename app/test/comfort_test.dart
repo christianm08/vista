@@ -61,9 +61,11 @@ void main() {
     await http.runWithClient(
       () async {
         expect(await checkForUpdate(user), '99.0.0');
-        expect(await checkForUpdate(user), isNull);
+        // Finché non la si è mostrata (es. c'era un video) resta da annunciare.
+        expect(await checkForUpdate(user), '99.0.0');
         expect(requests, 1);
-        // All'avvio si richiede sempre, ma l'avviso è già stato dato.
+        user.setAnnouncedRelease('99.0.0');
+        expect(await checkForUpdate(user), isNull);
         expect(await checkForUpdate(user, atStart: true), isNull);
         expect(user.release, '99.0.0');
       },
@@ -73,6 +75,23 @@ void main() {
       }),
     );
     expect(requests, 2);
+  });
+
+  test('novità: solo le versioni fra quella installata e la nuova', () {
+    const log =
+        '# Changelog\n\nIntro.\n\n## 99.1.0 (futura)\n- no\n\n'
+        '## 99.0.0 (oggi)\n\n### Novità\n- **A**: b\n\n## 98.0.0 (ieri)\n- c\n\n'
+        '## $appVersion (installata)\n- no\n\n## 1.0.0 (prima)\n- no\n';
+    expect(
+      newsUpTo('99.0.0', log),
+      '## 99.0.0 (oggi)\n\n### Novità\n- **A**: b\n\n## 98.0.0 (ieri)\n- c',
+    );
+    expect(newsUpTo('99.0.0', 'altro'), '');
+    // Il changelog vero segue questo formato.
+    expect(
+      File('../CHANGELOG.md').readAsStringSync(),
+      contains('\n## $appVersion ('),
+    );
   });
 
   test('avviso di scadenza negli ultimi 7 giorni', () {

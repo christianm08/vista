@@ -2,6 +2,11 @@
 
 Le versioni seguono [Semantic Versioning](https://semver.org/lang/it/). Le date sono quelle di pubblicazione.
 
+## 2.8.0 (non ancora pubblicata)
+
+### Novità
+- Quando esce una nuova versione, all'avvio si apre una **finestra con le novità** e il pulsante **Aggiorna**, al posto dell'avviso in basso. Si apre una volta per versione e mai sopra un video; poi resta in Impostazioni › Informazioni.
+
 ## 2.7.1 (dicembre 2026)
 
 ### Migliorato
