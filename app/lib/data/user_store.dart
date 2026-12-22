@@ -452,7 +452,9 @@ class UserStore extends ChangeNotifier {
       await tmp.writeAsString(data, flush: true);
       await tmp.rename(f.path);
     } on FileSystemException catch (e) {
-      debugPrint('Vista: salvataggio dati utente non riuscito: ${e.message}');
+      if (kDebugMode) {
+        debugPrint('Vista: salvataggio dati utente non riuscito: ${e.message}');
+      }
     }
   }
 

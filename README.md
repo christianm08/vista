@@ -134,6 +134,15 @@ flutter build apk --release --obfuscate --split-debug-info=<cartella-simboli>
 
 La cartella dei simboli serve a leggere gli errori di una build offuscata: va tenuta fuori dal repository.
 
+**File da pubblicare.** Si preparano sempre e solo così (non pubblica niente):
+
+```powershell
+pwsh app/tool/release.ps1
+```
+
+Lo script esegue analisi e test, compila Android e Windows in release e si ferma se trova un APK di debug,
+firmato con la chiave di debug o con librerie x86, file di debug o modifiche non salvate in un commit.
+
 **Firma dell'APK.** La build di release si firma con una chiave propria, che non va mai nel repository:
 si crea un keystore con `keytool -genkeypair -keystore vista-release.jks -alias vista -keyalg RSA -keysize 4096 -validity 10000`
 e si scrive `app/android/key.properties` (già ignorato da git) con `storeFile`, `storePassword`, `keyAlias`, `keyPassword`.

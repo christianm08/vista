@@ -65,6 +65,11 @@ android {
 androidComponents {
     onVariants(selector().withBuildType("release")) {
         it.packaging.jniLibs.excludes.addAll("lib/x86/**", "lib/x86_64/**")
+        // Diagnosi di Kotlin, inutile a chi usa l'app.
+        it.packaging.resources.excludes.addAll(
+            "DebugProbesKt.bin",
+            "kotlin-tooling-metadata.json",
+        )
     }
 }
 
