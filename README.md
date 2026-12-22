@@ -17,12 +17,12 @@
 
 ## Scaricare
 
-Ultima versione: **2.6.0**, nella pagina [Releases](https://github.com/christianm08/vista/releases). Le novità di ogni versione sono nel [changelog](CHANGELOG.md).
+Ultima versione: **2.7.0**, nella pagina [Releases](https://github.com/christianm08/vista/releases). Le novità di ogni versione sono nel [changelog](CHANGELOG.md).
 
-- **Windows**: scaricare `Vista-2.6.0-windows-x64.zip`, estrarlo in una cartella e avviare `vista.exe`.
+- **Windows**: scaricare `Vista-2.7.0-windows-x64.zip`, estrarlo in una cartella e avviare `vista.exe`.
   L'app non è firmata: Windows SmartScreen può chiedere conferma al primo avvio.
   Se non si apre, installare [Microsoft Visual C++](https://aka.ms/vs/17/release/vc_redist.x64.exe).
-- **Android, Android TV e Google TV**: scaricare `Vista-2.6.0-android.apk` e installarlo
+- **Android, Android TV e Google TV**: scaricare `Vista-2.7.0-android.apk` e installarlo
   (bisogna consentire l'installazione da origini sconosciute).
 
 Le versioni pubblicate non contengono la chiave TMDB: per la sezione Scopri e la disponibilità
