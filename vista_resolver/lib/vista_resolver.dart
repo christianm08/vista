@@ -7,6 +7,7 @@ library;
 export 'src/channel_prefs.dart';
 export 'src/classify.dart';
 export 'src/epg.dart';
+export 'src/fingerprint.dart';
 export 'src/logos.dart';
 export 'src/m3u_parser.dart';
 export 'src/merge.dart';

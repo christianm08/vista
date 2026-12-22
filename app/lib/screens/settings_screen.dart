@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../app_scope.dart';
 import '../data/backup.dart';
+import '../data/drive_backup.dart';
 import '../data/epg_store.dart';
 import '../data/parental_store.dart';
 import '../data/service_launcher.dart';
@@ -12,6 +13,8 @@ import '../data/updates.dart';
 import '../data/user_store.dart';
 import '../theme.dart';
 import '../widgets/channel_dialogs.dart';
+import '../widgets/drive_link_dialog.dart';
+import '../widgets/epg_guide.dart' show hhmm;
 import '../widgets/list_titles.dart';
 import '../widgets/vista_focus.dart';
 import '../widgets/vista_list.dart';
@@ -62,7 +65,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (mounted) showToast(context, 'File non letto: ${redactError(e)}');
       return;
     }
-    if (data == null || !mounted) return;
+    if (data != null) await _applyBackup(app, data);
+  }
+
+  Future<void> _applyBackup(AppScope app, Map<String, dynamic> data) async {
+    if (!mounted) return;
     final ok = await _confirm(
       'Ripristinare il backup?',
       'Preferiti, avanzamento, canali e preferenze verranno sostituiti con '
@@ -77,6 +84,107 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await Backup.restore(app, data);
     if (mounted) showToast(context, 'Backup ripristinato.');
   }
+
+  static final _drive = DriveBackup.instance;
+
+  Future<void> _connectDrive() async {
+    final app = AppScope.of(context);
+    // Per inserire il codice si passa al browser: il PIN non deve tornare.
+    final ok = await app.parental.hold(
+      () => showDialog<bool>(
+        context: context,
+        builder: (_) => DriveLinkDialog(drive: _drive),
+      ),
+    );
+    if (ok != true || !mounted) return;
+    showToast(context, 'Google Drive collegato.');
+    // Su un dispositivo nuovo di solito si vuole il backup di prima.
+    try {
+      if ((await _drive.list()).isNotEmpty) await _restoreFromDrive();
+    } on DriveException {
+      // Si può sempre ripristinare dal menu.
+    }
+    unawaited(_drive.saveIfDue(() => Backup.create(app)));
+  }
+
+  Future<void> _driveActions() async {
+    final app = AppScope.of(context);
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Backup su Google Drive'),
+        children: [
+          VistaChoice(
+            autofocus: true,
+            onTap: () => Navigator.pop(ctx, 'save'),
+            child: const Text('Salva ora'),
+          ),
+          VistaChoice(
+            onTap: () => Navigator.pop(ctx, 'restore'),
+            child: const Text('Ripristina'),
+          ),
+          VistaChoice(
+            onTap: () => Navigator.pop(ctx, 'disconnect'),
+            child: const Text('Scollega'),
+          ),
+        ],
+      ),
+    );
+    if (choice == null || !mounted) return;
+    try {
+      switch (choice) {
+        case 'save':
+          await _drive.save(Backup.create(app));
+          if (mounted) showToast(context, 'Backup salvato su Google Drive.');
+        case 'restore':
+          await _restoreFromDrive();
+        case 'disconnect':
+          await _drive.disconnect();
+          if (mounted) {
+            showToast(context, 'Scollegato. I backup restano su Google Drive.');
+          }
+      }
+    } on DriveException catch (e) {
+      if (mounted) showToast(context, e.message);
+    }
+  }
+
+  Future<void> _restoreFromDrive() async {
+    final app = AppScope.of(context);
+    final files = await _drive.list();
+    if (!mounted) return;
+    if (files.isEmpty) {
+      showToast(context, 'Su Google Drive non c\'è ancora nessun backup.');
+      return;
+    }
+    final file = await showDialog<DriveFile>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Quale backup ripristinare?'),
+        children: [
+          for (final (i, f) in files.take(6).indexed)
+            VistaChoice(
+              autofocus: i == 0,
+              onTap: () => Navigator.pop(ctx, f),
+              child: Text('${f.device} · ${_when(f.modified)}'),
+            ),
+          VistaChoice(
+            onTap: () => Navigator.pop(ctx),
+            child: const Text('Nessuno'),
+          ),
+        ],
+      ),
+    );
+    if (file == null) return;
+    try {
+      await _applyBackup(app, Backup.parse(await _drive.read(file)));
+    } on FormatException {
+      if (mounted) showToast(context, 'Questo backup non è leggibile.');
+    }
+  }
+
+  static String _when(DateTime d) =>
+      '${d.day}/${d.month}/${d.year} alle ${hhmm(d)}';
 
   Future<void> _clearCache() async {
     final ok = await _confirm(
@@ -780,6 +888,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         'dispositivo.',
                     onTap: _restoreBackup,
                   ),
+                  if (_drive.available)
+                    ListenableBuilder(
+                      listenable: _drive,
+                      builder: (context, _) => _Tile(
+                        icon: Icons.cloud_upload_outlined,
+                        title: _drive.connected
+                            ? 'Backup su Google Drive'
+                            : 'Collega Google Drive',
+                        subtitle: !_drive.connected
+                            ? 'Un backup al giorno, da solo, in una cartella '
+                                  'che vede solo Vista. Senza password né '
+                                  'indirizzi delle liste.'
+                            : [
+                                if (_drive.error.isNotEmpty) _drive.error,
+                                _drive.savedAt == null
+                                    ? 'Ancora nessun backup.'
+                                    : 'Ultimo: ${_when(_drive.savedAt!)}.',
+                              ].join(' '),
+                        onTap: _drive.connected ? _driveActions : _connectDrive,
+                      ),
+                    ),
                   FutureBuilder<int>(
                     future: _cacheSize,
                     builder: (context, size) => _Tile(

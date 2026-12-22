@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:vista_resolver/vista_resolver.dart' show fingerprint;
 
 /// Chiavi degli elementi salvati: un prefisso per tipo.
 abstract final class UserKey {
@@ -11,6 +12,20 @@ abstract final class UserKey {
   static String movie(String id) => 'mv:$id';
   static String series(String id) => 'sr:$id';
   static String episode(String id) => 'ep:$id';
+
+  /// Prima l'ID dei film e degli episodi delle liste M3U era il loro
+  /// indirizzo, che può avere la password: ora è un'impronta. Converte le
+  /// chiavi salvate.
+  static String migrated(String key) {
+    final m = _withAddress.firstMatch(key);
+    return m == null ? key : '${m[1]}${fingerprint(m[2]!)}';
+  }
+
+  static final _withAddress = RegExp(
+    r'^((?:mv|ep):(?:[0-9a-f]+~)?)([a-z][a-z0-9+.-]*://.*)$',
+    caseSensitive: false,
+  );
+
   static String recording(String file) => 'rec:$file';
 }
 
@@ -74,7 +89,7 @@ class WatchProgress {
     if (key is! String) return null;
     int ms(Object? v) => v is int ? v : 0;
     return WatchProgress(
-      key: key,
+      key: UserKey.migrated(key),
       position: Duration(milliseconds: ms(j['p'])),
       duration: Duration(milliseconds: ms(j['d'])),
       updatedAt: DateTime.fromMillisecondsSinceEpoch(ms(j['u'])),
@@ -312,7 +327,7 @@ class UserStore extends ChangeNotifier {
         ..clear()
         ..addAll([
           for (final x in (j['fav'] as List? ?? const []))
-            if (x is String) x,
+            if (x is String) UserKey.migrated(x),
         ]);
       _recent
         ..clear()

@@ -42,7 +42,7 @@ sealed class VistaSource {
 
   /// Identificativo stabile, usato per i file della cache: un'impronta
   /// (l'indirizzo, che può avere credenziali, non finisce nel nome).
-  String get id => _fnv(_identity);
+  String get id => fingerprint(_identity);
 
   /// La stessa fonte con nome, user-agent o prefisso diversi.
   VistaSource withMeta({String? name, String? userAgent, String? idPrefix});
@@ -76,15 +76,6 @@ sealed class VistaSource {
       ),
     };
   }
-}
-
-String _fnv(String s) {
-  var h = 0xcbf29ce484222325;
-  for (final c in s.codeUnits) {
-    h ^= c;
-    h = (h * 0x100000001b3) & 0xFFFFFFFFFFFFFFFF;
-  }
-  return h.toUnsigned(63).toRadixString(16);
 }
 
 /// Lista M3U da indirizzo o da file.
@@ -419,11 +410,12 @@ class SourceStore {
   /// Unisce i cataloghi delle fonti, applica le preferenze e pubblica.
   Library _rebuild() {
     _rawMerges = prefs.merges;
+    final hosts = {for (final s in _sources) s: _hostsOf(s)};
+    _privateHosts = {for (final h in hosts.values) ...h};
     _agentByHost = {
-      for (final s in _sources)
-        if (s.userAgent.isNotEmpty) ...{
-          for (final host in _hostsOf(s)) host: s.userAgent,
-        },
+      for (final MapEntry(key: s, value: names) in hosts.entries)
+        if (s.userAgent.isNotEmpty)
+          for (final host in names) host: s.userAgent,
     };
     _raw = mergeCatalogs([
       for (final s in _sources)
@@ -680,6 +672,16 @@ class SourceStore {
           Uri.tryParse(url)?.host ?? '',
     }..remove('');
   }
+
+  /// Un indirizzo che porta a un server dell'utente (es. la locandina di un
+  /// pannello): non deve uscire dal dispositivo.
+  bool isPrivate(String text) {
+    if (!text.contains('://')) return false;
+    final host = Uri.tryParse(text)?.host ?? '';
+    return host.isEmpty || _privateHosts.contains(host);
+  }
+
+  Set<String> _privateHosts = const {};
 
   Map<String, String> _agentByHost = const {};
 

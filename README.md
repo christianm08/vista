@@ -148,6 +148,26 @@ flutter build windows --release --dart-define=TMDB_KEY=<la-tua-chiave>
 
 La chiave **non va mai** scritta nel codice né salvata nel repository.
 
+### Backup su Google Drive
+
+La voce compare in Impostazioni solo se la build contiene le chiavi di un progetto Google
+Cloud. Per crearle, una volta sola, su [console.cloud.google.com](https://console.cloud.google.com/):
+
+1. Creare un progetto (es. "Vista").
+2. **API e servizi › Libreria**: cercare *Google Drive API* e premere **Abilita**.
+3. **API e servizi › Schermata consenso OAuth**: tipo di utenti **Esterno**, nome dell'app ed
+   email. Fra gli ambiti aggiungere `https://www.googleapis.com/auth/drive.appdata`.
+4. Nella stessa sezione, **Pubblico › Pubblica app**: lo stato deve essere **In produzione**.
+   In modalità test il collegamento scade dopo 7 giorni.
+5. **API e servizi › Credenziali › Crea credenziali › ID client OAuth**, tipo **TV e
+   dispositivi con input limitato**. Copiare ID client e client secret.
+
+```bash
+flutter build apk --release --dart-define=GOOGLE_CLIENT_ID=<id> --dart-define=GOOGLE_CLIENT_SECRET=<secret>
+```
+
+Anche queste **non vanno mai** salvate nel repository.
+
 ### Test
 
 ```bash
@@ -198,7 +218,8 @@ tuo indirizzo IP:
 - le fonti che aggiungi tu (liste M3U, server Xtream). Molti server usano `http`: in quel caso nome utente e password viaggiano in chiaro;
 - [TMDB](https://www.themoviedb.org/), solo se inserisci una tua chiave (che gli viene inviata);
 - [epg.lat](https://epg.lat), per la guida TV;
-- GitHub (`raw.githubusercontent.com`, `api.github.com`), per i loghi dei canali;
+- GitHub (`raw.githubusercontent.com`, `api.github.com`), per i loghi dei canali e, una volta al giorno, per sapere se c'è una nuova versione;
+- Google (`oauth2.googleapis.com`, `www.googleapis.com`), solo se colleghi Google Drive per il backup. Vista accede soltanto alla propria cartella nascosta, non ai tuoi file, e nel backup non mette password né indirizzi delle liste.
 
 Non ci sono analisi, pubblicità né segnalazione degli arresti.
 

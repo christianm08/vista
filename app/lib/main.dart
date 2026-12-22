@@ -7,6 +7,8 @@ import 'package:vista_resolver/vista_resolver.dart';
 
 import 'app_scope.dart';
 import 'data/channel_logos.dart';
+import 'data/backup.dart';
+import 'data/drive_backup.dart';
 import 'data/epg_store.dart';
 import 'data/parental_store.dart';
 import 'data/recordings.dart';
@@ -43,6 +45,7 @@ Future<void> main() async {
     tmdb.init(),
     parental.load(),
     RecordingService.instance.load(),
+    DriveBackup.instance.load(),
   ]);
   runApp(VistaApp(user: user, tmdb: tmdb, parental: parental));
 }
@@ -168,6 +171,16 @@ class _VistaAppState extends State<VistaApp> with WidgetsBindingObserver {
     unawaited(_refreshStale());
     await _checkExpiry();
     await _checkUpdate();
+    await _backup();
+  }
+
+  /// Backup su Google Drive, se l'account è collegato (una volta al giorno).
+  /// Senza fonti non c'è niente da salvare.
+  Future<void> _backup() async {
+    final context = _nav.currentContext;
+    if (context == null || _store.library.value == null) return;
+    final app = AppScope.of(context);
+    await DriveBackup.instance.saveIfDue(() => Backup.create(app));
   }
 
   /// Riscarica in silenzio le liste più vecchie di quanto scelto.
@@ -190,6 +203,7 @@ class _VistaAppState extends State<VistaApp> with WidgetsBindingObserver {
       if (widget.user.autoRefresh != AutoRefresh.start) _refreshStale();
       _epg.refreshIfStale();
       _checkUpdate();
+      _backup();
     });
     // Su TV il focus si vede sempre, anche prima del primo tasto; su PC e
     // telefono solo usando la tastiera.

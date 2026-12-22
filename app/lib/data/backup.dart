@@ -24,11 +24,32 @@ abstract final class Backup {
     'format': _format,
     'version': 1,
     'createdAt': DateTime.now().toIso8601String(),
-    'user': app.user.toJson(),
-    'channels': app.store.prefs.toJson(),
+    'user': withoutAddresses(app.user.toJson(), app.store.isPrivate),
+    'channels': withoutAddresses(app.store.prefs.toJson(), app.store.isPrivate),
     'guide': {'shift': app.epg.shift.value.inMinutes},
     'parental': app.parental.toBackup(),
   };
+
+  /// Toglie i valori che portano ai server dell'utente (locandine e loghi dei
+  /// pannelli).
+  static Map<String, dynamic> withoutAddresses(
+    Map<dynamic, dynamic> json,
+    bool Function(String) isPrivate,
+  ) {
+    Object? clean(Object? v) => switch (v) {
+      Map() => withoutAddresses(v, isPrivate),
+      List() => [
+        for (final x in v)
+          if (x is! String || !isPrivate(x)) clean(x),
+      ],
+      _ => v,
+    };
+    return {
+      for (final e in json.entries)
+        if (e.value is! String || !isPrivate(e.value as String))
+          '${e.key}': clean(e.value),
+    };
+  }
 
   /// Salva il backup dove sceglie l'utente. Restituisce dove è finito
   /// (`null` se annullato). Se il sistema non ha una finestra per scegliere
@@ -68,7 +89,12 @@ abstract final class Backup {
       () => FilePicker.pickFiles(dialogTitle: 'Scegli un backup di Vista'),
     );
     if (files.isEmpty) return null;
-    final j = jsonDecode(utf8.decode(await files.first.readAsBytes()));
+    return parse(utf8.decode(await files.first.readAsBytes()));
+  }
+
+  /// Legge un backup; lancia [FormatException] se non è di Vista.
+  static Map<String, dynamic> parse(String text) {
+    final j = jsonDecode(text);
     if (j is! Map<String, dynamic> || j['format'] != _format) {
       throw const FormatException('Questo file non è un backup di Vista.');
     }
