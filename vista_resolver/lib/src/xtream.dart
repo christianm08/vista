@@ -175,6 +175,22 @@ class XtreamClient {
 
   /// Verifica le credenziali e lo stato dell'abbonamento.
   Future<XtreamAccount> login({DateTime? now}) async {
+    final account = await this.account();
+    final status = account.status.toLowerCase();
+    if (status.isNotEmpty && status != 'active') {
+      throw XtreamException('Account non attivo (stato: ${account.status}).');
+    }
+    final at = account.expiresAt;
+    if (at != null && at.isBefore(now ?? DateTime.now())) {
+      final d = at.toLocal();
+      throw XtreamException(
+          'Abbonamento scaduto il ${d.day}/${d.month}/${d.year}.');
+    }
+    return account;
+  }
+
+  /// Lo stato dell'abbonamento, anche se è scaduto o sospeso.
+  Future<XtreamAccount> account() async {
     final j = _decode(await _fetch(apiUri()));
     if (j is! Map || j['user_info'] is! Map) {
       throw XtreamException(
@@ -185,7 +201,7 @@ class XtreamClient {
       throw XtreamException('Nome utente o password non corretti.');
     }
     final exp = _int(u['exp_date']);
-    final account = XtreamAccount(
+    return XtreamAccount(
       status: _str(u['status']),
       expiresAt: exp == null || exp <= 0
           ? null
@@ -201,17 +217,6 @@ class XtreamClient {
       ],
       utcOffset: _utcOffset(j['server_info']),
     );
-    final status = account.status.toLowerCase();
-    if (status.isNotEmpty && status != 'active') {
-      throw XtreamException('Account non attivo (stato: ${account.status}).');
-    }
-    final at = account.expiresAt;
-    if (at != null && at.isBefore(now ?? DateTime.now())) {
-      final d = at.toLocal();
-      throw XtreamException(
-          'Abbonamento scaduto il ${d.day}/${d.month}/${d.year}.');
-    }
-    return account;
   }
 
   /// Scarica categorie e contenuti di live, film e serie.

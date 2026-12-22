@@ -98,6 +98,12 @@ class ChannelStream {
 
   /// Archivio dei programmi passati, se il fornitore ce l'ha.
   final Catchup? catchup;
+
+  /// Un programma iniziato a quell'ora si può ancora rivedere dall'inizio.
+  bool canReplay(DateTime start, DateTime now) =>
+      catchup != null &&
+      !start.isAfter(now) &&
+      now.difference(start) <= Duration(days: catchup!.days);
 }
 
 /// Un canale risolto: più voci della lista raggruppate, con i flussi ordinati
@@ -175,9 +181,7 @@ class Channel {
 
   /// Un programma iniziato a quell'ora si può ancora rivedere dall'inizio.
   bool canReplay(DateTime start, DateTime now) =>
-      archiveDays > 0 &&
-      !start.isAfter(now) &&
-      now.difference(start) <= Duration(days: archiveDays);
+      streams.any((s) => s.canReplay(start, now));
   Quality get bestQuality => streams.first.quality;
 
   Channel copyWith({

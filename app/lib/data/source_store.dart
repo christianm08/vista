@@ -509,19 +509,26 @@ class SourceStore {
     );
   }
 
-  final _accounts = <String, XtreamAccount>{};
+  final _accounts = <String, Future<XtreamAccount?>>{};
 
   /// Scadenza e connessioni di un account Xtream, chieste una volta per
-  /// sessione. `null` per le liste M3U o se il server non risponde.
-  Future<XtreamAccount?> account(VistaSource s) async {
+  /// sessione. `null` per le liste M3U o se il server non risponde ([retry]
+  /// lo richiede se prima non aveva risposto).
+  Future<XtreamAccount?> account(VistaSource s, {bool retry = false}) async {
     if (s is! XtreamSource) return null;
-    try {
-      return _accounts[s.id] ??= await _xtream(
-        XtreamClient(s.credentials, (u) => _get(u, s.userAgent)).login,
-      );
-    } catch (_) {
-      return null;
+    Future<XtreamAccount?> ask() async {
+      try {
+        return await XtreamClient(
+          s.credentials,
+          (u) => _get(u, s.userAgent),
+        ).account();
+      } catch (_) {
+        return null;
+      }
     }
+
+    final known = await (_accounts[s.id] ??= ask());
+    return known != null || !retry ? known : await (_accounts[s.id] = ask());
   }
 
   /// Scarto da UTC dell'orologio del server di un flusso all'istante [at],
@@ -534,7 +541,7 @@ class SourceStore {
         .where((s) => url.startsWith('${s.credentials.server}/'))
         .firstOrNull;
     if (source == null) return local;
-    final server = (await account(source))?.utcOffset;
+    final server = (await account(source, retry: true))?.utcOffset;
     // Stesso fuso del dispositivo: così tiene conto del cambio dell'ora.
     return server == null || server == DateTime.now().timeZoneOffset
         ? local
@@ -543,6 +550,7 @@ class SourceStore {
 
   /// Scarica di nuovo i contenuti di una fonte.
   Future<Library> refresh(VistaSource source) async {
+    _accounts.remove(source.id);
     await _download(source);
     _seriesInfo.clear();
     _movieInfo.clear();

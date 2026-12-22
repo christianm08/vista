@@ -167,11 +167,16 @@ abstract final class Nav {
   ) async {
     final app = AppScope.of(context);
     final locked = app.parental.isLocked(c);
-    if (!await _allowed(context, locked, c.name)) return;
-    final stream = StreamPicker([
+    if (!await _allowed(context, locked, c.name) || !context.mounted) return;
+    final streams = [
       for (final s in c.streams)
-        if (s.catchup != null) s,
-    ], maxRank: screenMaxRank()).current;
+        if (s.canReplay(p.start, DateTime.now())) s,
+    ];
+    if (streams.isEmpty) {
+      showToast(context, 'Questo programma non si può più rivedere.');
+      return;
+    }
+    final stream = StreamPicker(streams, maxRank: screenMaxRank()).current;
     final zone = await app.store.utcOffsetFor(stream.url, p.start);
     if (!context.mounted) return;
     String urlAt(Duration from) => stream.catchup!.url(
@@ -189,6 +194,7 @@ abstract final class Nav {
             subtitle: '${c.name} · ${hhmm(p.start)} – ${hhmm(p.stop)}',
             url: urlAt(Duration.zero),
             archive: VodArchive(
+              start: p.start,
               length: p.duration,
               urlAt: urlAt,
               liveUrl: stream.url,

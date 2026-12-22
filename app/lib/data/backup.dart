@@ -9,6 +9,7 @@ import 'package:vista_resolver/vista_resolver.dart';
 
 import '../app_scope.dart';
 import 'image_cache.dart';
+import 'user_store.dart';
 
 /// Backup delle impostazioni in un file JSON.
 ///
@@ -24,11 +25,18 @@ abstract final class Backup {
     'format': _format,
     'version': 1,
     'createdAt': DateTime.now().toIso8601String(),
-    'user': withoutAddresses(app.user.toJson(), app.store.isPrivate),
+    'user': userData(app.user),
     'channels': withoutAddresses(app.store.prefs.toJson(), app.store.isPrivate),
     'guide': {'shift': app.epg.shift.value.inMinutes},
     'parental': app.parental.toBackup(),
   };
+
+  /// I dati dell'utente senza indirizzi, anche di fonti che non ci sono più:
+  /// restano solo le immagini di TMDB.
+  static Map<String, dynamic> userData(UserStore user) => withoutAddresses(
+    user.toJson(),
+    (s) => s.contains('://') && Uri.tryParse(s)?.host != 'image.tmdb.org',
+  );
 
   /// Toglie i valori che portano ai server dell'utente (locandine e loghi dei
   /// pannelli).

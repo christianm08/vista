@@ -897,9 +897,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             ? 'Backup su Google Drive'
                             : 'Collega Google Drive',
                         subtitle: !_drive.connected
-                            ? 'Un backup al giorno, da solo, in una cartella '
-                                  'che vede solo Vista. Senza password né '
-                                  'indirizzi delle liste.'
+                            ? _drive.error.isNotEmpty
+                                  ? _drive.error
+                                  : 'Un backup al giorno, da solo, in una cartella '
+                                        'che vede solo Vista. Senza password né '
+                                        'indirizzi delle liste.'
                             : [
                                 if (_drive.error.isNotEmpty) _drive.error,
                                 _drive.savedAt == null

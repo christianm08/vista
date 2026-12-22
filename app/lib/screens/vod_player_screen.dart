@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -22,12 +23,34 @@ import 'shell.dart' show VistaLoading, showToast;
 /// né permette di saltare: si richiede l'indirizzo dal punto voluto.
 class VodArchive {
   const VodArchive({
+    required this.start,
     required this.length,
     required this.urlAt,
     required this.liveUrl,
   });
 
+  final DateTime start;
   final Duration length;
+
+  /// Quanto ne è già andato in onda: oltre non c'è ancora niente.
+  Duration available(DateTime now) {
+    final aired = now.difference(start);
+    return aired < length ? aired : length;
+  }
+
+  /// Il minuto da cui chiedere un nuovo flusso per saltare a [target]: gli
+  /// indirizzi Xtream vanno al minuto, quindi si arrotonda nella direzione del
+  /// salto, lasciando almeno un minuto da vedere.
+  Duration pointFor(
+    Duration target, {
+    required bool forward,
+    required DateTime now,
+  }) {
+    final minutes = target.inSeconds / 60;
+    final last = available(now).inMinutes - 1;
+    final wanted = forward ? minutes.ceil() : minutes.floor();
+    return Duration(minutes: math.max(0, math.min(wanted, last)));
+  }
 
   /// L'indirizzo che parte da un certo punto del programma.
   final String Function(Duration from) urlAt;
@@ -344,10 +367,14 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
   /// si salta nel flusso aperto se il server lo permette, altrimenti se ne
   /// chiede uno nuovo.
   void _seekTo(Duration target) {
-    if (_item.archive == null) {
+    final archive = _item.archive;
+    if (archive == null) {
       _player.seek(target);
     } else {
-      final forward = target > _position;
+      final limit = archive.available(DateTime.now());
+      if (target > limit) target = limit;
+      final from = _base + _player.state.position;
+      final forward = target > from;
       _archiveSeek?.cancel();
       _archiveSeek = Timer(const Duration(seconds: 1), () async {
         final inside = target - _base;
@@ -356,13 +383,14 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
           return;
         }
         if (!mounted) return;
-        // Gli indirizzi vanno al minuto (Xtream): si arrotonda nella direzione
-        // del salto, così "avanti" non torna mai indietro.
-        final minutes = target.inSeconds / 60;
-        _openAt(
-          _index,
-          from: Duration(minutes: forward ? minutes.ceil() : minutes.floor()),
+        final point = archive.pointFor(
+          target,
+          forward: forward,
+          now: DateTime.now(),
         );
+        // Si è già all'ultimo punto disponibile: si resta dove si è.
+        if (forward && point <= from) return;
+        _openAt(_index, from: point);
       });
     }
     _position = target;

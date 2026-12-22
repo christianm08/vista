@@ -5,7 +5,7 @@ Le versioni seguono [Semantic Versioning](https://semver.org/lang/it/). Le date 
 ## 2.6.0 (non ancora pubblicata)
 
 ### Novità
-- **Programmi passati** (catch-up): sui canali che il fornitore permette di rivedere, nella guida Sinistra va indietro nel tempo (fino a 7 giorni) e OK apre il programma. Nel menu del canale c'è l'elenco **Programmi passati**; nel menu del player **Ricomincia** riparte dall'inizio di quello in onda. Account Xtream e liste M3U con `catchup`.
+- **Programmi passati** (catch-up): sui canali che il fornitore permette di rivedere, nella guida Sinistra va indietro nel tempo e OK apre il programma. Si arriva fino a 7 giorni, se la guida del fornitore li contiene (epg.lat parte dal giorno prima). Nel menu del canale c'è l'elenco **Programmi passati**; nel menu del player **Ricomincia** riparte dall'inizio di quello in onda. Account Xtream e liste M3U con `catchup`.
 - **Backup automatico su Google Drive**, una volta al giorno, nella cartella nascosta di Vista. L'account si collega con un codice, anche dalla TV. Solo nelle build con le chiavi Google (vedi README).
 - **PIN su film e serie**, per categoria. I titoli protetti spariscono da Home, ricerca e "Continua a guardare" finché non si inserisce il PIN, che si richiede ogni volta che si torna nell'app.
 - **Lingua preferita** per audio e sottotitoli, **velocità** di riproduzione per film e serie, **episodio successivo e precedente** nel menu del player.

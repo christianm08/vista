@@ -137,6 +137,17 @@ void main() {
     });
   });
 
+  test('ogni flusso ha i suoi giorni: conta quello che copre il programma', () {
+    ChannelStream stream(Quality q, int days) => ChannelStream(
+        quality: q, url: 'u', sourceName: '', catchup: Catchup('x', days));
+    final c = _channel().copyWith();
+    expect(c.canReplay(_start, _now), isFalse);
+    final hd = stream(Quality.hd, 1), sd = stream(Quality.sd, 7);
+    final old = _now.subtract(const Duration(days: 5));
+    expect([hd.canReplay(old, _now), sd.canReplay(old, _now)], [false, true]);
+    expect(hd.canReplay(_now.add(const Duration(minutes: 1)), _now), isFalse);
+  });
+
   group('guida passata', () {
     final archive = {
       for (final k in EpgGuide.keysOf(_channel(days: 3))) k: DateTime.utc(2026, 7, 7),

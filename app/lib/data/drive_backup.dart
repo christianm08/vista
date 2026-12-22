@@ -99,6 +99,7 @@ class DriveBackup extends ChangeNotifier {
       final j = jsonDecode(raw) as Map<String, dynamic>;
       _refresh = j['refresh'] as String? ?? '';
       _device = j['device'] as String? ?? '';
+      _error = j['error'] as String? ?? '';
       _fileId = j['file'] as String? ?? '';
       if (j['savedAt'] case final int ms) {
         _savedAt = DateTime.fromMillisecondsSinceEpoch(ms);
@@ -186,14 +187,20 @@ class DriveBackup extends ChangeNotifier {
   }
 
   /// Scollega l'account da questo dispositivo. I backup restano su Drive.
-  Future<void> disconnect() async {
+  /// [reason]: perché si è scollegato da solo; resta visibile finché non lo si
+  /// ricollega.
+  Future<void> disconnect({String reason = ''}) async {
     // Il permesso non si revoca: varrebbe anche per gli altri dispositivi.
     _refresh = '';
     _access = '';
     _fileId = '';
     _savedAt = null;
-    _error = '';
-    await _secure.delete(key: _key);
+    _error = reason;
+    if (reason.isEmpty) {
+      await _secure.delete(key: _key);
+    } else {
+      await _secure.write(key: _key, value: jsonEncode({'error': reason}));
+    }
     notifyListeners();
   }
 
@@ -318,7 +325,7 @@ class DriveBackup extends ChangeNotifier {
       'grant_type': 'refresh_token',
     });
     if (j['error'] == 'invalid_grant') {
-      await disconnect();
+      await disconnect(reason: _expired);
       throw const DriveException(_expired);
     }
     if (status != 200) throw _failure(status);

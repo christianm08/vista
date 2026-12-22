@@ -199,7 +199,13 @@ void main() {
       await d.saveIfDue(() => {});
       expect(d.connected, isFalse);
       expect(d.error, contains('collega di nuovo'));
-      expect(d.error, isNot(contains('rt')));
+      // Il motivo resta anche dopo il riavvio, finché non si scollega.
+      final again = drive();
+      await again.load();
+      expect(again.connected, isFalse);
+      expect(again.error, d.error);
+      await again.disconnect();
+      expect(again.error, isEmpty);
     });
   });
 
@@ -225,16 +231,29 @@ void main() {
           image: 'http://srv.example/utente/segreta/7.jpg',
         ),
       );
-    final out = jsonEncode(
-      Backup.withoutAddresses(
-        user.toJson(),
-        (s) => s.contains('://srv.example'),
-      ),
-    );
+    // Nessuna fonte collegata: vale anche per quelle già tolte.
+    final out = jsonEncode(Backup.userData(user));
     expect(out, contains(key));
     for (final secret in ['srv.example', 'utente', 'segreta']) {
       expect(out, isNot(contains(secret)));
     }
+  });
+
+  test('nel backup restano le locandine di TMDB', () {
+    final user = UserStore();
+    addTearDown(user.dispose);
+    const poster = 'https://image.tmdb.org/t/p/w342/a.jpg';
+    user.saveProgress(
+      WatchProgress(
+        key: 'mv:1',
+        position: const Duration(minutes: 5),
+        duration: const Duration(hours: 1),
+        updatedAt: DateTime(2026),
+        title: 'Film',
+        image: poster,
+      ),
+    );
+    expect(jsonEncode(Backup.userData(user)), contains(poster));
   });
 
   test('le chiavi salvate con l\'indirizzo si convertono', () {
