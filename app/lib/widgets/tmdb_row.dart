@@ -14,18 +14,6 @@ void toggleSavedTitle(BuildContext context, TmdbTitle t) {
   user.toggleSaved(
     SavedTitle(key: t.key, title: t.title, poster: t.poster, year: t.year),
   );
-//   ScaffoldMessenger.of(context)
-//     ..hideCurrentSnackBar()
-//     ..showSnackBar(
-//       SnackBar(
-//         duration: VistaMotion.toast,
-//         content: Text(
-//           user.isFavorite(t.key)
-//               ? '${t.title} aggiunto alla tua lista'
-//               : '${t.title} tolto dalla tua lista',
-//         ),
-//       ),
-//     );
   showToast(
     context,
     user.isFavorite(t.key)

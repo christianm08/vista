@@ -31,7 +31,6 @@ Future<void> main() async {
   PaintingBinding.instance.imageCache
     ..maximumSizeBytes = 192 << 20
     ..maximumSize = 2000;
-  //   await Future.wait([ChannelLogos.init(), Device.init()]);
   unawaited(ChannelLogos.init());
   await Device.init();
   PlayerPlatform.restoreOrientation();
@@ -82,9 +81,6 @@ class _VistaAppState extends State<VistaApp> with WidgetsBindingObserver {
     final warning = service.takeWarning();
     final context = _nav.currentContext;
     if (warning != null && context != null && context.mounted) {
-      // ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      //   SnackBar(content: Text(warning), duration: const Duration(seconds: 8)),
-      // );
       showToast(context, warning, duration: VistaMotion.toastLong);
     }
   }
@@ -101,7 +97,6 @@ class _VistaAppState extends State<VistaApp> with WidgetsBindingObserver {
           title: Row(
             children: [
               const Icon(Icons.notifications_active_outlined),
-              // const SizedBox(width: 10),
               const SizedBox(width: VistaSpace.s12),
               Expanded(
                 child: Text(
@@ -114,13 +109,6 @@ class _VistaAppState extends State<VistaApp> with WidgetsBindingObserver {
           ),
           content: Text('${r.title}\nsu ${r.channelName}'),
           actions: [
-            // TextButton(
-            // onPressed: () => Navigator.pop(ctx),
-            // child: const Text('Chiudi'),
-            // ),
-            // FilledButton(
-            // autofocus: true,
-            // onPressed: () {
             VistaButton.tonal(
               label: 'Chiudi',
               onPressed: () => Navigator.pop(ctx),
@@ -143,14 +131,6 @@ class _VistaAppState extends State<VistaApp> with WidgetsBindingObserver {
                 if (c != null && nav != null) {
                   Nav.playChannel(nav, channels, c);
                 }
-                // },
-                // child: const Text('Guarda'),
-                // ),
-                // ],
-                // ),
-                // );
-                // }
-                // }
               },
             ),
           ],
@@ -234,14 +214,8 @@ class _VistaAppState extends State<VistaApp> with WidgetsBindingObserver {
             },
             const SingleActivator(LogicalKeyboardKey.f11): WindowMode.toggle,
           },
-          // child: TvCanvas(
-          //   child: VistaThemeScope(child: VistaBackground(child: child!)),
-          // ),
           child: MediaQuery.withClampedTextScaling(
             maxScaleFactor: VistaSize.textScaleMax,
-            // child: TvCanvas(
-            //   child: VistaThemeScope(child: VistaBackground(child: child!)),
-            // ),
             child: FocusTraversalGroup(
               policy: VistaTraversalPolicy(),
               child: TvCanvas(
@@ -300,7 +274,6 @@ class _RootState extends State<_Root> {
   @override
   Widget build(BuildContext context) {
     if (_loading) {
-      // return const Scaffold(body: Center(child: CircularProgressIndicator()));
       return const Scaffold(body: VistaLoading());
     }
     return ValueListenableBuilder<Library?>(

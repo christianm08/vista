@@ -202,25 +202,6 @@ DateTime? parseXmltvTime(String s) {
 
 /// Una o più guide in ordine di priorità, con l'abbinamento ai canali.
 class EpgGuide {
-//   EpgGuide(this.sources) {
-//     for (final s in sources) {
-//       final index = <String, List<String>>{};
-//       void add(String key, String id) {
-//         if (key.isEmpty) return;
-//         final ids = index.putIfAbsent(key, () => []);
-//         if (!ids.contains(id)) ids.add(id);
-//       }
-//
-//       for (final id in {...s.programmes.keys, ...s.names.keys}) {
-//         index.putIfAbsent('#${id.toLowerCase()}', () => [id]);
-//         add(epgIdKey(id), id);
-//         for (final n in s.names[id] ?? const <String>[]) {
-//           add(epgNameKey(n), id);
-//         }
-//       }
-//       _indexes.add(index);
-//     }
-//   }
 
   EpgGuide(this.sources, {List<Map<String, List<String>>>? indexes}) {
     _indexes.addAll(indexes ?? [for (final s in sources) indexFor(s)]);

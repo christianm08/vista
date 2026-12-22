@@ -593,23 +593,6 @@ class _LiveScreenState extends State<LiveScreen> {
           separatorBuilder: (_, _) => const SizedBox(width: VistaSpace.s8),
           itemBuilder: (context, i) {
             final (g, n) = groups[i];
-            // Il fuoco non fa scorrere da solo (VistaTraversalPolicy): la
-            // fila porta in vista il chip a fuoco.
-            // return Focus(
-            // canRequestFocus: false,
-            // skipTraversal: true,
-            // onFocusChange: (has) {
-            // if (has) {
-            // Scrollable.ensureVisible(
-            // context,
-            // alignment: 0.5,
-            // duration: MediaQuery.disableAnimationsOf(context)
-            // ? Duration.zero
-            // : VistaMotion.rowScroll,
-            // curve: VistaMotion.enter,
-            // );
-            // }
-            // },
             return VistaCenterOnFocus(
               child: VistaChip(
                 focusNode: _chipNode(g),

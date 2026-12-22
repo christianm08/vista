@@ -3,7 +3,6 @@ import 'package:vista_resolver/vista_resolver.dart';
 
 import '../theme.dart';
 import '../widgets/channel_logo.dart';
-// import '../widgets/focus_card.dart';
 import '../widgets/vista_focus.dart';
 
 /// Elenco dei canali sopra il video (OK nel player): si cambia canale senza
@@ -127,15 +126,6 @@ class LiveChannelList extends StatelessWidget {
     return Padding(
       // Lo spazio sotto è più largo di quanto sporge l'anello.
       padding: const EdgeInsets.only(bottom: VistaSpace.s8),
-      // child: FocusCard(
-      // focusNode: playing ? currentFocus : null,
-      // radius: VistaRadius.chip,
-      // focusScale: 1.0,
-      // // Il canale in onda: un gradino più chiaro, come nella guida.
-      // fill: playing ? VistaColors.surfaceHigh : VistaColors.surface,
-      // padding: const EdgeInsets.symmetric(horizontal: VistaSpace.s8),
-      // onTap: () => onPick(i),
-      // onLongPress: () => onToggleFavorite(c),
       child: VistaFocusable(
         focusNode: playing ? currentFocus : null,
         kind: VistaFocusKind.flat,

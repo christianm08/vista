@@ -52,12 +52,6 @@ class FullScreenButton extends StatelessWidget {
       builder: (context, on, _) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(VistaSpace.s12),
-          // child: IconButton(
-          //   tooltip: on ? 'Esci dallo schermo intero (F11 o Esc)' : 'Schermo intero (F11)',
-          //   style: IconButton.styleFrom(backgroundColor: const Color(0x80000000)),
-          //   onPressed: WindowMode.toggle,
-          //   icon: Icon(on ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded),
-          // ),
           child: VistaIconButton(
             tooltip: on
                 ? 'Esci dallo schermo intero (F11 o Esc)'

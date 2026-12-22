@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+
 import 'screens/shell.dart' show showToast;
+
 import 'package:media_kit/media_kit.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
@@ -211,9 +213,6 @@ abstract final class Nav {
       }
     }
     if (context.mounted) {
-//       ScaffoldMessenger.of(context).showSnackBar(
-//         const SnackBar(content: Text('Questo titolo non è più nella fonte.')),
-//       );
       showToast(context, 'Questo titolo non è più nella fonte.');
     }
   }

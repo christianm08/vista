@@ -263,13 +263,6 @@ class SourceStore {
     _sources = await _readSources();
     if (_sources.isEmpty) return null;
     final errors = <String>[];
-    //     for (final s in _sources) {
-    //       try {
-    //         if (!await _loadCached(s)) await _download(s);
-    //       } on SourceException catch (e) {
-    //         errors.add('${s.displayName}: ${e.message}');
-    //       }
-    //     }
     await Future.wait([
       for (final s in _sources)
         () async {
@@ -328,9 +321,6 @@ class SourceStore {
   Future<bool> _loadCached(VistaSource s) async {
     final f = await _cacheOf(s);
     if (!await f.exists()) return false;
-    //     _parts[s.id] = await _build(s, await f.readAsString());
-    //     return true;
-    //   }
     _parts[s.id] = await _buildFromFile(s, f.path);
     return true;
   }

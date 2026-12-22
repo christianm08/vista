@@ -488,17 +488,6 @@ class DetailHeader extends StatelessWidget {
             runSpacing: VistaSpace.s12,
             children: actions,
           ),
-          // if (status != null) ...[
-          // const SizedBox(height: VistaSpace.s16),
-          // status!,
-          // ],
-          // if (availability != null) ...[
-          // const SizedBox(height: VistaSpace.s16),
-          // availability!,
-          // ],
-          // ],
-          // ),
-          // );
           AnimatedSize(
             duration: VistaMotion.fade(context, VistaMotion.railReveal),
             curve: VistaMotion.standard,

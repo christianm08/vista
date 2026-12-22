@@ -155,10 +155,6 @@ Future<bool> askPin(
         }
 
         return AlertDialog(
-          // backgroundColor: const Color(0xF0121720),
-          // shape: RoundedRectangleBorder(
-          //   borderRadius: BorderRadius.circular(VistaRadius.card),
-          // ),
           title: Row(
             children: [
               const Icon(Icons.lock_outline_rounded),
@@ -191,18 +187,12 @@ Future<bool> askPin(
                 ),
                 if (error.isNotEmpty) ...[
                   const SizedBox(height: VistaSpace.s8),
-                  // Text(error, style: const TextStyle(color: Color(0xFFFF8A80))),
                   Text(error, style: const TextStyle(color: VistaColors.error)),
                 ],
               ],
             ),
           ),
           actions: [
-            // TextButton(
-            // onPressed: () => Navigator.pop(ctx, false),
-            // child: const Text('Annulla'),
-            // ),
-            // FilledButton(onPressed: submit, child: const Text('OK')),
             VistaButton.tonal(
               label: 'Annulla',
               onPressed: () => Navigator.pop(ctx, false),
