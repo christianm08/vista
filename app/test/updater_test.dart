@@ -111,6 +111,10 @@ void main() {
   testWidgets('la finestra: errore, pagina come alternativa, poi il download', (
     tester,
   ) async {
+    // Più lungo della finestra: si scorre con le frecce.
+    final news =
+        '## 99.0.0 (oggi)\n### Novità\n'
+        '${[for (var i = 0; i < 60; i++) '- **Punto $i**: `x`'].join('\n')}';
     var online = false;
     var broken = false;
     await http.runWithClient(
@@ -132,13 +136,28 @@ void main() {
         await tester.tap(find.text('Riprova'));
         await tester.pumpAndSettle();
       },
-      () => MockClient((_) async {
+      () => MockClient((r) async {
         if (!online) throw const SocketException('no');
+        if (r.url == changelogAt('v99.0.0')) {
+          return http.Response.bytes(utf8.encode(news), 200);
+        }
         return http.Response(broken ? '<html>' : jsonEncode(release()), 200);
       }),
     );
-    expect(find.text('Aggiorna a Vista 99.0.0'), findsOneWidget);
+    expect(find.text('È uscita Vista 99.0.0'), findsOneWidget);
     expect(find.text('Aggiorna'), findsOneWidget);
+    expect(find.text('Più tardi'), findsOneWidget);
+    expect(find.text('Novità'), findsOneWidget);
+    expect(find.text('Punto 0: x', findRichText: true), findsOneWidget);
+    final scroll = tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position;
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    expect(scroll.pixels, greaterThan(0));
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.pumpAndSettle();
+    expect(scroll.pixels, 0);
   });
 
   group('Windows', () {

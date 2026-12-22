@@ -124,6 +124,7 @@ class UserStore extends ChangeNotifier {
   TrackLanguage _audioLanguage = TrackLanguage.any;
   TrackLanguage _subtitleLanguage = TrackLanguage.any;
   String _release = '';
+  String _announcedRelease = '';
   DateTime? _releaseCheckedAt;
   Timer? _saveTimer;
 
@@ -144,6 +145,14 @@ class UserStore extends ChangeNotifier {
   /// Ultima versione di Vista vista su GitHub (vuota se mai controllata).
   String get release => _release;
   DateTime? get releaseCheckedAt => _releaseCheckedAt;
+
+  /// Ultima versione mostrata nella finestra delle novità: si apre una volta.
+  String get announcedRelease => _announcedRelease;
+
+  void setAnnouncedRelease(String version) {
+    _announcedRelease = version;
+    _changed();
+  }
 
   void setRelease(String version, DateTime at) {
     _release = version;
@@ -309,6 +318,7 @@ class UserStore extends ChangeNotifier {
       'audioLang': _audioLanguage.name,
       'subLang': _subtitleLanguage.name,
       'release': _release,
+      'releaseSeen': _announcedRelease,
       'releaseAt': _releaseCheckedAt?.millisecondsSinceEpoch,
     },
     'reminders': [for (final r in _reminders) r.toJson()],
@@ -367,6 +377,7 @@ class UserStore extends ChangeNotifier {
         _audioLanguage = TrackLanguage.named(prefs['audioLang']);
         _subtitleLanguage = TrackLanguage.named(prefs['subLang']);
         _release = prefs['release'] as String? ?? '';
+        _announcedRelease = prefs['releaseSeen'] as String? ?? '';
         _releaseCheckedAt = switch (prefs['releaseAt']) {
           final int ms => DateTime.fromMillisecondsSinceEpoch(ms),
           _ => null,

@@ -17,12 +17,12 @@
 
 ## Scaricare
 
-Ultima versione: **2.7.1**, nella pagina [Releases](https://github.com/christianm08/vista/releases). Le novità di ogni versione sono nel [changelog](CHANGELOG.md).
+Ultima versione: **2.8.0**, nella pagina [Releases](https://github.com/christianm08/vista/releases). Le novità di ogni versione sono nel [changelog](CHANGELOG.md).
 
-- **Windows**: scaricare `Vista-2.7.1-windows-x64.zip`, estrarlo in una cartella e avviare `vista.exe`.
+- **Windows**: scaricare `Vista-2.8.0-windows-x64.zip`, estrarlo in una cartella e avviare `vista.exe`.
   L'app non è firmata: Windows SmartScreen può chiedere conferma al primo avvio.
   Se non si apre, installare [Microsoft Visual C++](https://aka.ms/vs/17/release/vc_redist.x64.exe).
-- **Android, Android TV e Google TV**: scaricare `Vista-2.7.1-android.apk` e installarlo
+- **Android, Android TV e Google TV**: scaricare `Vista-2.8.0-android.apk` e installarlo
   (bisogna consentire l'installazione da origini sconosciute).
 
 Le versioni pubblicate non contengono la chiave TMDB: per la sezione Scopri e la disponibilità
@@ -58,7 +58,7 @@ sui servizi si inserisce la propria in Impostazioni › I miei servizi.
 - **Controllo genitori**: PIN su canali, film, serie, categorie e impostazioni; si richiede ogni volta che si torna nell'app.
 
 ### Impostazioni
-- **Aggiornamento da dentro l'app** quando esce una nuova versione, anche dalla TV (Impostazioni › Informazioni).
+- **Aggiornamento da dentro l'app** quando esce una nuova versione, anche dalla TV: una finestra mostra le novità e il pulsante Aggiorna.
 - **Backup e ripristino** in un file o, da solo ogni giorno, su **Google Drive** (preferiti, avanzamento, canali, preferenze; senza password, chiavi né indirizzi delle liste).
 - **Scadenza** dell'abbonamento Xtream, **lingua preferita** di audio e sottotitoli, avviso di nuove versioni.
 - **Svuota cache** (locandine, loghi e guide salvati).
