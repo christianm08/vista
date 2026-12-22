@@ -1,3 +1,5 @@
+import 'dart:io' show File;
+
 import 'package:flutter/material.dart';
 
 import 'screens/shell.dart' show showToast;
@@ -7,6 +9,7 @@ import 'package:vista_resolver/vista_resolver.dart';
 
 import 'data/epg_store.dart';
 import 'data/parental_store.dart';
+import 'data/recordings.dart';
 import 'data/source_store.dart';
 import 'data/tmdb_store.dart';
 import 'data/user_store.dart';
@@ -61,23 +64,47 @@ abstract final class Nav {
     BuildContext context,
     Widget screen, {
     bool shared = false,
-  }) => Navigator.of(context).push(
-    shared
-        ? _SharedElementRoute<void>(builder: (_) => screen)
-        : MaterialPageRoute<void>(builder: (_) => screen),
-  );
+    bool locked = false,
+  }) {
+    final page = locked
+        ? PinGuard(parental: AppScope.of(context).parental, child: screen)
+        : screen;
+    return Navigator.of(context).push(
+      shared
+          ? _SharedElementRoute<void>(builder: (_) => page)
+          : MaterialPageRoute<void>(builder: (_) => page),
+    );
+  }
+
+  /// Per i contenuti protetti chiede il PIN; `true` se si può aprire.
+  static Future<bool> _allowed(
+    BuildContext context,
+    bool locked,
+    String title,
+  ) async =>
+      !locked ||
+      await AppScope.of(context).parental
+              .unlock(context, reason: '$title è protetto dal PIN.') &&
+          context.mounted;
 
   /// Il tag dell'elemento condiviso, se c'è e le animazioni non sono ridotte.
   static Object? _hero(BuildContext context, Object? tag) =>
       MediaQuery.disableAnimationsOf(context) ? null : tag;
 
   /// [hero]: il tag della locandina da cui si apre (vola nel backdrop).
-  static Future<void> openMovie(BuildContext context, Movie m, {Object? hero}) {
+  static Future<void> openMovie(
+    BuildContext context,
+    Movie m, {
+    Object? hero,
+  }) async {
+    final locked = AppScope.of(context).parental.isMovieLocked(m);
+    if (!await _allowed(context, locked, m.title) || !context.mounted) return;
     final tag = _hero(context, hero);
     return _push(
       context,
       TitleScreen.movie(m, heroTag: tag),
       shared: tag != null,
+      locked: locked,
     );
   }
 
@@ -85,12 +112,16 @@ abstract final class Nav {
     BuildContext context,
     Series s, {
     Object? hero,
-  }) {
+    String? resumeEpisode,
+  }) async {
+    final locked = AppScope.of(context).parental.isSeriesLocked(s);
+    if (!await _allowed(context, locked, s.title) || !context.mounted) return;
     final tag = _hero(context, hero);
     return _push(
       context,
-      TitleScreen.series(s, heroTag: tag),
+      TitleScreen.series(s, heroTag: tag, resumeEpisode: resumeEpisode),
       shared: tag != null,
+      locked: locked,
     );
   }
 
@@ -114,14 +145,10 @@ abstract final class Nav {
     Channel c,
   ) async {
     final app = AppScope.of(context);
-    if (app.parental.isLocked(c) &&
-        !await app.parental.unlock(
-          context,
-          reason: '${c.name} è protetto dal PIN.',
-        )) {
+    if (!await _allowed(context, app.parental.isLocked(c), c.name) ||
+        !context.mounted) {
       return;
     }
-    if (!context.mounted) return;
     final i = list.indexOf(c);
     return _push(
       context,
@@ -133,8 +160,10 @@ abstract final class Nav {
     BuildContext context,
     Movie m, {
     bool fromStart = false,
-  }) {
+  }) async {
     final app = AppScope.of(context);
+    final locked = app.parental.isMovieLocked(m);
+    if (!await _allowed(context, locked, m.title) || !context.mounted) return;
     final key = UserKey.movie(m.id);
     final saved = app.user.progressOf(key);
     return _push(
@@ -153,6 +182,7 @@ abstract final class Nav {
           ),
         ],
       ),
+      locked: locked,
     );
   }
 
@@ -163,8 +193,10 @@ abstract final class Nav {
     List<Episode> episodes,
     Episode start, {
     bool fromStart = false,
-  }) {
+  }) async {
     final app = AppScope.of(context);
+    final locked = app.parental.isSeriesLocked(s);
+    if (!await _allowed(context, locked, s.title) || !context.mounted) return;
     final saved = app.user.progressOf(UserKey.episode(start.id));
     return _push(
       context,
@@ -188,6 +220,28 @@ abstract final class Nav {
             ),
         ],
       ),
+      locked: locked,
+    );
+  }
+
+  /// Una registrazione. È protetta se lo è il canale da cui viene.
+  static Future<void> playRecording(BuildContext context, File f) async {
+    final app = AppScope.of(context);
+    final key = RecordingService.instance.channelOf(f);
+    final c = app.library?.catalog.live.channels
+        .where((c) => c.key == key)
+        .firstOrNull;
+    final locked = c != null
+        ? app.parental.isLocked(c)
+        : app.parental.lockedChannels.contains(key);
+    final title = RecordingService.label(f);
+    if (!await _allowed(context, locked, title) || !context.mounted) return;
+    return _push(
+      context,
+      VodPlayerScreen(
+        items: [VodItem(title: title, subtitle: 'Registrazione', url: f.path)],
+      ),
+      locked: locked,
     );
   }
 
@@ -202,10 +256,7 @@ abstract final class Nav {
     } else if (p.seriesId != null) {
       final s = lib.catalog.series.where((x) => x.id == p.seriesId).firstOrNull;
       if (s != null) {
-        return _push(
-          context,
-          TitleScreen.series(s, resumeEpisode: p.key.substring(3)),
-        );
+        return openSeries(context, s, resumeEpisode: p.key.substring(3));
       }
     }
     if (context.mounted) {

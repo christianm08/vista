@@ -68,6 +68,9 @@ class _VistaAppState extends State<VistaApp> with WidgetsBindingObserver {
   Timer? _autoRefresh;
   Timer? _reminders;
 
+  /// L'app è stata in background: al ritorno serve di nuovo il PIN.
+  bool _relock = false;
+
   /// Avvia e ferma le registrazioni programmate.
   Future<void> _checkRecordings() async {
     final lib = _store.library.value;
@@ -178,7 +181,12 @@ class _VistaAppState extends State<VistaApp> with WidgetsBindingObserver {
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
       widget.user.flush();
+      _relock = !widget.parental.held;
     } else if (state == AppLifecycleState.resumed) {
+      // Al ritorno e non prima: chiudere le pagine protette mentre l'app è
+      // nascosta farebbe ripartire i video che hanno sotto.
+      if (_relock) widget.parental.lock();
+      _relock = false;
       _epg.refreshIfStale();
     }
   }

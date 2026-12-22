@@ -10,6 +10,7 @@ import '../data/source_store.dart';
 import '../data/user_store.dart';
 import '../theme.dart';
 import '../widgets/channel_dialogs.dart';
+import '../widgets/list_titles.dart';
 import '../widgets/vista_focus.dart';
 import '../widgets/vista_list.dart';
 import '../widgets/tv_text_field.dart';
@@ -51,7 +52,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final app = AppScope.of(context);
     Map<String, dynamic>? data;
     try {
-      data = await Backup.pick();
+      data = await Backup.pick(app);
     } on FormatException catch (e) {
       if (mounted) showToast(context, e.message);
       return;
@@ -67,6 +68,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       'Ripristina',
     );
     if (!ok || !mounted) return;
+    // Il backup sostituisce anche i blocchi.
+    if (!await app.parental.unlock(context, reason: 'Inserisci il PIN.')) {
+      return;
+    }
     await Backup.restore(app, data);
     if (mounted) showToast(context, 'Backup ripristinato.');
   }
@@ -325,7 +330,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         },
       ),
     );
-    ctl.dispose();
+    // Niente ctl.dispose(): la finestra lo usa ancora mentre si chiude.
     if (result == null || !result.$1 || !mounted) return;
     await epg.setCustomUri(result.$2);
     if (mounted) {
@@ -412,7 +417,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (!await askPin(
       context,
       title: 'Nuovo PIN',
-      reason: 'Servirà per i canali e le categorie protetti.',
+      reason: 'Servirà per i contenuti protetti.',
       onEntered: (p) => first = p,
     )) {
       return;
@@ -432,9 +437,62 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (mounted) {
       showToast(
         context,
-        'PIN impostato. Blocca canali e categorie da Gestisci canali.',
+        'PIN impostato. Blocca i canali da Gestisci canali, film e serie da '
+        'qui.',
       );
     }
+  }
+
+  /// Sceglie le categorie di film ([movies]) o di serie protette dal PIN.
+  Future<void> _editCatalogLocks({required bool movies}) async {
+    final app = AppScope.of(context);
+    final parental = app.parental;
+    final catalog = app.library?.catalog;
+    if (catalog == null ||
+        !await parental.unlock(context, reason: 'Inserisci il PIN.') ||
+        !mounted) {
+      return;
+    }
+    final groups = {
+      if (movies)
+        for (final m in catalog.movies) m.group
+      else
+        for (final s in catalog.series) s.group,
+    }.toList();
+    final names = groupLabels(groups);
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: Text(
+          movies ? 'Film protetti dal PIN' : 'Serie protette dal PIN',
+        ),
+        children: [
+          SizedBox(
+            width: VistaSize.dialogNarrow,
+            height: VistaSize.dialogList,
+            child: ListenableBuilder(
+              listenable: parental,
+              builder: (_, _) => ListView.builder(
+                itemCount: groups.length,
+                itemBuilder: (_, i) {
+                  final g = groups[i];
+                  final key = movies
+                      ? ParentalStore.movieGroup(g)
+                      : ParentalStore.seriesGroup(g);
+                  final locked = parental.lockedCatalog.contains(key);
+                  return VistaChoice(
+                    autofocus: i == 0,
+                    selected: locked,
+                    onTap: () => parental.setCatalogLocked(key, !locked),
+                    child: Text(names[g] ?? g),
+                  );
+                },
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<bool> _confirm(String title, String body, String action) async {
@@ -688,10 +746,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           subtitle: app.parental.enabled
                               ? '${app.parental.lockedChannels.length} canali e '
                                     '${app.parental.lockedGroups.length} categorie '
-                                    'protetti.'
-                              : 'Proteggi canali, categorie e impostazioni.',
+                                    'protetti. Si richiede ogni volta che '
+                                    'torni in Vista.'
+                              : 'Proteggi canali, film, serie e impostazioni.',
                           onTap: _editPin,
                         ),
+                        if (app.parental.enabled)
+                          for (final movies in [true, false])
+                            if (movies
+                                ? c?.movies.isNotEmpty ?? false
+                                : c?.series.isNotEmpty ?? false)
+                              _Tile(
+                                icon: movies
+                                    ? Icons.movie_outlined
+                                    : Icons.video_library_outlined,
+                                title: movies
+                                    ? 'Film protetti'
+                                    : 'Serie protette',
+                                subtitle: _lockedCount(app.parental, movies),
+                                onTap: () => _editCatalogLocks(movies: movies),
+                              ),
                         if (app.parental.enabled)
                           _Tile(
                             icon: Icons.settings_outlined,
@@ -736,6 +810,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     );
   }
+}
+
+String _lockedCount(ParentalStore parental, bool movies) {
+  final kind = movies
+      ? ParentalStore.movieGroup('')
+      : ParentalStore.seriesGroup('');
+  final n = parental.lockedCatalog.where((k) => k.startsWith(kind)).length;
+  return n == 0
+      ? 'Scegli le categorie da nascondere senza PIN.'
+      : '${plural(n, 'categoria nascosta', 'categorie nascoste')} senza PIN.';
 }
 
 /// `+1 h`, `−2 h`, `nessuna correzione`.

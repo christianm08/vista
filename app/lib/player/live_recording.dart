@@ -29,8 +29,7 @@ class LiveRecording {
     if (active) return stop();
     final service = RecordingService.instance;
     final f = await service.startInstant(
-      streams: channel.streams,
-      channelName: channel.name,
+      channel: channel,
       title: title,
       headersFor: headersFor,
     );

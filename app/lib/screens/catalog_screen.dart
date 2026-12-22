@@ -98,7 +98,12 @@ class _CatalogScreenState extends State<CatalogScreen> {
   bool get _movies => widget.kind == CatalogKind.movies;
   String get _title => _movies ? 'Film' : 'Serie TV';
 
-  void _memo(Catalog c) {
+  /// Categorie protette dal PIN, finché non lo si inserisce.
+  Set<String> _locked = const {};
+
+  /// [c]: il catalogo visibile; [all]: anche i titoli protetti, per l'elenco
+  /// delle categorie.
+  void _memo(Catalog c, Catalog all) {
     final list = _movies ? c.movies : c.series;
     if (identical(_memoFor, list)) return;
     _memoFor = list;
@@ -110,9 +115,17 @@ class _CatalogScreenState extends State<CatalogScreen> {
       _items[i].order = i;
     }
     final counts = <String, int>{};
-    for (final it in _items) {
-      counts[it.group] = (counts[it.group] ?? 0) + 1;
+    final groups = _movies
+        ? all.movies.map((m) => m.group)
+        : all.series.map((s) => s.group);
+    for (final g in groups) {
+      counts[g] = (counts[g] ?? 0) + 1;
     }
+    final shown = {for (final it in _items) it.group};
+    _locked = {
+      for (final g in counts.keys)
+        if (!shown.contains(g)) g,
+    };
     _groups = [for (final e in counts.entries) (e.key, e.value)];
   }
 
@@ -183,7 +196,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
     _all => Icons.apps_rounded,
     _myList => Icons.bookmark_rounded,
     _inProgress => Icons.timelapse_rounded,
-    _ => null,
+    _ => _locked.contains(g) ? Icons.lock_outline_rounded : null,
   };
 
   /// Un nodo per categoria: dalla griglia, a sinistra si torna su quella
@@ -202,7 +215,12 @@ class _CatalogScreenState extends State<CatalogScreen> {
     super.dispose();
   }
 
-  void _pick(String g) {
+  Future<void> _pick(String g) async {
+    if (_locked.contains(g)) {
+      final ok = await AppScope.of(context).parental
+          .unlock(context, reason: '${_label(g)} è protetta dal PIN.');
+      if (!ok || !mounted) return;
+    }
     if (g != _group) setState(() => _group = g);
   }
 
@@ -236,13 +254,15 @@ class _CatalogScreenState extends State<CatalogScreen> {
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     return ListenableBuilder(
-      listenable: Listenable.merge([app.store.library, app.user]),
+      listenable: Listenable.merge([app.store.library, app.user, app.parental]),
       builder: (context, _) {
         final lib = app.library;
         if (lib == null) return const SizedBox.shrink();
-        _memo(lib.catalog);
+        _memo(app.parental.visible(lib.catalog), lib.catalog);
         final groups = _allGroups(app.user);
-        if (!groups.any((g) => g.$1 == _group)) _group = _all;
+        if (!groups.any((g) => g.$1 == _group) || _locked.contains(_group)) {
+          _group = _all;
+        }
         _names = groupLabels([
           for (final (g, _) in groups)
             if (g != _all) g,
@@ -422,6 +442,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                   return VistaChip(
                     key: ValueKey(gr),
                     label: '${_label(gr)}  $n',
+                    icon: _locked.contains(gr) ? _icon(gr) : null,
                     selected: _group == gr,
                     onSelected: () => _pick(gr),
                   );

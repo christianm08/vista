@@ -301,6 +301,12 @@ class RecordingService extends ChangeNotifier {
         _whenFull =
             WhenFull.values.where((w) => w.name == j['whenFull']).firstOrNull ??
             WhenFull.stop;
+        // Solo quelle che ci sono ancora.
+        final saved = {for (final f in await files()) _name(f.path)};
+        _channelOf.addAll({
+          for (final e in (j['channels'] as Map? ?? const {}).entries)
+            if (saved.contains(e.key)) '${e.key}': '${e.value}',
+        });
       }
       _scheduled
         ..clear()
@@ -328,6 +334,7 @@ class RecordingService extends ChangeNotifier {
           'quality': _quality.name,
           'limitGb': _limitGb,
           'whenFull': _whenFull.name,
+          'channels': _channelOf,
         }),
       );
     } catch (_) {
@@ -445,7 +452,7 @@ class RecordingService extends ChangeNotifier {
       final url = stream.url;
       final rec = StreamRecorder(
         url,
-        await _newBase(s.channelName, s.title),
+        await _newBase(s.channelKey, s.channelName, s.title),
         headers: headersFor(url),
         maxHeight: _quality.maxHeight,
         maxBandwidth: _quality.maxBandwidth,
@@ -480,12 +487,11 @@ class RecordingService extends ChangeNotifier {
   /// `null` se il flusso non risponde o se sul disco non c'è spazio (allora
   /// [takeWarning] dice perché).
   Future<StreamRecorder?> startInstant({
-    required List<ChannelStream> streams,
-    required String channelName,
+    required Channel channel,
     required String title,
     Map<String, String>? Function(String url)? headersFor,
   }) async {
-    final stream = pickStream(streams);
+    final stream = pickStream(channel.streams);
     if (stream == null) return null;
     final free = await freeSpace();
     if (free != null && free < minFree * 2) {
@@ -495,7 +501,7 @@ class RecordingService extends ChangeNotifier {
     }
     final rec = StreamRecorder(
       stream.url,
-      await _newBase(channelName, title),
+      await _newBase(channel.key, channel.name, title),
       headers: headersFor?.call(stream.url),
       maxHeight: _quality.maxHeight,
       maxBandwidth: _quality.maxBandwidth,
@@ -503,6 +509,7 @@ class RecordingService extends ChangeNotifier {
     try {
       await rec.start();
       _instant.add(rec);
+      unawaited(_save());
       return rec;
     } catch (_) {
       return null;
@@ -569,6 +576,18 @@ class RecordingService extends ChangeNotifier {
     _instant.clear();
   }
 
+  /// Da che canale viene ogni registrazione (nome del file senza estensione
+  /// → chiave): quelle dei canali protetti chiedono il PIN.
+  final _channelOf = <String, String>{};
+
+  static String _name(String path) =>
+      path.split(RegExp(r'[\\/]')).last.replaceFirst(_extension, '');
+  static final _extension = RegExp(r'\.(ts|mp4|mkv)$');
+
+  /// Il canale di una registrazione (`null` per quelle fatte prima che si
+  /// tenesse nota).
+  String? channelOf(File f) => _channelOf[_name(f.path)];
+
   /// Nomi già dati in questa sessione: il file nasce solo all'arrivo dei
   /// primi dati, quindi due registrazioni partite insieme non si vedono.
   final _usedBases = <String>{};
@@ -576,7 +595,7 @@ class RecordingService extends ChangeNotifier {
   /// Percorso del nuovo file, senza estensione. Due registrazioni dello
   /// stesso canale nello stesso minuto non si sovrascrivono: la seconda
   /// prende " (2)", e così via.
-  Future<String> _newBase(String channel, String title) async {
+  Future<String> _newBase(String key, String channel, String title) async {
     final d = await folder();
     final t = DateTime.now();
     String two(int v) => v.toString().padLeft(2, '0');
@@ -595,6 +614,7 @@ class RecordingService extends ChangeNotifier {
           File('$b.mp4').existsSync(),
     );
     _usedBases.add(base);
+    _channelOf[_name(base)] = key;
     return base;
   }
 

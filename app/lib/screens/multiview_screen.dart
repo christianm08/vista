@@ -8,6 +8,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
 import '../app_scope.dart';
+import '../data/parental_store.dart';
 import '../data/window_mode.dart';
 import '../player/platform_player.dart';
 import '../player/stream_picker.dart';
@@ -395,45 +396,52 @@ class _MultiviewScreenState extends State<MultiviewScreen> {
         ],
       );
     }
+    final parental = AppScope.of(context).parental;
     return PopScope(
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) _exitVideo();
       },
-      child: Scaffold(
-        backgroundColor: VistaColors.video,
-        body: CallbackShortcuts(
-          bindings: {
-            const SingleActivator(LogicalKeyboardKey.escape): () {
-              if (!WindowMode.leaveOnEscape()) Navigator.of(context).maybePop();
-            },
-          },
-          child: Focus(
-            canRequestFocus: false,
-            skipTraversal: true,
-            onKeyEvent: _onKey,
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: Padding(
-                    padding: const EdgeInsets.all(VistaSpace.s4),
-                    child: grid,
-                  ),
-                ),
-                Align(
-                  alignment: Alignment.topLeft,
-                  child: PlayerBackButton(focusNode: _backFocus),
-                ),
-                const Align(
-                  alignment: Alignment.topRight,
-                  child: FullScreenButton(),
-                ),
-              ],
-            ),
-          ),
-        ),
+      child: PinGuard(
+        parental: parental,
+        locked: () => _tiles.any((t) => parental.isLocked(t.channel)),
+        child: _page(context, grid),
       ),
     );
   }
+
+  Widget _page(BuildContext context, Widget grid) => Scaffold(
+    backgroundColor: VistaColors.video,
+    body: CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): () {
+          if (!WindowMode.leaveOnEscape()) Navigator.of(context).maybePop();
+        },
+      },
+      child: Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onKeyEvent: _onKey,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: Padding(
+                padding: const EdgeInsets.all(VistaSpace.s4),
+                child: grid,
+              ),
+            ),
+            Align(
+              alignment: Alignment.topLeft,
+              child: PlayerBackButton(focusNode: _backFocus),
+            ),
+            const Align(
+              alignment: Alignment.topRight,
+              child: FullScreenButton(),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 
   Widget _tileView(int i) {
     final t = _tiles[i];

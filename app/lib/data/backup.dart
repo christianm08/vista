@@ -41,11 +41,13 @@ abstract final class Backup {
     String two(int v) => v.toString().padLeft(2, '0');
     final name = 'vista-backup-${d.year}${two(d.month)}${two(d.day)}.json';
     try {
-      final uri = await FilePicker.saveFile(
-        fileName: name,
-        bytes: bytes,
-        mimeType: 'application/json',
-        dialogTitle: 'Salva il backup di Vista',
+      final uri = await app.parental.hold(
+        () => FilePicker.saveFile(
+          fileName: name,
+          bytes: bytes,
+          mimeType: 'application/json',
+          dialogTitle: 'Salva il backup di Vista',
+        ),
       );
       if (uri == null) return null;
       return uri.isScheme('file') ? uri.toFilePath() : name;
@@ -61,9 +63,9 @@ abstract final class Backup {
 
   /// Fa scegliere un file di backup e lo legge. `null` se annullato; lancia
   /// [FormatException] se non è un backup di Vista.
-  static Future<Map<String, dynamic>?> pick() async {
-    final files = await FilePicker.pickFiles(
-      dialogTitle: 'Scegli un backup di Vista',
+  static Future<Map<String, dynamic>?> pick(AppScope app) async {
+    final files = await app.parental.hold(
+      () => FilePicker.pickFiles(dialogTitle: 'Scegli un backup di Vista'),
     );
     if (files.isEmpty) return null;
     final j = jsonDecode(utf8.decode(await files.first.readAsBytes()));

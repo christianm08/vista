@@ -302,6 +302,15 @@ class _LiveScreenState extends State<LiveScreen> {
     }
 
     if (choice == 'record' && recordable != null) {
+      if (!recording &&
+          app.parental.isLocked(c) &&
+          (!await app.parental.unlock(
+                context,
+                reason: '${c.name} è protetto dal PIN.',
+              ) ||
+              !mounted)) {
+        return;
+      }
       final s = ScheduledRecording(
         channelKey: c.key,
         channelName: c.name,
@@ -379,7 +388,11 @@ class _LiveScreenState extends State<LiveScreen> {
         current: c.group,
         canReset: (app.store.prefs.overrides[c.key]?.group ?? '').isNotEmpty,
       );
-      if (to != null && to != c.group && mounted) {
+      if (to != null &&
+          to != c.group &&
+          mounted &&
+          await allowMove(context, [c]) &&
+          mounted) {
         await save(
           (p) => p.moveToGroup(c.key, to),
           to.isEmpty

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
 import '../app_scope.dart';
+import '../data/parental_store.dart';
 import '../data/source_store.dart';
 import '../data/window_mode.dart';
 import '../theme.dart';
@@ -112,6 +113,7 @@ class _AppShellState extends State<AppShell> {
   @override
   void initState() {
     super.initState();
+    _parental = AppScope.of(context).parental..addListener(_onLock);
     if (_launched) return;
     _launched = true;
     WidgetsBinding.instance.addPostFrameCallback((_) => _openLastChannel());
@@ -130,6 +132,16 @@ class _AppShellState extends State<AppShell> {
     if (c != null) Nav.playChannel(context, channels, c);
   }
 
+  late final ParentalStore _parental;
+
+  /// Tornato il blocco, dalle impostazioni protette si esce.
+  void _onLock() {
+    if (!mounted || _parental.isUnlocked || !_parental.locksSettings) return;
+    if (_current != Destination.settings) return;
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    _go(Destination.home);
+  }
+
   @override
   void didUpdateWidget(AppShell old) {
     super.didUpdateWidget(old);
@@ -138,6 +150,7 @@ class _AppShellState extends State<AppShell> {
 
   @override
   void dispose() {
+    _parental.removeListener(_onLock);
     _navScope.dispose();
     _contentScope.dispose();
     _railRevealed.dispose();

@@ -112,6 +112,11 @@ class _ChannelEditScreenState extends State<ChannelEditScreen> {
     _setLogo(uri.toString());
   }
 
+  Future<void> _split(Channel c, String key) async {
+    if (!await allowMove(context, [c]) || !mounted) return;
+    await _save((p) => p.split(key), '${displayName(key)} separato.');
+  }
+
   void _setEpg(String id) => _save(
     (p) => p.setEpg(widget.channelKey, id),
     id.isEmpty ? "Torna l'abbinamento automatico." : 'Guida aggiornata.',
@@ -133,7 +138,10 @@ class _ChannelEditScreenState extends State<ChannelEditScreen> {
             ChannelPickerScreen(store: _store, exclude: widget.channelKey),
       ),
     );
-    if (picked == null) return;
+    if (picked == null || !mounted) return;
+    // Unito a un canale libero, uno protetto si vedrebbe senza PIN.
+    final from = channelsOf(_store).where((c) => c.key == picked);
+    if (!await allowMove(context, from) || !mounted) return;
     await _save(
       (p) => p.merge(picked, widget.channelKey),
       '${displayName(picked)} unito a questo canale.',
@@ -335,6 +343,7 @@ class _ChannelEditScreenState extends State<ChannelEditScreen> {
       canReset: moved,
     );
     if (to == null || to == c.group || !mounted) return;
+    if (!await allowMove(context, [c]) || !mounted) return;
     await _save(
       (p) => p.moveToGroup(widget.channelKey, to),
       to.isEmpty
@@ -571,10 +580,7 @@ class _ChannelEditScreenState extends State<ChannelEditScreen> {
             ),
             VistaButton.tonal(
               label: 'Separa',
-              onPressed: _busy
-                  ? null
-                  : () =>
-                        _save((p) => p.split(k), '${displayName(k)} separato.'),
+              onPressed: _busy ? null : () => _split(c, k),
             ),
           ],
         ),

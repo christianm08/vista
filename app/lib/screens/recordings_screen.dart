@@ -2,12 +2,12 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../app_scope.dart';
 import '../data/recordings.dart';
 import '../theme.dart';
 import '../widgets/vista_controls.dart';
 import '../widgets/vista_list.dart';
 import 'shell.dart' show EmptyState, VistaLoading, showToast;
-import 'vod_player_screen.dart';
 
 /// Registrazioni: programmate (da annullare), in corso e salvate (da
 /// guardare o cancellare).
@@ -112,22 +112,6 @@ class _RecordingsScreenState extends State<RecordingsScreen> {
   String _when(DateTime d) {
     String two(int v) => v.toString().padLeft(2, '0');
     return '${two(d.day)}/${two(d.month)} ${two(d.hour)}:${two(d.minute)}';
-  }
-
-  Future<void> _play(File f) async {
-    await Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => VodPlayerScreen(
-          items: [
-            VodItem(
-              title: RecordingService.label(f),
-              subtitle: 'Registrazione',
-              url: f.path,
-            ),
-          ],
-        ),
-      ),
-    );
   }
 
   Future<void> _delete(File f) async {
@@ -300,7 +284,7 @@ class _RecordingsScreenState extends State<RecordingsScreen> {
                         subtitle:
                             '${(f.lengthSync() / (1024 * 1024)).toStringAsFixed(0)} MB',
                         action: 'Elimina',
-                        onTap: () => _play(f),
+                        onTap: () => Nav.playRecording(context, f),
                         onAction: () => _delete(f),
                       ),
                 ],

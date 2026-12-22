@@ -110,7 +110,9 @@ class _ChannelSettingsScreenState extends State<ChannelSettingsScreen> {
       (p) => p.renameGroup(from, name),
       'Categoria rinominata in "$name".',
     );
-    if (ok && mounted) setState(() => _category = name);
+    if (!ok || !mounted) return;
+    await AppScope.of(context).parental.renameGroup(from, name);
+    if (mounted) setState(() => _category = name);
   }
 
   Future<void> _setGroupHidden(String group, bool hide) => _save(
@@ -152,6 +154,8 @@ class _ChannelSettingsScreenState extends State<ChannelSettingsScreen> {
     if (keys.isEmpty) return;
     final to = await pickGroup(context, groups: groups, canReset: true);
     if (to == null || !mounted) return;
+    final moving = channelsOf(_store).where((c) => keys.contains(c.key));
+    if (!await allowMove(context, moving) || !mounted) return;
     final ok = await _save(
       (p) {
         var next = p;

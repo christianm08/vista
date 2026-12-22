@@ -11,6 +11,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
 import '../app_scope.dart';
+import '../data/parental_store.dart';
 import '../data/source_store.dart' show redactError;
 import '../data/user_store.dart';
 import '../data/window_mode.dart';
@@ -668,6 +669,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final parental = AppScope.of(context).parental;
+    return PinGuard(
+      parental: parental,
+      locked: () => parental.isLocked(_channel),
+      child: _page(context),
+    );
+  }
+
+  Widget _page(BuildContext context) {
     return PopScope(
       canPop: !_list && !_options && (!_banner || _message != null),
       onPopInvokedWithResult: (didPop, _) {

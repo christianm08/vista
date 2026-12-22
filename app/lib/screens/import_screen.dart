@@ -2,6 +2,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
+import '../app_scope.dart';
 import '../data/source_store.dart';
 import '../theme.dart';
 import '../widgets/tv_text_field.dart';
@@ -85,8 +86,8 @@ class _ImportScreenState extends State<ImportScreen> {
 
   void _fromFile() {
     _run('Leggo il file…', () async {
-      final files = await FilePicker.pickFiles(
-        dialogTitle: 'Scegli una lista M3U',
+      final files = await AppScope.of(context).parental.hold(
+        () => FilePicker.pickFiles(dialogTitle: 'Scegli una lista M3U'),
       );
       if (files.isEmpty) return null;
       final f = files.first;

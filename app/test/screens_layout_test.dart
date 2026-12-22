@@ -43,6 +43,24 @@ void main() {
     }
   });
 
+  testWidgets('un telefono ruotato resta telefono, un tablet no', (t) async {
+    late bool compact;
+    Future<void> pump(Size size) => _pump(
+      t,
+      size,
+      Builder(
+        builder: (context) {
+          compact = VistaLayout.of(context).compact;
+          return const SizedBox();
+        },
+      ),
+    );
+    await pump(const Size(844, 390));
+    expect(compact, isTrue);
+    await pump(const Size(1024, 768));
+    expect(compact, isFalse);
+  });
+
   for (final MapEntry(key: name, value: size) in _sizes.entries) {
     testWidgets('importazione senza overflow: $name', (t) async {
       await _pump(t, size, ImportScreen(store: SourceStore()));

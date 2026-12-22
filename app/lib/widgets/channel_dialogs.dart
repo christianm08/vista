@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:vista_resolver/vista_resolver.dart';
 
+import '../app_scope.dart';
 import '../theme.dart';
 import 'vista_controls.dart';
 import 'list_titles.dart';
@@ -56,7 +58,7 @@ Future<String?> askText(
       );
     },
   );
-  ctl.dispose();
+  // Niente ctl.dispose(): la finestra lo usa ancora mentre si chiude.
   return result;
 }
 
@@ -83,6 +85,17 @@ Future<int?> askChannelNumber(
   final n = int.tryParse(text);
   if (n == null || n < 1 || n > 9999) return null;
   return n;
+}
+
+/// Spostare, unire o separare un canale protetto può farlo uscire dal blocco:
+/// serve il PIN.
+Future<bool> allowMove(BuildContext context, Iterable<Channel> channels) async {
+  final parental = AppScope.of(context).parental;
+  return !channels.any(parental.isLocked) ||
+      await parental.unlock(
+        context,
+        reason: 'Serve il PIN per spostare un canale protetto.',
+      );
 }
 
 /// Sceglie una categoria fra [groups] o ne crea una nuova. Con [canReset]
