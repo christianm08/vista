@@ -516,6 +516,9 @@ class RecordingService extends ChangeNotifier {
     }
   }
 
+  /// Si sta registrando qualcosa.
+  bool get busy => _active.isNotEmpty || _instant.any((r) => r.isRunning);
+
   /// Ogni 20 s durante le registrazioni: se il disco sta per finire si
   /// ferma tutto; oltre il limite scelto si ferma o si cancellano le più
   /// vecchie.

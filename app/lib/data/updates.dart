@@ -6,9 +6,12 @@ import 'package:http/http.dart' as http;
 import 'user_store.dart';
 
 /// La versione di Vista (la stessa di pubspec.yaml: lo controlla un test).
-const appVersion = '2.6.0';
+const appVersion = '2.7.0';
 
 const releasesPage = 'https://github.com/christianm08/vista/releases/latest';
+const latestRelease =
+    'https://api.github.com/repos/christianm08/vista/releases/latest';
+const releaseFiles = 'https://github.com/christianm08/vista/releases/download/';
 
 /// Chiede a GitHub l'ultima versione pubblicata, al massimo una volta al
 /// giorno. Restituisce la nuova versione solo quando la si scopre ora; poi
@@ -21,12 +24,7 @@ Future<String?> checkForUpdate(UserStore user) async {
   }
   try {
     final res = await http
-        .get(
-          Uri.parse(
-            'https://api.github.com/repos/christianm08/vista/releases/latest',
-          ),
-          headers: const {'User-Agent': 'Vista'},
-        )
+        .get(Uri.parse(latestRelease), headers: const {'User-Agent': 'Vista'})
         .timeout(const Duration(seconds: 15));
     if (res.statusCode != 200) return null;
     final tag = (jsonDecode(res.body) as Map)['tag_name'] as String;

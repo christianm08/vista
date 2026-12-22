@@ -2,6 +2,14 @@
 
 Le versioni seguono [Semantic Versioning](https://semver.org/lang/it/). Le date sono quelle di pubblicazione.
 
+## 2.7.0 (dicembre 2026)
+
+### Novità
+- **Aggiornamento da dentro l'app**: quando esce una nuova versione, in Impostazioni › Informazioni si scarica e si installa con un pulsante, anche dalla TV. Vista controlla l'impronta del file prima di installarlo. Su Android il sistema chiede conferma; su Windows l'app si chiude e si riapre aggiornata, e se qualcosa va storto resta la versione di prima.
+
+### Da sapere
+- Dalla 2.6.0 a questa versione si passa ancora scaricando il file a mano.
+
 ## 2.6.0 (dicembre 2026)
 
 ### Novità
