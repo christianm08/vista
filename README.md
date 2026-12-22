@@ -171,13 +171,15 @@ Cloud. Per crearle, una volta sola, su [console.cloud.google.com](https://consol
 4. Nella stessa sezione, **Pubblico › Pubblica app**: lo stato deve essere **In produzione**.
    In modalità test il collegamento scade dopo 7 giorni.
 5. **API e servizi › Credenziali › Crea credenziali › ID client OAuth**, tipo **TV e
-   dispositivi con input limitato**. Copiare ID client e client secret.
+   dispositivi con input limitato**. Premere subito **Scarica JSON** (dopo, Google non mostra
+   più il segreto) e mettere il file `client_secret_….json` in `app/`, senza rinominarlo. È già
+   ignorato da git: **non va mai** salvato nel repository. Senza quel pulsante, creare
+   `app/client_secret.json` con `{"installed":{"client_id":"<id>","client_secret":"<secret>"}}`.
 
-```bash
-flutter build apk --release --dart-define=GOOGLE_CLIENT_ID=<id> --dart-define=GOOGLE_CLIENT_SECRET=<secret>
-```
-
-Anche queste **non vanno mai** salvate nel repository.
+Vale per tutti: chi scarica Vista collega il proprio account senza creare niente. `release.ps1`
+legge il file, chiede a Google se è valido e mette le chiavi in Android e Windows; se manca si
+ferma, a meno di usare `-NoDrive`. Le chiavi finiscono quindi nell'app pubblicata, come previsto
+per le app installate: da sole non danno accesso ai dati di nessuno.
 
 ### Test
 
@@ -204,7 +206,9 @@ flutter test tool/brand_icons_test.dart --dart-define=VISTA_FONT_DIR=<cartella c
 
 ### Problemi noti
 
-- **Gradle: "Unable to establish loopback connection"** (JDK 25 su Windows): compilare con
+- **Gradle: "Unable to establish loopback connection"**: succede quando si compila da un'app
+  isolata da Windows (es. il terminale interno di Claude), non da un terminale normale.
+  `release.ps1` lo evita da solo; per gli altri comandi impostare
   `JAVA_TOOL_OPTIONS=-Djdk.net.unixdomain.tmpdir=C:\cartella-inesistente`, così Gradle usa TCP.
 - Le **registrazioni** usano una connessione in più verso il fornitore: con gli abbonamenti
   che ne permettono una sola, guardare e registrare insieme non funziona.
@@ -215,7 +219,6 @@ flutter test tool/brand_icons_test.dart --dart-define=VISTA_FONT_DIR=<cartella c
 
 ## Prossimi passi
 
-- Catch-up e "ricomincia dall'inizio" (Xtream `tv_archive`, M3U `catchup`).
 - Promemoria e registrazioni anche ad app chiusa (oggi servono Vista aperta).
 - Samsung TV (Tizen).
 

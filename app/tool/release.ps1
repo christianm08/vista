@@ -4,12 +4,13 @@ Compila solo in release, con codice offuscato e ridotto, e si ferma se trova
 qualcosa di debug o di prova. Non pubblica niente.
 
   pwsh app/tool/release.ps1
+  pwsh app/tool/release.ps1 -NoDrive              # senza backup su Google Drive
   pwsh app/tool/release.ps1 -CheckApk file.apk    # controlla solo un APK
 
-Se GOOGLE_CLIENT_ID e GOOGLE_CLIENT_SECRET sono nell'ambiente, la build ha il
-backup su Google Drive. Nessun'altra opzione di compilazione viene passata.
+Il backup su Google Drive usa il file client_secret*.json scaricato da Google e
+messo in app/ (vedi README). Nessun'altra opzione di compilazione viene passata.
 #>
-param([string]$CheckApk)
+param([string]$CheckApk, [switch]$NoDrive)
 $ErrorActionPreference = 'Stop'
 $app = Split-Path $PSScriptRoot
 Set-Location $app
@@ -47,6 +48,21 @@ function Test-Apk([string]$Apk) {
     Assert-That (-not $extra) "nell'APK ci sono file di debug: $extra"
 }
 
+# Le chiavi di Google per la build, dopo aver chiesto a Google se sono valide.
+function Get-DriveOptions {
+    $file = @(Get-ChildItem $app -Filter 'client_secret*.json')
+    Assert-That ($file.Count -eq 1) "in app/ serve un solo file client_secret*.json di Google (trovati: $($file.Count)). Vedi README, o usa -NoDrive."
+    $client = (Get-Content $file[0].FullName -Raw | ConvertFrom-Json).installed
+    Assert-That ($client.client_id -and $client.client_secret) "$($file[0].Name) non e' di un client per TV e dispositivi con input limitato."
+    $reply = Invoke-WebRequest 'https://oauth2.googleapis.com/device/code' -Method Post -SkipHttpErrorCheck -Body @{
+        client_id = $client.client_id
+        scope     = 'https://www.googleapis.com/auth/drive.appdata'
+    }
+    Assert-That ($reply.StatusCode -eq 200) "Google rifiuta le chiavi di Drive: $($reply.Content)"
+    "--dart-define=GOOGLE_CLIENT_ID=$($client.client_id)"
+    "--dart-define=GOOGLE_CLIENT_SECRET=$($client.client_secret)"
+}
+
 if ($CheckApk) {
     Test-Apk (Resolve-Path $CheckApk).Path
     Write-Host 'APK a posto.'
@@ -54,6 +70,14 @@ if ($CheckApk) {
 }
 
 Assert-That (-not (git status --porcelain --untracked-files=no)) 'ci sono modifiche non salvate in un commit.'
+$options = @('--release', '--obfuscate')
+if (-not $NoDrive) { $options += Get-DriveOptions }
+
+# Dentro app isolate da Windows (es. Claude) Java non puo' usare i socket nella
+# cartella temporanea e Gradle si ferma con "Unable to establish loopback
+# connection". Con una cartella che non esiste passa a TCP.
+$env:JAVA_TOOL_OPTIONS = "$env:JAVA_TOOL_OPTIONS -Djdk.net.unixdomain.tmpdir=$app\build\inesistente".Trim()
+
 Invoke-Step 'Analisi' { flutter analyze }
 Invoke-Step 'Test app' { flutter test }
 Push-Location ../vista_resolver
@@ -66,10 +90,6 @@ $win = "$app\build\windows\x64\runner\Release"
 foreach ($d in $out, $win) { if (Test-Path $d) { Remove-Item $d -Recurse -Force } }
 New-Item -ItemType Directory $out | Out-Null
 
-$options = @('--release', '--obfuscate')
-if ($env:GOOGLE_CLIENT_ID -and $env:GOOGLE_CLIENT_SECRET) {
-    $options += "--dart-define=GOOGLE_CLIENT_ID=$env:GOOGLE_CLIENT_ID", "--dart-define=GOOGLE_CLIENT_SECRET=$env:GOOGLE_CLIENT_SECRET"
-}
 Invoke-Step 'Android' { flutter build apk @options "--split-debug-info=$out\simboli\android" }
 Invoke-Step 'Windows' { flutter build windows @options "--split-debug-info=$out\simboli\windows" }
 
