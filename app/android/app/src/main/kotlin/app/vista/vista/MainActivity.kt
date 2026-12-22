@@ -11,9 +11,11 @@ import android.net.Uri
 import android.os.Build
 import android.os.StatFs
 import android.util.Rational
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 
 class MainActivity : FlutterActivity() {
     private var channel: MethodChannel? = null
@@ -65,6 +67,21 @@ class MainActivity : FlutterActivity() {
                         result.success(true)
                     } catch (e: ActivityNotFoundException) {
                         result.success(false)
+                    }
+                }
+                // Apre l'installatore di Android con l'APK scaricato.
+                "installApk" -> {
+                    try {
+                        val uri = FileProvider.getUriForFile(
+                            this, "$packageName.update", File(call.argument<String>("path")!!)
+                        )
+                        startActivity(Intent(Intent.ACTION_VIEW).apply {
+                            setDataAndType(uri, "application/vnd.android.package-archive")
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        })
+                        result.success(null)
+                    } catch (e: Exception) {
+                        result.error("install", null, null)
                     }
                 }
                 // Spazio libero (byte) dove finiscono le registrazioni.

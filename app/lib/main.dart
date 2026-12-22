@@ -14,6 +14,7 @@ import 'data/parental_store.dart';
 import 'data/recordings.dart';
 import 'data/source_store.dart';
 import 'data/tmdb_store.dart';
+import 'data/updater.dart';
 import 'data/updates.dart';
 import 'data/user_store.dart';
 import 'data/window_mode.dart';
@@ -169,6 +170,7 @@ class _VistaAppState extends State<VistaApp> with WidgetsBindingObserver {
 
   Future<void> _onLoaded() async {
     unawaited(_refreshStale());
+    unawaited(Updater.clean());
     await _checkExpiry();
     await _checkUpdate();
     await _backup();

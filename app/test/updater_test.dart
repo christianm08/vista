@@ -1,0 +1,195 @@
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:vista/data/updater.dart';
+import 'package:vista/data/updates.dart';
+
+Matcher _fails(String text) => throwsA(
+  isA<UpdateException>().having((e) => e.message, 'messaggio', contains(text)),
+);
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late Directory tmp;
+  setUp(() async {
+    // Spazi, accenti e apostrofi: le cartelle vere li hanno.
+    tmp = await Directory.systemTemp.createTemp("vista l'àggiornamento ");
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          (_) async => tmp.path,
+        );
+  });
+  tearDown(() async {
+    // Il programma riaperto dallo scambio può essere ancora in chiusura.
+    for (var i = 0; await tmp.exists(); i++) {
+      try {
+        await tmp.delete(recursive: true);
+      } on FileSystemException {
+        if (i > 20) rethrow;
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      }
+    }
+  });
+
+  final body = List.generate(5000, (i) => i % 256);
+  final good = '${sha256.convert(body)}';
+  Map<String, Object> release({
+    String tag = 'v99.0.0',
+    String base = releaseFiles,
+    Object? digest,
+  }) => {
+    'tag_name': tag,
+    'assets': [
+      for (final n in [
+        'Vista-99.0.0-android.apk',
+        'Vista-99.0.0-windows-x64.zip',
+      ])
+        {
+          'name': n,
+          'browser_download_url': '${base}v99.0.0/$n',
+          'size': body.length,
+          'digest': digest ?? 'sha256:$good',
+        },
+    ],
+  };
+
+  test('sceglie il file del dispositivo', () {
+    final f = Updater.pick(release(), '-android.apk');
+    expect(f.version, '99.0.0');
+    expect(f.url.path, endsWith('/Vista-99.0.0-android.apk'));
+    expect(f.sha256, good);
+  });
+
+  test('niente file senza impronta, di altri siti o non più nuovi', () {
+    const s = '-android.apk';
+    expect(() => Updater.pick(release(digest: ''), s), _fails('non si può'));
+    expect(
+      () => Updater.pick(release(base: 'https://esempio.it/'), s),
+      _fails('non si può'),
+    );
+    expect(
+      () => Updater.pick(release(tag: 'v$appVersion'), s),
+      _fails('già aggiornata'),
+    );
+    expect(() => Updater.pick('errore', s), _fails('non si può'));
+  });
+
+  Future<File?> download(String hash, {bool canceled = false, int? size}) =>
+      http.runWithClient(
+        () => Updater.download(
+          UpdateFile(
+            '99.0.0',
+            Uri.parse('https://x'),
+            size ?? body.length,
+            hash,
+          ),
+          onProgress: (_) {},
+          canceled: () => canceled,
+        ),
+        () => MockClient((_) async => http.Response.bytes(body, 200)),
+      );
+  List<File> left() => tmp.listSync(recursive: true).whereType<File>().toList();
+
+  test('il file integro si tiene, quello alterato si cancella', () async {
+    expect(await (await download(good))!.readAsBytes(), body);
+    await expectLater(download('0' * 64), _fails('non è integro'));
+    expect(left(), isEmpty);
+    await expectLater(download(good, size: 4999), _fails('non è integro'));
+    expect(await download(good, canceled: true), isNull);
+    expect(left(), isEmpty);
+  });
+
+  group('Windows', () {
+    late Directory app;
+    File at(String p) => File('${app.path}\\$p');
+    Future<void> put(Directory d, String p, String text) async {
+      final f = File('${d.path}\\$p');
+      await f.parent.create(recursive: true);
+      await f.writeAsString(text);
+    }
+
+    setUp(() async {
+      app = await Directory('${tmp.path}\\app').create();
+      // Al posto di vista.exe un programma che si chiude subito.
+      await File('C:\\Windows\\System32\\whoami.exe')
+          .copy(at('vista.exe').path);
+      await put(app, 'data\\app.so', 'vecchio');
+      await put(app, 'appunti.txt', 'miei');
+    });
+
+    Future<void> stage() async {
+      final src = await Directory('${tmp.path}\\src').create();
+      await at('vista.exe').copy('${src.path}\\vista.exe');
+      await put(src, 'data\\app.so', 'nuovo');
+      await put(src, 'nuova.dll', 'nuova');
+      final zip = File('${tmp.path}\\v.zip');
+      final r = await Process.run('C:\\Windows\\System32\\tar.exe', [
+        '-a',
+        '-cf',
+        zip.path,
+        '-C',
+        src.path,
+        'vista.exe',
+        'data',
+        'nuova.dll', //
+      ]);
+      expect(r.exitCode, 0, reason: '${r.stderr}');
+      await Updater.stageWindows(zip, app);
+    }
+
+    Future<void> swapped() async {
+      // Un processo già chiuso: lo scambio parte subito.
+      final p = await Process.run('cmd', ['/c', 'exit']);
+      await Updater.swapWindows(app, waitFor: p.pid);
+      for (var i = 0; i < 100; i++) {
+        if (!Directory('${app.path}\\.vista-new').existsSync() &&
+            !Directory('${app.path}\\.vista-old').existsSync()) {
+          return;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      }
+      fail('scambio non finito: ${app.listSync()}');
+    }
+
+    test('sostituisce solo i file di Vista', () async {
+      await stage();
+      expect(at('data\\app.so').readAsStringSync(), 'vecchio');
+      await swapped();
+      expect(at('data\\app.so').readAsStringSync(), 'nuovo');
+      expect(at('nuova.dll').existsSync(), isTrue);
+      expect(at('appunti.txt').readAsStringSync(), 'miei');
+    });
+
+    test('se un file è bloccato rimette tutto com\'era', () async {
+      await stage();
+      // Ordine alfabetico: "data" e "nuova.dll" passano, vista.exe no.
+      final lock = await Process.start('powershell', [
+        '-NoProfile',
+        '-Command',
+        "\$f=[IO.File]::Open('${at('vista.exe').path.replaceAll("'", "''")}',"
+            "'Open','Read','None');'ok';Start-Sleep 60",
+      ]);
+      await lock.stdout.first;
+      try {
+        await swapped();
+      } finally {
+        lock.kill();
+        await lock.exitCode;
+      }
+      expect(at('data\\app.so').readAsStringSync(), 'vecchio');
+      expect(at('nuova.dll').existsSync(), isFalse);
+      expect(at('vista.exe').existsSync(), isTrue);
+    });
+
+    test('uno zip che non è Vista non tocca niente', () async {
+      final zip = File('${tmp.path}\\v.zip')..writeAsStringSync('no');
+      await expectLater(Updater.stageWindows(zip, app), _fails('cartella'));
+      expect(Directory('${app.path}\\.vista-new').existsSync(), isFalse);
+    });
+  }, skip: Platform.isWindows ? false : 'solo su Windows');
+}

@@ -7,7 +7,6 @@ import '../data/backup.dart';
 import '../data/drive_backup.dart';
 import '../data/epg_store.dart';
 import '../data/parental_store.dart';
-import '../data/service_launcher.dart';
 import '../data/source_store.dart';
 import '../data/updates.dart';
 import '../data/user_store.dart';
@@ -19,6 +18,7 @@ import '../widgets/list_titles.dart';
 import '../widgets/vista_focus.dart';
 import '../widgets/vista_list.dart';
 import '../widgets/tv_text_field.dart';
+import '../widgets/update_dialog.dart';
 import '../widgets/vista_controls.dart';
 import 'channel_settings_screen.dart';
 import 'import_screen.dart';
@@ -333,11 +333,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  Future<void> _openReleases() async {
-    if (!await openLink(releasesPage) && mounted) {
-      showToast(context, 'Apri $releasesPage dal telefono o dal PC.');
-    }
-  }
+  Future<void> _update() => showDialog<void>(
+    context: context,
+    // Un tocco fuori non deve fermare il download.
+    barrierDismissible: false,
+    builder: (_) => UpdateDialog(beforeExit: AppScope.of(context).user.flush),
+  );
 
   Future<void> _pickLanguage({required bool audio}) async {
     final user = AppScope.of(context).user;
@@ -983,8 +984,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     _Tile(
                       icon: Icons.system_update_alt_rounded,
                       title: 'È uscita Vista ${app.user.release}',
-                      subtitle: 'Scaricala da ${releasesPage.substring(8)}',
-                      onTap: () => _openReleases(),
+                      subtitle: 'Aggiorna senza perdere liste e preferiti.',
+                      onTap: _update,
                     ),
                   const _Tile(
                     icon: Icons.info_outline_rounded,
