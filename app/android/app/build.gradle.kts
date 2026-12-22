@@ -36,12 +36,6 @@ android {
         versionName = flutter.versionName
     }
 
-    packaging {
-        jniLibs {
-            excludes += listOf("lib/x86/**", "lib/x86_64/**")
-        }
-    }
-
     signingConfigs {
         if (keyProps.isNotEmpty()) {
             create("release") {
@@ -54,12 +48,23 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Si installa accanto alla Vista firmata, senza toccarne i dati.
+            applicationIdSuffix = ".dev"
+        }
         release {
             signingConfig = signingConfigs.findByName("release")
                 ?: signingConfigs.getByName("debug")
             isMinifyEnabled = true
             isShrinkResources = true
         }
+    }
+}
+
+// Solo ARM nella release; in debug le librerie x86 servono agli emulatori.
+androidComponents {
+    onVariants(selector().withBuildType("release")) {
+        it.packaging.jniLibs.excludes.addAll("lib/x86/**", "lib/x86_64/**")
     }
 }
 
