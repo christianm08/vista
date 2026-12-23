@@ -51,8 +51,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // Calcoli costosi sulle liste grandi, rifatti solo al cambio di catalogo.
   Catalog? _memoFor;
-  List<Movie>? _moviesFor;
-  List<Series>? _seriesFor;
+  // List<Movie>? _moviesFor;
+  // List<Series>? _seriesFor;
   List<Movie> _recentMovies = const [];
   List<Series> _recentSeries = const [];
   List<(String, List<Movie>)> _movieGroups = const [];
@@ -88,43 +88,52 @@ class _HomeScreenState extends State<HomeScreen> {
   void _memo(Catalog c) {
     if (identical(_memoFor, c)) return;
     _memoFor = c;
-    _channels = [
-      for (final ch in c.live.channels)
-        if (!ch.hidden) ch,
-    ];
-    _channelsByKey = {for (final ch in _channels) ch.key: ch};
-    if (identical(_moviesFor, c.movies) && identical(_seriesFor, c.series)) {
-      return;
-    }
-    _moviesFor = c.movies;
-    _seriesFor = c.series;
-    _moviesById = {for (final m in c.movies) m.id: m};
-    _seriesById = {for (final s in c.series) s.id: s};
-    // "Aggiunti di recente": per data se la fonte la dà, altrimenti gli
-    // ultimi della lista (i pannelli aggiungono in fondo).
-    final movies = c.movies.any((m) => m.added != null)
-        ? ([...c.movies]..sort(
-            (a, b) =>
-                (b.added ?? DateTime(0)).compareTo(a.added ?? DateTime(0)),
-          ))
-        : c.movies.reversed.toList();
-    _recentMovies = movies.take(24).toList();
-    final series = c.series.any((s) => s.added != null)
-        ? ([...c.series]..sort(
-            (a, b) =>
-                (b.added ?? DateTime(0)).compareTo(a.added ?? DateTime(0)),
-          ))
-        : c.series.reversed.toList();
-    _recentSeries = series.take(24).toList();
-    final byGroup = <String, List<Movie>>{};
-    for (final m in c.movies) {
-      (byGroup[m.group] ??= []).add(m);
-    }
-    final groups = byGroup.entries.where((e) => e.value.length >= 6).toList()
-      ..sort((a, b) => b.value.length.compareTo(a.value.length));
-    _movieGroups = [
-      for (final e in groups.take(4)) (e.key, e.value.take(24).toList()),
-    ];
+    // _channels = [
+    //   for (final ch in c.live.channels)
+    //     if (!ch.hidden) ch,
+    // ];
+    // _channelsByKey = {for (final ch in _channels) ch.key: ch};
+    // if (identical(_moviesFor, c.movies) && identical(_seriesFor, c.series)) {
+    //   return;
+    // }
+    // _moviesFor = c.movies;
+    // _seriesFor = c.series;
+    // _moviesById = {for (final m in c.movies) m.id: m};
+    // _seriesById = {for (final s in c.series) s.id: s};
+    // // "Aggiunti di recente": per data se la fonte la dà, altrimenti gli
+    // // ultimi della lista (i pannelli aggiungono in fondo).
+    // final movies = c.movies.any((m) => m.added != null)
+    //     ? ([...c.movies]..sort(
+    //         (a, b) =>
+    //             (b.added ?? DateTime(0)).compareTo(a.added ?? DateTime(0)),
+    //       ))
+    //     : c.movies.reversed.toList();
+    // _recentMovies = movies.take(24).toList();
+    // final series = c.series.any((s) => s.added != null)
+    //     ? ([...c.series]..sort(
+    //         (a, b) =>
+    //             (b.added ?? DateTime(0)).compareTo(a.added ?? DateTime(0)),
+    //       ))
+    //     : c.series.reversed.toList();
+    // _recentSeries = series.take(24).toList();
+    // final byGroup = <String, List<Movie>>{};
+    // for (final m in c.movies) {
+    //   (byGroup[m.group] ??= []).add(m);
+    // }
+    // final groups = byGroup.entries.where((e) => e.value.length >= 6).toList()
+    //   ..sort((a, b) => b.value.length.compareTo(a.value.length));
+    // _movieGroups = [
+    //   for (final e in groups.take(4)) (e.key, e.value.take(24).toList()),
+    // ];
+    final channels = ChannelIndex.of(c.live.channels);
+    _channels = channels.visible;
+    _channelsByKey = channels.visibleByKey;
+    final vod = VodIndex.of(c);
+    _moviesById = vod.moviesById;
+    _seriesById = vod.seriesById;
+    _recentMovies = vod.recentMovies;
+    _recentSeries = vod.recentSeries;
+    _movieGroups = vod.movieGroups;
   }
 
   /// Il fuoco arriva su un contenuto: l'anteprima lo segue quando si ferma

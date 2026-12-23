@@ -17,22 +17,22 @@ import '../widgets/vista_row.dart';
 import 'home_screen.dart' show toggleMyList;
 import 'shell.dart';
 
-/// Testo per il confronto: minuscole, senza accenti né punteggiatura.
-const _accented = 'àáâäãåèéêëìíîïòóôöõùúûüçñ';
-const _plain = 'aaaaaaeeeeiiiiooooouuuucn';
-
-String _fold(String s) {
-  final b = StringBuffer();
-  for (final r in s.toLowerCase().runes) {
-    if ((r >= 0x61 && r <= 0x7a) || (r >= 0x30 && r <= 0x39)) {
-      b.writeCharCode(r);
-    } else {
-      final i = r < 0xc0 ? -1 : _accented.indexOf(String.fromCharCode(r));
-      b.write(i >= 0 ? _plain[i] : ' ');
-    }
-  }
-  return b.toString();
-}
+// /// Testo per il confronto: minuscole, senza accenti né punteggiatura.
+// const _accented = 'àáâäãåèéêëìíîïòóôöõùúûüçñ';
+// const _plain = 'aaaaaaeeeeiiiiooooouuuucn';
+//
+// String _fold(String s) {
+//   final b = StringBuffer();
+//   for (final r in s.toLowerCase().runes) {
+//     if ((r >= 0x61 && r <= 0x7a) || (r >= 0x30 && r <= 0x39)) {
+//       b.writeCharCode(r);
+//     } else {
+//       final i = r < 0xc0 ? -1 : _accented.indexOf(String.fromCharCode(r));
+//       b.write(i >= 0 ? _plain[i] : ' ');
+//     }
+//   }
+//   return b.toString();
+// }
 
 bool _matches(String folded, List<String> tokens) =>
     tokens.every(folded.contains);
@@ -53,29 +53,29 @@ class _SearchScreenState extends State<SearchScreen> {
   Timer? _debounce;
   String _q = '';
 
-  // Titoli già normalizzati, ricalcolati solo al cambio di catalogo.
-  Catalog? _memoFor;
-  List<Movie>? _moviesFor;
-  List<Series>? _seriesFor;
-  List<String> _channelText = const [];
-  List<String> _movieText = const [];
-  List<String> _seriesText = const [];
+  // // Titoli già normalizzati, ricalcolati solo al cambio di catalogo.
+  // Catalog? _memoFor;
+  // List<Movie>? _moviesFor;
+  // List<Series>? _seriesFor;
+  // List<String> _channelText = const [];
+  // List<String> _movieText = const [];
+  // List<String> _seriesText = const [];
+  //
+  // // Titoli dei programmi normalizzati una volta sola (migliaia per ricerca).
+  // final _programmeText = Expando<String>();
 
-  // Titoli dei programmi normalizzati una volta sola (migliaia per ricerca).
-  final _programmeText = Expando<String>();
-
-  void _memo(Catalog c) {
-    if (identical(_memoFor, c)) return;
-    _memoFor = c;
-    _channelText = [for (final ch in c.live.channels) _fold(ch.name)];
-    if (identical(_moviesFor, c.movies) && identical(_seriesFor, c.series)) {
-      return;
-    }
-    _moviesFor = c.movies;
-    _seriesFor = c.series;
-    _movieText = [for (final m in c.movies) _fold(m.title)];
-    _seriesText = [for (final s in c.series) _fold(s.title)];
-  }
+  // void _memo(Catalog c) {
+  //   if (identical(_memoFor, c)) return;
+  //   _memoFor = c;
+  //   _channelText = [for (final ch in c.live.channels) _fold(ch.name)];
+  //   if (identical(_moviesFor, c.movies) && identical(_seriesFor, c.series)) {
+  //     return;
+  //   }
+  //   _moviesFor = c.movies;
+  //   _seriesFor = c.series;
+  //   _movieText = [for (final m in c.movies) _fold(m.title)];
+  //   _seriesText = [for (final s in c.series) _fold(s.title)];
+  // }
 
   @override
   void initState() {
@@ -196,7 +196,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
   Widget _results(BuildContext context, AppScope app, VistaLayout layout) {
     final lib = app.library;
-    final tokens = _fold(_q).split(' ').where((s) => s.isNotEmpty).toList();
+    final tokens = foldText(_q).split(' ').where((s) => s.isNotEmpty).toList();
     if (lib == null || tokens.isEmpty || _q.length < 2) {
       return const EmptyState(
         icon: Icons.manage_search_rounded,
@@ -206,14 +206,17 @@ class _SearchScreenState extends State<SearchScreen> {
       );
     }
     final c = app.parental.visible(lib.catalog);
-    _memo(c);
+    // _memo(c);
+    final channelText = ChannelIndex.of(c.live.channels).text;
+    final vod = VodIndex.of(c);
     final user = app.user;
     final guide = app.epg.guide.value;
     final now = DateTime.now();
 
     final channels = [
       for (var i = 0; i < c.live.channels.length; i++)
-        if (!c.live.channels[i].hidden && _matches(_channelText[i], tokens))
+        // if (!c.live.channels[i].hidden && _matches(_channelText[i], tokens))
+        if (!c.live.channels[i].hidden && _matches(channelText[i], tokens))
           c.live.channels[i],
     ].take(40).toList();
 
@@ -223,9 +226,15 @@ class _SearchScreenState extends State<SearchScreen> {
       final until = now.add(const Duration(hours: 24));
       for (final ch in c.live.channels) {
         if (ch.hidden) continue;
-        for (final p in guide.forChannel(ch, now: now)) {
+        // for (final p in guide.forChannel(ch, now: now)) {
+        //   if (p.stop.isBefore(now) || p.start.isAfter(until)) continue;
+        //   if (_matches(_programmeText[p] ??= _fold(p.title), tokens)) {
+        final list = guide.forChannel(ch, now: now);
+        final titles = guide.titlesOf(ch, now: now);
+        for (var i = 0; i < list.length; i++) {
+          final p = list[i];
           if (p.stop.isBefore(now) || p.start.isAfter(until)) continue;
-          if (_matches(_programmeText[p] ??= _fold(p.title), tokens)) {
+          if (_matches(titles[i], tokens)) {
             programmes.add((ch, p));
           }
         }
@@ -234,11 +243,13 @@ class _SearchScreenState extends State<SearchScreen> {
     }
     final movies = [
       for (var i = 0; i < c.movies.length; i++)
-        if (_matches(_movieText[i], tokens)) c.movies[i],
+        // if (_matches(_movieText[i], tokens)) c.movies[i],
+        if (_matches(vod.movieText[i], tokens)) c.movies[i],
     ].take(60).toList();
     final series = [
       for (var i = 0; i < c.series.length; i++)
-        if (_matches(_seriesText[i], tokens)) c.series[i],
+        // if (_matches(_seriesText[i], tokens)) c.series[i],
+        if (_matches(vod.seriesText[i], tokens)) c.series[i],
     ].take(60).toList();
 
     final online = app.tmdb.ready

@@ -144,6 +144,7 @@ abstract final class CacheCleaner {
       support,
       (n) =>
           n.startsWith('epg_') ||
+          n.startsWith('dati_') ||
           (n.startsWith('tmdb_') && n.endsWith('.json')),
     );
     await scan(

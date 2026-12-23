@@ -221,20 +221,35 @@ class XtreamClient {
 
   /// Scarica categorie e contenuti di live, film e serie.
   Future<XtreamData> fetchData() async {
-    const actions = [
-      'get_live_categories',
-      'get_live_streams',
-      'get_vod_categories',
-      'get_vod_streams',
-      'get_series_categories',
-      'get_series',
-    ];
-    final r = await Future.wait([for (final a in actions) _fetch(apiUri(a))]);
+    // const actions = [
+    //   'get_live_categories',
+    //   'get_live_streams',
+    //   'get_vod_categories',
+    //   'get_vod_streams',
+    //   'get_series_categories',
+    //   'get_series',
+    // ];
+    // final r = await Future.wait([for (final a in actions) _fetch(apiUri(a))]);
+    return checkedData(
+      await Future.wait([for (final a in dataActions) _fetch(apiUri(a))]),
+    );
+  }
+
+  static const dataActions = [
+    'get_live_categories',
+    'get_live_streams',
+    'get_vod_categories',
+    'get_vod_streams',
+    'get_series_categories',
+    'get_series',
+  ];
+
+  static XtreamData checkedData(List<String> r) {
     for (var i = 0; i < r.length; i++) {
       final v = _decodeOrNull(r[i]);
       if (v is! List && v is! Map) {
         throw XtreamException(
-            'Risposta non valida dal server Xtream (${actions[i]}).');
+            'Risposta non valida dal server Xtream (${dataActions[i]}).');
       }
     }
     return XtreamData(

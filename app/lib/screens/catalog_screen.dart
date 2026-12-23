@@ -22,6 +22,13 @@ enum _Sort {
 
   const _Sort(this.label);
   final String label;
+
+  VodOrder get order => switch (this) {
+    recent => VodOrder.recent,
+    title => VodOrder.title,
+    year => VodOrder.year,
+    rating => VodOrder.rating,
+  };
 }
 
 const _all = '\u0000tutti';
@@ -86,6 +93,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
   _Sort _sort = _Sort.recent;
 
   Object? _memoFor;
+  VodIndex? _vod;
   List<_Item> _items = const [];
   List<(String, int)> _groups = const [];
 
@@ -107,6 +115,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
     final list = _movies ? c.movies : c.series;
     if (identical(_memoFor, list)) return;
     _memoFor = list;
+    _vod = VodIndex.of(c);
     _shownFor = null;
     _items = _movies
         ? [for (final m in c.movies) _Item.movie(m)]
@@ -135,6 +144,17 @@ class _CatalogScreenState extends State<CatalogScreen> {
     // catalogo, categoria o ordine.
     final userBased = _group == _myList || _group == _inProgress;
     if (!userBased && _shownFor == (_group, _sort)) return _shown;
+    final vod = _vod;
+    if (!userBased && vod != null) {
+      final order = _movies
+          ? vod.movieOrder(_sort.order)
+          : vod.seriesOrder(_sort.order);
+      _shownFor = (_group, _sort);
+      return _shown = [
+        for (final i in order)
+          if (_group == _all || _items[i].group == _group) _items[i],
+      ];
+    }
     final list = switch (_group) {
       _all => [..._items],
       _myList => [

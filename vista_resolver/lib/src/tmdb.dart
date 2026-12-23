@@ -490,15 +490,23 @@ TmdbDetails parseTmdbDetails(Map j, MediaType type, {String region = 'IT'}) {
 
 // --- abbinamento con la lista IPTV --------------------------------------------
 
+final _tagsAndYear = RegExp(r'\[[^\]]*\]|\((?:19|20)\d{2}\)');
+final _notPlain = RegExp(r'[^a-z0-9 ]');
+final _blanks = RegExp(r'\s+');
+final _article = RegExp(r'^(the|il|lo|la|i|gli|le|l|un|uno|una)\s+');
+
 /// Chiave per confrontare i titoli: minuscole, senza accenti, punteggiatura
 /// né articoli iniziali ("Il", "The"…).
 String titleMatchKey(String title) {
   var s = removeAccents(title).toLowerCase();
   // Etichette tra parentesi ([4K], [ITA]) e anno tra parentesi.
-  s = s.replaceAll(RegExp(r'\[[^\]]*\]|\((?:19|20)\d{2}\)'), ' ');
+  // s = s.replaceAll(RegExp(r'\[[^\]]*\]|\((?:19|20)\d{2}\)'), ' ');
+  s = s.replaceAll(_tagsAndYear, ' ');
   s = s.replaceAll('&', ' e ');
-  s = s.replaceAll(RegExp(r'[^a-z0-9 ]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
-  s = s.replaceFirst(RegExp(r'^(the|il|lo|la|i|gli|le|l|un|uno|una)\s+'), '');
+  // s = s.replaceAll(RegExp(r'[^a-z0-9 ]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+  // s = s.replaceFirst(RegExp(r'^(the|il|lo|la|i|gli|le|l|un|uno|una)\s+'), '');
+  s = s.replaceAll(_notPlain, ' ').replaceAll(_blanks, ' ').trim();
+  s = s.replaceFirst(_article, '');
   return s;
 }
 

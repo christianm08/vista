@@ -1,12 +1,14 @@
 import 'dart:async';
-import 'dart:convert';
+// import 'dart:convert';
 import 'dart:io' show gzip;
 
-import 'package:xml/xml_events.dart';
+// import 'package:xml/xml_events.dart';
 
+import 'fold.dart';
 import 'logos.dart' show logoKey;
 import 'models.dart';
 import 'normalize.dart';
+import 'xmltv_scanner.dart';
 
 /// Guida principale di Vista (XMLTV); in mancanza si usa quella della lista.
 final defaultEpgUri = Uri.parse('https://epg.lat/files/it.xml.gz');
@@ -68,7 +70,7 @@ class EpgData {
   }
 }
 
-const _pastDescription = 200;
+// const _pastDescription = 200;
 
 /// Chiave di abbinamento di un id XMLTV o di un `tvg-id`: senza paese, senza
 /// numero del canale e senza qualità. `Rai.1.HD..101.it`, `Rai1.it@HD` e
@@ -102,14 +104,14 @@ Future<EpgData> parseXmltv(
   DateTime? to,
   Duration shift = Duration.zero,
 }) async {
-  final events = (await _decompressed(bytes))
-      .transform(utf8.decoder)
-      .toXmlEvents()
-      .normalizeEvents()
-      .flatten();
+  // final events = (await _decompressed(bytes))
+  //     .transform(utf8.decoder)
+  //     .toXmlEvents()
+  //     .normalizeEvents()
+  //     .flatten();
 
   final names = <String, List<String>>{};
-  final programmes = <String, List<EpgProgramme>>{};
+  // final programmes = <String, List<EpgProgramme>>{};
 
   final since = <String, DateTime?>{};
   DateTime? sinceFor(String id) => archiveFrom.isEmpty
@@ -121,85 +123,90 @@ Future<EpgData> parseXmltv(
           return from;
         });
 
-  String? channelId;
-  _Programme? cur;
-  String? capture; // elemento di cui si sta leggendo il testo
-  final text = StringBuffer();
-
-  await for (final e in events) {
-    if (e is XmlStartElementEvent) {
-      switch (e.name) {
-        case 'channel':
-          channelId = e.isSelfClosing ? null : _attr(e, 'id');
-        case 'display-name' when channelId != null && !e.isSelfClosing:
-          capture = 'display-name';
-          text.clear();
-        case 'programme':
-          cur = null;
-          if (e.isSelfClosing) break;
-          final start = parseXmltvTime(_attr(e, 'start'))?.add(shift);
-          final stop = parseXmltvTime(_attr(e, 'stop'))?.add(shift);
-          final channel = _attr(e, 'channel');
-          if (start == null || channel.isEmpty) break;
-          final end = stop ?? start.add(const Duration(minutes: 30));
-          final oldest = sinceFor(channel);
-          if ((oldest != null && !end.isAfter(oldest)) ||
-              (to != null && !start.isBefore(to))) {
-            break;
-          }
-          cur = _Programme(channel, start, end);
-        case 'title' || 'sub-title' || 'desc' || 'category'
-            when cur != null && !e.isSelfClosing:
-          capture = e.name;
-          text.clear();
-      }
-    } else if (capture != null && e is XmlTextEvent) {
-      text.write(e.value);
-    } else if (capture != null && e is XmlCDATAEvent) {
-      text.write(e.value);
-    } else if (e is XmlEndElementEvent) {
-      final value = text.toString().trim();
-      switch (e.name) {
-        case 'display-name' when capture == 'display-name':
-          if (value.isNotEmpty) {
-            names.putIfAbsent(channelId!, () => []).add(value);
-          }
-        case 'title' when capture == 'title':
-          cur!.title ??= value;
-        case 'sub-title' when capture == 'sub-title':
-          cur!.subtitle ??= value;
-        case 'desc' when capture == 'desc':
-          cur!.description ??= value;
-        case 'category' when capture == 'category':
-          cur!.category ??= value;
-        case 'programme':
-          final p = cur;
-          if (p != null && (p.title ?? '').isNotEmpty) {
-            final about = p.description ?? '';
-            final past = from != null && !p.stop.isAfter(from);
-            programmes.putIfAbsent(p.channel, () => []).add(EpgProgramme(
-                  start: p.start,
-                  stop: p.stop,
-                  title: p.title!,
-                  subtitle: p.subtitle ?? '',
-                  description: past && about.length > _pastDescription
-                      ? '${about.substring(0, _pastDescription)}…'
-                      : about,
-                  category: p.category ?? '',
-                ));
-          }
-          cur = null;
-        case 'channel':
-          channelId = null;
-      }
-      capture = null;
-    }
+  // String? channelId;
+  // _Programme? cur;
+  // String? capture; // elemento di cui si sta leggendo il testo
+  // final text = StringBuffer();
+  //
+  // await for (final e in events) {
+  //   if (e is XmlStartElementEvent) {
+  //     switch (e.name) {
+  //       case 'channel':
+  //         channelId = e.isSelfClosing ? null : _attr(e, 'id');
+  //       case 'display-name' when channelId != null && !e.isSelfClosing:
+  //         capture = 'display-name';
+  //         text.clear();
+  //       case 'programme':
+  //         cur = null;
+  //         if (e.isSelfClosing) break;
+  //         final start = parseXmltvTime(_attr(e, 'start'))?.add(shift);
+  //         final stop = parseXmltvTime(_attr(e, 'stop'))?.add(shift);
+  //         final channel = _attr(e, 'channel');
+  //         if (start == null || channel.isEmpty) break;
+  //         final end = stop ?? start.add(const Duration(minutes: 30));
+  //         final oldest = sinceFor(channel);
+  //         if ((oldest != null && !end.isAfter(oldest)) ||
+  //             (to != null && !start.isBefore(to))) {
+  //           break;
+  //         }
+  //         cur = _Programme(channel, start, end);
+  //       case 'title' || 'sub-title' || 'desc' || 'category'
+  //           when cur != null && !e.isSelfClosing:
+  //         capture = e.name;
+  //         text.clear();
+  //     }
+  //   } else if (capture != null && e is XmlTextEvent) {
+  //     text.write(e.value);
+  //   } else if (capture != null && e is XmlCDATAEvent) {
+  //     text.write(e.value);
+  //   } else if (e is XmlEndElementEvent) {
+  //     final value = text.toString().trim();
+  //     switch (e.name) {
+  //       case 'display-name' when capture == 'display-name':
+  //         if (value.isNotEmpty) {
+  //           names.putIfAbsent(channelId!, () => []).add(value);
+  //         }
+  //       case 'title' when capture == 'title':
+  //         cur!.title ??= value;
+  //       case 'sub-title' when capture == 'sub-title':
+  //         cur!.subtitle ??= value;
+  //       case 'desc' when capture == 'desc':
+  //         cur!.description ??= value;
+  //       case 'category' when capture == 'category':
+  //         cur!.category ??= value;
+  //       case 'programme':
+  //         final p = cur;
+  //         if (p != null && (p.title ?? '').isNotEmpty) {
+  //           final about = p.description ?? '';
+  //           final past = from != null && !p.stop.isAfter(from);
+  //           programmes.putIfAbsent(p.channel, () => []).add(EpgProgramme(
+  //                 start: p.start,
+  //                 stop: p.stop,
+  //                 title: p.title!,
+  //                 subtitle: p.subtitle ?? '',
+  //                 description: past && about.length > _pastDescription
+  //                     ? '${about.substring(0, _pastDescription)}…'
+  //                     : about,
+  //                 category: p.category ?? '',
+  //               ));
+  //         }
+  //         cur = null;
+  //       case 'channel':
+  //         channelId = null;
+  //     }
+  //     capture = null;
+  //   }
+  // }
+  //
+  // for (final list in programmes.values) {
+  //   list.sort((a, b) => a.start.compareTo(b.start));
+  // }
+  // return EpgData(programmes: programmes, names: names);
+  final scanner = XmltvScanner(from, to, shift, names, sinceFor);
+  await for (final chunk in await _decompressed(bytes)) {
+    scanner.add(chunk);
   }
-
-  for (final list in programmes.values) {
-    list.sort((a, b) => a.start.compareTo(b.start));
-  }
-  return EpgData(programmes: programmes, names: names);
+  return scanner.close();
 }
 
 /// `20261110203000 +0100` → istante UTC.
@@ -220,6 +227,42 @@ DateTime? parseXmltvTime(String s) {
     t = sign > 0 ? t.subtract(offset) : t.add(offset);
   }
   return t;
+}
+
+class EpgQuery {
+  const EpgQuery({
+    required this.key,
+    this.tvgId = '',
+    this.epgId = '',
+    this.rename = '',
+    this.archiveDays = 0,
+  });
+
+  EpgQuery.of(Channel c)
+      : this(
+          key: c.key,
+          tvgId: c.tvgId,
+          epgId: c.epgId,
+          rename: c.renamed ? c.name : '',
+          archiveDays: c.archiveDays,
+        );
+
+  final String key;
+  final String tvgId;
+  final String epgId;
+  final String rename;
+  final int archiveDays;
+
+  String get id => '$key#$epgId#$tvgId#$rename';
+
+  List<String> get keys => epgId.isNotEmpty
+      ? ['#${epgId.toLowerCase()}']
+      : [
+          if (tvgId.isNotEmpty) '#${tvgId.toLowerCase()}',
+          if (tvgId.isNotEmpty) epgIdKey(tvgId),
+          epgNameKey(key),
+          if (rename.isNotEmpty) epgNameKey(rename),
+        ];
 }
 
 /// Una o più guide in ordine di priorità, con l'abbinamento ai canali.
@@ -253,14 +296,15 @@ class EpgGuide {
       ];
 
   /// Le chiavi con cui si cerca un canale, dalla più precisa.
-  static List<String> keysOf(Channel c) => c.epgId.isNotEmpty
-      ? ['#${c.epgId.toLowerCase()}']
-      : [
-          if (c.tvgId.isNotEmpty) '#${c.tvgId.toLowerCase()}',
-          if (c.tvgId.isNotEmpty) epgIdKey(c.tvgId),
-          epgNameKey(c.key),
-          if (c.renamed) epgNameKey(c.name),
-        ];
+  // static List<String> keysOf(Channel c) => c.epgId.isNotEmpty
+  //     ? ['#${c.epgId.toLowerCase()}']
+  //     : [
+  //         if (c.tvgId.isNotEmpty) '#${c.tvgId.toLowerCase()}',
+  //         if (c.tvgId.isNotEmpty) epgIdKey(c.tvgId),
+  //         epgNameKey(c.key),
+  //         if (c.renamed) epgNameKey(c.name),
+  //       ];
+  static List<String> keysOf(Channel c) => EpgQuery.of(c).keys;
 
   static final empty = EpgGuide(const []);
 
@@ -280,14 +324,40 @@ class EpgGuide {
   /// Id XMLTV abbinato al canale; vuoto se la guida non lo ha.
   String matchedId(Channel c, {DateTime? now}) => _match(c, now).$1;
 
+  // (String, List<EpgProgramme>) _match(Channel c, DateTime? now) =>
+  //     _cache.putIfAbsent(
+  //       '${c.key}#${c.epgId}#${c.tvgId}#${c.renamed ? c.name : ''}',
+  //       () => _lookup(c, now ?? DateTime.now()),
+  //     );
+  //
+  // (String, List<EpgProgramme>) _lookup(Channel c, DateTime now) {
+  //   final keys = keysOf(c);
   (String, List<EpgProgramme>) _match(Channel c, DateTime? now) =>
-      _cache.putIfAbsent(
-        '${c.key}#${c.epgId}#${c.tvgId}#${c.renamed ? c.name : ''}',
-        () => _lookup(c, now ?? DateTime.now()),
-      );
+      _cache[_keyOf(c)] ??= _lookup(EpgQuery.of(c), now ?? DateTime.now());
 
-  (String, List<EpgProgramme>) _lookup(Channel c, DateTime now) {
-    final keys = keysOf(c);
+  static String _keyOf(Channel c) =>
+      '${c.key}#${c.epgId}#${c.tvgId}#${c.renamed ? c.name : ''}';
+
+  final _titles = <String, List<String>>{};
+
+  List<String> titlesOf(Channel c, {DateTime? now}) => _titles[_keyOf(c)] ??= [
+        for (final p in forChannel(c, now: now)) foldText(p.title),
+      ];
+
+  void prepare(Iterable<EpgQuery> queries, DateTime now) {
+    final folded = <String, String>{};
+    final done = Map<List<EpgProgramme>, List<String>>.identity();
+    for (final q in queries) {
+      final id = q.id;
+      final (_, list) = _cache[id] ??= _lookup(q, now);
+      _titles[id] ??= done[list] ??= [
+        for (final p in list) folded[p.title] ??= foldText(p.title),
+      ];
+    }
+  }
+
+  (String, List<EpgProgramme>) _lookup(EpgQuery c, DateTime now) {
+    final keys = c.keys;
     (String, List<EpgProgramme>)? best;
     (String, List<EpgProgramme>)? stale;
     // Le guide successive completano solo i giorni passati dell'archivio.
@@ -348,12 +418,12 @@ class EpgGuide {
   }
 }
 
-String _attr(XmlStartElementEvent e, String name) {
-  for (final a in e.attributes) {
-    if (a.name == name) return a.value;
-  }
-  return '';
-}
+// String _attr(XmlStartElementEvent e, String name) {
+//   for (final a in e.attributes) {
+//     if (a.name == name) return a.value;
+//   }
+//   return '';
+// }
 
 Future<Stream<List<int>>> _decompressed(Stream<List<int>> input) async {
   final it = StreamIterator(input);
@@ -370,13 +440,13 @@ Future<Stream<List<int>>> _decompressed(Stream<List<int>> input) async {
   return gz ? all().transform(gzip.decoder) : all();
 }
 
-class _Programme {
-  _Programme(this.channel, this.start, this.stop);
-  final String channel;
-  final DateTime start;
-  final DateTime stop;
-  String? title;
-  String? subtitle;
-  String? description;
-  String? category;
-}
+// class _Programme {
+//   _Programme(this.channel, this.start, this.stop);
+//   final String channel;
+//   final DateTime start;
+//   final DateTime stop;
+//   String? title;
+//   String? subtitle;
+//   String? description;
+//   String? category;
+// }

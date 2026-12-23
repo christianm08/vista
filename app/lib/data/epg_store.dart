@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:isolate';
-import 'dart:math' as math;
+// import 'dart:isolate';
+// import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -10,6 +10,7 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
+import 'guide_builder.dart';
 import 'source_store.dart';
 
 /// Guida TV (EPG) della fonte corrente.
@@ -35,6 +36,7 @@ class EpgStore {
   /// Link personale e spostamento degli orari. Nel portachiavi perché il
   /// link può contenere nome utente e password.
   static const _settingsKey = 'vista.epg';
+  static const _snapshotFile = 'epg_guide.bin';
 
   final SourceStore sources;
   final guide = ValueNotifier<EpgGuide>(EpgGuide.empty);
@@ -217,52 +219,75 @@ class EpgStore {
     List<Uri> uris,
     List<File> files,
   ) async {
-    final now = DateTime.now().toUtc();
-    final from = now.subtract(const Duration(hours: 3));
-    final to = now.add(const Duration(hours: 30));
-    final archiveFrom = {
-      for (final c in lib.catalog.live.channels)
-        if (c.archiveDays > 0)
-          for (final k in EpgGuide.keysOf(c))
-            k: now.subtract(
-              Duration(days: math.min(c.archiveDays, _maxPastDays)),
-            ),
-    };
-    final shift = this.shift.value;
-    final custom = customUri.value != null;
-    final data = <EpgData>[];
-    final indexes = <Map<String, List<String>>>[];
+    // final now = DateTime.now().toUtc();
+    // final from = now.subtract(const Duration(hours: 3));
+    // final to = now.add(const Duration(hours: 30));
+    // final archiveFrom = {
+    //   for (final c in lib.catalog.live.channels)
+    //     if (c.archiveDays > 0)
+    //       for (final k in EpgGuide.keysOf(c))
+    //         k: now.subtract(
+    //           Duration(days: math.min(c.archiveDays, _maxPastDays)),
+    //         ),
+    // };
+    // final shift = this.shift.value;
+    // final custom = customUri.value != null;
+    // final data = <EpgData>[];
+    // final indexes = <Map<String, List<String>>>[];
+    // for (var i = 0; i < files.length; i++) {
+    //   final f = files[i];
+    //   if (!await f.exists() || !await _sameSource(f, uris[i])) {
+    //     data.add(EpgData.empty);
+    //     indexes.add(const {});
+    //     continue;
+    //   }
+    //   final path = f.path;
+    //
+    //   try {
+    //     final (d, index) = await Isolate.run(() async {
+    //       final parsed = await parseXmltv(
+    //         File(path).openRead(),
+    //         from: from,
+    //         to: to,
+    //         archiveFrom: archiveFrom,
+    //         shift: shift,
+    //       );
+    //       return (parsed, EpgGuide.indexFor(parsed));
+    //     });
+    //     data.add(d);
+    //     indexes.add(index);
+    //   } catch (_) {
+    //     data.add(EpgData.empty);
+    //     indexes.add(const {});
+    //   }
+    // }
+    final inputs = <({String path, String? stamp})>[];
     for (var i = 0; i < files.length; i++) {
-      final f = files[i];
-      if (!await f.exists() || !await _sameSource(f, uris[i])) {
-        data.add(EpgData.empty);
-        indexes.add(const {});
-        continue;
-      }
-      final path = f.path;
-
-      try {
-        final (d, index) = await Isolate.run(() async {
-          final parsed = await parseXmltv(
-            File(path).openRead(),
-            from: from,
-            to: to,
-            archiveFrom: archiveFrom,
-            shift: shift,
-          );
-          return (parsed, EpgGuide.indexFor(parsed));
-        });
-        data.add(d);
-        indexes.add(index);
-      } catch (_) {
-        data.add(EpgData.empty);
-        indexes.add(const {});
-      }
+      inputs.add((path: files[i].path, stamp: await _stamp(files[i], uris[i])));
     }
+    final custom = customUri.value != null;
+    final dir = await getApplicationSupportDirectory();
     if (gen != _generation) return;
-    _publishedAt = DateTime.now();
-    guide.value = EpgGuide(data, indexes: indexes);
-    status.value = _describe(data, custom: custom);
+    final (built, at) = await buildGuide(
+      GuideRequest(
+        files: inputs,
+        queries: [
+          for (final c in lib.catalog.live.channels) EpgQuery.of(c),
+        ],
+        shift: shift.value,
+        now: DateTime.now().toUtc(),
+        maxPastDays: _maxPastDays,
+        maxAge: _maxAge,
+        snapshot: '${dir.path}${Platform.pathSeparator}$_snapshotFile',
+      ),
+    );
+    if (gen != _generation) return;
+    // _publishedAt = DateTime.now();
+    // guide.value = EpgGuide(data, indexes: indexes);
+    // status.value = _describe(data, custom: custom);
+    _publishedAt = at.toLocal();
+    guide.value = built;
+    status.value = _describe(built.sources, custom: custom);
   }
 
   String _describe(List<EpgData> data, {required bool custom}) {
@@ -294,6 +319,15 @@ class EpgStore {
       return m['source'] == _fingerprint(u);
     } catch (_) {
       return false;
+    }
+  }
+
+  Future<String?> _stamp(File f, Uri u) async {
+    try {
+      if (!await f.exists() || !await _sameSource(f, u)) return null;
+      return await _meta(f).readAsString();
+    } on FileSystemException {
+      return null;
     }
   }
 

@@ -2,8 +2,8 @@ import 'catchup.dart';
 import 'models.dart';
 
 final _headerEpg = RegExp(r'(?:x-tvg-url|url-tvg)="([^"]*)"', caseSensitive: false);
-final _attr = RegExp(r'([\w-]+)="([^"]*)"');
-final _newline = RegExp(r'\r?\n');
+// final _attr = RegExp(r'([\w-]+)="([^"]*)"');
+// final _newline = RegExp(r'\r?\n');
 
 /// Legge una lista M3U/M3U8 estesa.
 ///
@@ -19,8 +19,15 @@ M3uPlaylist parseM3u(String text) {
   final entries = <M3uEntry>[];
   _Pending? cur;
 
-  for (final raw in text.split(_newline)) {
-    final line = raw.replaceAll('﻿', '').trim();
+  // for (final raw in text.split(_newline)) {
+  //   final line = raw.replaceAll('﻿', '').trim();
+  //   if (line.isEmpty) continue;
+  for (var i = 0; i <= text.length;) {
+    var end = text.indexOf('\n', i);
+    if (end < 0) end = text.length;
+    var line = text.substring(i, end).trim();
+    i = end + 1;
+    if (line.contains('\uFEFF')) line = line.replaceAll('\uFEFF', '').trim();
     if (line.isEmpty) continue;
 
     if (line.startsWith('#EXTM3U')) {
@@ -87,14 +94,41 @@ M3uPlaylist parseM3u(String text) {
 
 /// Gli attributi `nome="valore"` di una riga e dove finisce l'ultimo.
 (Map<String, String>, int) _attributes(String line) {
+//   final attrs = <String, String>{};
+//   var end = 0;
+//   for (final m in _attr.allMatches(line)) {
+//     attrs[m.group(1)!.toLowerCase()] = m.group(2)!;
+//     end = m.end;
+//   }
+//   return (attrs, end);
+// }
   final attrs = <String, String>{};
   var end = 0;
-  for (final m in _attr.allMatches(line)) {
-    attrs[m.group(1)!.toLowerCase()] = m.group(2)!;
-    end = m.end;
+  var i = 0;
+  while (true) {
+    final eq = line.indexOf('="', i);
+    if (eq < 0) return (attrs, end);
+    var name = eq;
+    while (name > end && _isNameChar(line.codeUnitAt(name - 1))) {
+      name--;
+    }
+    if (name == eq) {
+      i = eq + 1;
+      continue;
+    }
+    final quote = line.indexOf('"', eq + 2);
+    if (quote < 0) return (attrs, end);
+    attrs[line.substring(name, eq).toLowerCase()] =
+        line.substring(eq + 2, quote);
+    end = i = quote + 1;
   }
-  return (attrs, end);
 }
+
+bool _isNameChar(int c) =>
+    (c | 0x20) >= 0x61 && (c | 0x20) <= 0x7a ||
+    c >= 0x30 && c <= 0x39 ||
+    c == 0x5f ||
+    c == 0x2d;
 
 String _orDefault(String v, String d) => v.isEmpty ? d : v;
 

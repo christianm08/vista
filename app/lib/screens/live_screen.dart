@@ -95,11 +95,14 @@ class _LiveScreenState extends State<LiveScreen> {
   void _memo(Catalog c) {
     if (identical(_memoFor, c)) return;
     _memoFor = c;
-    _allChannels = [
-      for (final ch in c.live.channels)
-        if (!ch.hidden) ch,
-    ];
-    _byKey = {for (final ch in _allChannels) ch.key: ch};
+    // _allChannels = [
+    //   for (final ch in c.live.channels)
+    //     if (!ch.hidden) ch,
+    // ];
+    // _byKey = {for (final ch in _allChannels) ch.key: ch};
+    final index = ChannelIndex.of(c.live.channels);
+    _allChannels = index.visible;
+    _byKey = index.visibleByKey;
     final byGroup = <String, List<Channel>>{};
     for (final ch in _allChannels) {
       (byGroup[ch.group] ??= []).add(ch);
