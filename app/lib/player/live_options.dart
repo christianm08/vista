@@ -9,6 +9,7 @@ import '../widgets/epg_guide.dart' show hhmm;
 import 'live_recording.dart';
 import 'options_panel.dart';
 import 'platform_player.dart';
+import 'player_stats.dart';
 import 'stream_picker.dart';
 
 /// Voci del menu del player dal vivo: ricomincia, flusso, tracce, immagine e "Altro"
@@ -35,6 +36,7 @@ List<PlayerOptionSection> liveOptionSections({
   required VoidCallback onPrevious,
   required VoidCallback onMultiview,
   required VoidCallback onToggleFavorite,
+  required VoidCallback onStats,
 }) {
   final favorite = user.isFavorite(UserKey.channel(channel.key));
   final software = user.softwareDecode(channel.key);
@@ -118,6 +120,17 @@ List<PlayerOptionSection> liveOptionSections({
             : 'Per questo canale, se il video scatta o si vede male',
         onTap: () {
           user.setSoftwareDecode(channel.key, !software);
+          onClose();
+          onReopen();
+        },
+      ),
+      ...videoOptions(
+        user,
+        onStats: () {
+          onClose();
+          onStats();
+        },
+        onReopen: () {
           onClose();
           onReopen();
         },

@@ -402,6 +402,7 @@ abstract final class VistaMotion {
   /// Cerca: attesa dopo l'ultimo tasto prima di cercare.
   static const searchDebounce = Duration(milliseconds: 250);
   static const toast = Duration(seconds: 2);
+  static const stats = Duration(seconds: 1);
 
   /// Avvisi che chiedono di essere letti (spazio finito, registrazione saltata).
   static const toastLong = Duration(seconds: 8);

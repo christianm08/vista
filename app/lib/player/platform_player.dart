@@ -8,6 +8,7 @@ import 'package:media_kit/media_kit.dart';
 import '../data/window_mode.dart';
 import '../theme.dart';
 import '../widgets/vista_controls.dart';
+import 'tv_player.dart';
 
 /// Funzioni del player legate al sistema: Picture-in-Picture su Android,
 /// finestra mini sempre in primo piano su Windows, player esterno.
@@ -210,6 +211,7 @@ abstract final class PlayerPlatform {
     String? defaultHwdec,
   }) async {
     final p = player.platform;
+    if (p is TvPlayer) p.software = software;
     if (p is! NativePlayer) return defaultHwdec;
     try {
       final initial = defaultHwdec ?? await p.getProperty('hwdec');

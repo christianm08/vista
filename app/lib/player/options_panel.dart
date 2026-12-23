@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
-import 'package:media_kit_video/media_kit_video.dart';
+// import 'package:media_kit_video/media_kit_video.dart';
 
 import '../data/user_store.dart';
 import '../theme.dart';
@@ -378,19 +378,19 @@ PlayerOptionSection pictureSection(
     ),
 ]);
 
-/// Il video nel formato scelto.
-Widget formattedVideo(VideoController controller, PictureFormat format) =>
-    Video(
-      controller: controller,
-      controls: NoVideoControls,
-      fit: switch (format) {
-        PictureFormat.zoom => BoxFit.cover,
-        PictureFormat.stretch => BoxFit.fill,
-        _ => BoxFit.contain,
-      },
-      aspectRatio: switch (format) {
-        PictureFormat.wide => 16 / 9,
-        PictureFormat.classic => 4 / 3,
-        _ => null,
-      },
-    );
+// /// Il video nel formato scelto.
+// Widget formattedVideo(VideoController controller, PictureFormat format) =>
+//     Video(
+//       controller: controller,
+//       controls: NoVideoControls,
+//       fit: switch (format) {
+//         PictureFormat.zoom => BoxFit.cover,
+//         PictureFormat.stretch => BoxFit.fill,
+//         _ => BoxFit.contain,
+//       },
+//       aspectRatio: switch (format) {
+//         PictureFormat.wide => 16 / 9,
+//         PictureFormat.classic => 4 / 3,
+//         _ => null,
+//       },
+//     );

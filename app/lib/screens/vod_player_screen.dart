@@ -12,6 +12,7 @@ import '../data/user_store.dart';
 import '../data/window_mode.dart';
 import '../player/options_panel.dart';
 import '../player/platform_player.dart';
+import '../player/player_stats.dart';
 import '../player/video.dart';
 import '../theme.dart';
 import '../widgets/player_chrome.dart';
@@ -118,8 +119,10 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
   static const _overlayTimeout = VistaMotion.overlayAutoHide;
   static const _errorGrace = Duration(seconds: 2);
 
-  final _player = Player();
-  late final _video = vistaVideoController(_player);
+  // final _player = Player();
+  // late final _video = vistaVideoController(_player);
+  late final _player = vistaPlayer(AppScope.of(context).user);
+  bool _stats = false;
   final _subs = <StreamSubscription<dynamic>>[];
   final _focus = FocusNode(debugLabel: 'vod');
 
@@ -567,16 +570,25 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
                 valueListenable: PlayerPlatform.pip,
                 builder: (context, pip, stack) => pip
                     ? PipView(
-                        video: formattedVideo(
-                          _video,
-                          _user?.picture ?? PictureFormat.fit,
+                        // video: formattedVideo(
+                        //   _video,
+                        //   _user?.picture ?? PictureFormat.fit,
+                        // ),
+                        video: VistaVideo(
+                          player: _player,
+                          format: _user?.picture ?? PictureFormat.fit,
                         ),
                       )
                     : stack!,
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    formattedVideo(_video, _user?.picture ?? PictureFormat.fit),
+                    // formattedVideo(_video, _user?.picture ?? PictureFormat.fit),
+                    VistaVideo(
+                      player: _player,
+                      format: _user?.picture ?? PictureFormat.fit,
+                    ),
+                    if (_stats) PlayerStats(player: _player),
                     if (_buffering && _error == null) const VistaLoading(),
                     if (_error != null) PlayerMessage(_error!, onRetry: _retry),
                     AnimatedOpacity(
@@ -648,6 +660,18 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
                                   ),
                               ]),
                               PlayerOptionSection('Altro', [
+                                if (_user case final u?)
+                                  ...videoOptions(
+                                    u,
+                                    onStats: () {
+                                      _closeOptions();
+                                      setState(() => _stats = !_stats);
+                                    },
+                                    onReopen: () {
+                                      _closeOptions();
+                                      _openAt(_index, from: _position);
+                                    },
+                                  ),
                                 if (_canPip)
                                   PlayerOption(
                                     icon: Icons.picture_in_picture_alt_rounded,

@@ -213,6 +213,25 @@ class UserStore extends ChangeNotifier {
     _changed();
   }
 
+  bool _nativePlayer = true;
+  bool _matchFrameRate = true;
+
+  bool get nativePlayer => _nativePlayer;
+
+  void setNativePlayer(bool on) {
+    if (on == _nativePlayer) return;
+    _nativePlayer = on;
+    _changed();
+  }
+
+  bool get matchFrameRate => _matchFrameRate;
+
+  void setMatchFrameRate(bool on) {
+    if (on == _matchFrameRate) return;
+    _matchFrameRate = on;
+    _changed();
+  }
+
   /// Ogni quanto riscaricare le liste da sole.
   AutoRefresh get autoRefresh => _autoRefresh;
 
@@ -315,6 +334,8 @@ class UserStore extends ChangeNotifier {
       'startLast': _startOnLastChannel,
       'autoRefresh': _autoRefresh.name,
       'swdec': _softwareDecode.toList(),
+      'tvNative': _nativePlayer,
+      'tvRate': _matchFrameRate,
       'audioLang': _audioLanguage.name,
       'subLang': _subtitleLanguage.name,
       'release': _release,
@@ -392,6 +413,8 @@ class UserStore extends ChangeNotifier {
                     const Duration(minutes: 10))
                   r,
           ]);
+        _nativePlayer = prefs['tvNative'] != false;
+        _matchFrameRate = prefs['tvRate'] != false;
         _softwareDecode
           ..clear()
           ..addAll([

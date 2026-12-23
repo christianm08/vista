@@ -22,6 +22,7 @@ import '../player/live_options.dart';
 import '../player/live_recording.dart';
 import '../player/options_panel.dart';
 import '../player/platform_player.dart';
+import '../player/player_stats.dart';
 import '../player/stream_picker.dart';
 import '../player/video.dart';
 import 'multiview_screen.dart';
@@ -60,12 +61,17 @@ class _PlayerScreenState extends State<PlayerScreen> {
   /// Nuovi tentativi sullo stesso flusso prima di passare al successivo.
   static const _maxRetries = 2;
 
-  final _player = Player(
+  // final _player = Player(
+  //   configuration: const PlayerConfiguration(
+  late final _player = vistaPlayer(
+    AppScope.of(context).user,
+    live: true,
     configuration: const PlayerConfiguration(
       logLevel: kDebugMode ? MPVLogLevel.warn : MPVLogLevel.error,
     ),
   );
-  late final _video = vistaVideoController(_player);
+  // late final _video = vistaVideoController(_player);
+  bool _stats = false;
   final _subs = <StreamSubscription<dynamic>>[];
   final _rootFocus = FocusNode(debugLabel: 'player');
   final _listFocus = FocusNode(debugLabel: 'canale corrente nell\'elenco');
@@ -607,6 +613,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     onPrevious: _goPrevious,
     onMultiview: _openMultiview,
     onToggleFavorite: _toggleFavorite,
+    onStats: () => setState(() => _stats = !_stats),
   );
 
   // --- tasti -------------------------------------------------------------------
@@ -746,12 +753,17 @@ class _PlayerScreenState extends State<PlayerScreen> {
               // Nel riquadro PiP o nella finestra mini: solo il video (un
               // doppio clic sulla finestra mini torna alla finestra normale).
               builder: (context, pip, stack) => pip
-                  ? PipView(video: formattedVideo(_video, _user.picture))
+                  // ? PipView(video: formattedVideo(_video, _user.picture))
+                  ? PipView(
+                      video: VistaVideo(player: _player, format: _user.picture),
+                    )
                   : stack!,
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  formattedVideo(_video, _user.picture),
+                  // formattedVideo(_video, _user.picture),
+                  VistaVideo(player: _player, format: _user.picture),
+                  if (_stats) PlayerStats(player: _player),
                   if (!_playing && _message == null)
                     const Center(child: CircularProgressIndicator()),
                   if (_message != null) _buildMessage(),
