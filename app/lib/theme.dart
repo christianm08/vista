@@ -17,6 +17,19 @@ abstract final class Device {
   /// Android TV / Google TV (telecomando, niente touch).
   static bool isTv = false;
 
+  static int memoryMb = 0;
+
+  static int get imageMemory =>
+      switch (memoryMb) {
+        0 => 192,
+        < 1300 => 40,
+        < 2300 => 64,
+        < 3400 => 96,
+        < 4600 => 128,
+        _ => 192,
+      } <<
+      20;
+
   static bool get isDesktop =>
       !kIsWeb && (Platform.isWindows || Platform.isMacOS || Platform.isLinux);
 
@@ -30,6 +43,8 @@ abstract final class Device {
     if (kIsWeb || !Platform.isAndroid) return;
     try {
       isTv = await _channel.invokeMethod<bool>('isTv') ?? false;
+      final info = await _channel.invokeMapMethod<String, Object?>('hardware');
+      memoryMb = info?['memory'] as int? ?? 0;
     } on PlatformException {
       isTv = false;
     } on MissingPluginException {
@@ -259,7 +274,8 @@ class NetImage extends StatelessWidget {
       image: ResizeImage.resizeIfNeeded(
         soft ? 24 : cacheWidth,
         null,
-        CachedNetImage(url),
+        // CachedNetImage(url),
+        CachedNetImage.sized(url, soft ? 24 : cacheWidth),
       ),
       fit: fit,
       alignment: alignment,

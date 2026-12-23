@@ -33,11 +33,14 @@ Future<void> main() async {
   PlayerPlatform.init();
   // Più locandine decodificate in memoria: tornando indietro o scorrendo le
   // righe non si ridecodificano (il default è 100 MB / 1000 immagini).
-  PaintingBinding.instance.imageCache
-    ..maximumSizeBytes = 192 << 20
-    ..maximumSize = 2000;
+  // PaintingBinding.instance.imageCache
+  //   ..maximumSizeBytes = 192 << 20
+  //   ..maximumSize = 2000;
   unawaited(ChannelLogos.init());
   await Device.init();
+  PaintingBinding.instance.imageCache
+    ..maximumSizeBytes = Device.imageMemory
+    ..maximumSize = 2000;
   PlayerPlatform.restoreOrientation();
   final user = UserStore();
   final tmdb = TmdbStore();
@@ -241,6 +244,7 @@ class _VistaAppState extends State<VistaApp> with WidgetsBindingObserver {
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
       widget.user.flush();
+      PaintingBinding.instance.imageCache.clear();
       _relock = !widget.parental.held;
     } else if (state == AppLifecycleState.resumed) {
       // Al ritorno e non prima: chiudere le pagine protette mentre l'app è

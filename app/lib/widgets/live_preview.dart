@@ -102,7 +102,11 @@ class _LivePreviewState extends State<LivePreview> {
 
   void _ensurePlayer() {
     if (_player != null) return;
-    final p = Player();
+    // final p = Player();
+    final p = mpvPlayer(
+      const PlayerConfiguration(bufferSize: smallBuffer),
+      live: true,
+    );
     _player = p;
     _video = vistaVideoController(p);
     // Pronto solo quando arrivano i fotogrammi, non appena parte il caricamento.

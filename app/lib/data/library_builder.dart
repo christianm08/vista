@@ -5,7 +5,9 @@ import 'dart:typed_data';
 
 import 'package:vista_resolver/vista_resolver.dart';
 
-const _version = 1;
+const _version = 2;
+
+final _packer = GZipCodec(level: 4);
 
 class SourceInput {
   const SourceInput({
@@ -63,7 +65,7 @@ Future<LibraryBuild> buildLibrary(
 
 Future<bool> storeSource(
   SourceInput source,
-  List<Uint8List> content,
+  List<TransferableTypedData> content,
   Map<String, String> merges,
 ) => Isolate.run(() => _store(source, content, merges));
 
@@ -79,7 +81,7 @@ LibraryBuild _build(
   ChannelPrefs prefs,
   String snapshot,
 ) {
-  final key = _keyOf(sources, prefs.merges);
+  var key = _keyOf(sources, prefs.merges);
   final prefixes = [for (final s in sources) ...s.prefixes];
   Catalog? catalog;
   VodIndex? vod;
@@ -87,14 +89,7 @@ LibraryBuild _build(
   final missing = <String>{};
   try {
     final r = _open(snapshot, key, prefixes);
-    if (r != null) {
-      final c = readCatalog(r);
-      hosts = {
-        for (var n = r.uint(); n > 0; n--) r.string(): r.list(r.string).toSet(),
-      };
-      vod = VodIndex(c.movies, c.series)..read(r);
-      catalog = c;
-    }
+    if (r != null) (catalog, hosts, vod) = _load(r);
   } catch (_) {
     catalog = null;
   }
@@ -113,6 +108,8 @@ LibraryBuild _build(
     catalog = mergeCatalogs(parts);
     vod = VodIndex(catalog.movies, catalog.series)..warm();
     if (missing.isEmpty) {
+      sources.forEach(_shrink);
+      key = _keyOf(sources, prefs.merges);
       final w = SnapshotWriter(prefixes: prefixes)..string(key);
       writeCatalog(w, catalog);
       w.uint(hosts.length);
@@ -124,7 +121,14 @@ LibraryBuild _build(
       });
       vod.write(w);
       final saved = _save(snapshot, w, [for (final s in sources) ...s.secrets]);
-      if (saved && sources.length == 1) _delete(sources.first.snapshot);
+      if (saved != null) {
+        parts.clear();
+        final r = SnapshotReader(saved, prefixes: prefixes)..string();
+        (catalog, hosts, vod) = _load(r);
+        for (final s in sources) {
+          _delete(s.snapshot);
+        }
+      }
     }
   }
   final channels = prefs.apply(catalog.live.channels);
@@ -137,6 +141,14 @@ LibraryBuild _build(
   );
 }
 
+(Catalog, Map<String, Set<String>>, VodIndex) _load(SnapshotReader r) {
+  final c = readCatalog(r);
+  final hosts = {
+    for (var n = r.uint(); n > 0; n--) r.string(): r.list(r.string).toSet(),
+  };
+  return (c, hosts, VodIndex(c.movies, c.series)..read(r));
+}
+
 (Catalog, Set<String>)? _read(SourceInput s, Map<String, String> merges) {
   final f = File(s.path);
   if (!f.existsSync()) return null;
@@ -147,7 +159,7 @@ LibraryBuild _build(
     _delete(s.snapshot);
   }
   try {
-    final catalog = _parse(s, f.readAsStringSync(), merges);
+    final catalog = _parse(s, _unpack(f.readAsBytesSync()), merges);
     return catalog.isEmpty ? null : (catalog, _hostsOf(catalog));
   } catch (_) {
     return null;
@@ -156,16 +168,14 @@ LibraryBuild _build(
 
 bool _store(
   SourceInput s,
-  List<Uint8List> content,
+  List<TransferableTypedData> content,
   Map<String, String> merges,
 ) {
-  final parts = [for (final b in content) utf8.decode(b, allowMalformed: true)];
-  final text = s.credentials == null
-      ? parts.single
-      : jsonEncode(XtreamClient.checkedData(parts).toJson());
-  final catalog = _parse(s, text, merges);
+  final parts = [for (final b in content) b.materialize().asUint8List()];
+  final catalog = _parse(s, parts, merges);
   if (catalog.isEmpty) return false;
-  _replace(s.path, utf8.encode(text));
+  _replace(s.path, _pack(parts));
+  parts.clear();
   final w = SnapshotWriter(prefixes: s.prefixes)..string(_keyOf([s], merges));
   writeCatalog(w, catalog);
   final hosts = _hostsOf(catalog);
@@ -175,16 +185,84 @@ bool _store(
   return true;
 }
 
-Catalog _parse(SourceInput s, String text, Map<String, String> merges) =>
-    switch (s.credentials) {
-      final c? => buildXtreamCatalog(
-        XtreamData.fromJson(jsonDecode(text) as Map<String, dynamic>),
-        c,
-        liveExtension: s.liveExtension,
-        merges: merges,
-      ),
-      null => buildM3uCatalog(parseM3u(text), merges: merges),
-    };
+const _bundle = 'VISTA1';
+
+List<int> _pack(List<Uint8List> parts) {
+  if (parts.length == 1) {
+    final only = parts.single;
+    return _isPacked(only) ? only : _packer.encode(only);
+  }
+  final out = BytesBuilder(copy: false);
+  final sink = _packer.encoder.startChunkedConversion(
+    ByteConversionSink.withCallback(out.add),
+  );
+  sink.add(
+    ascii.encode('$_bundle ${[for (final p in parts) p.length].join(' ')}\n'),
+  );
+  for (final p in parts) {
+    sink.add(p);
+  }
+  sink.close();
+  return out.takeBytes();
+}
+
+void _shrink(SourceInput s) {
+  try {
+    final f = File(s.path);
+    final at = f.lastModifiedSync();
+    final b = f.readAsBytesSync();
+    if (_isPacked(b)) return;
+    _replace(s.path, _packer.encode(b));
+    f.setLastModifiedSync(at);
+  } on FileSystemException {
+    return;
+  }
+}
+
+bool _isPacked(Uint8List b) => b.length > 2 && b[0] == 0x1f && b[1] == 0x8b;
+
+List<Uint8List> _unpack(Uint8List file) {
+  final raw = _isPacked(file) ? gzip.decode(file) : file;
+  final b = raw is Uint8List ? raw : Uint8List.fromList(raw);
+  final mark = ascii.encode(_bundle);
+  for (var i = 0; i < mark.length; i++) {
+    if (i >= b.length || b[i] != mark[i]) return [b];
+  }
+  final end = b.indexOf(0x0a);
+  var at = end + 1;
+  return [
+    for (final n in ascii.decode(Uint8List.sublistView(b, 7, end)).split(' '))
+      Uint8List.sublistView(b, at, at += int.parse(n)),
+  ];
+}
+
+Catalog _parse(
+  SourceInput s,
+  List<Uint8List> parts,
+  Map<String, String> merges,
+) => switch (s.credentials) {
+  final c? when parts.length == XtreamClient.dataActions.length =>
+    buildXtreamCatalogFrom(
+      parts,
+      c,
+      liveExtension: s.liveExtension,
+      merges: merges,
+    ),
+  final c? => buildXtreamCatalog(
+    XtreamData.fromJson(
+      jsonDecode(utf8.decode(parts.single)) as Map<String, dynamic>,
+    ),
+    c,
+    liveExtension: s.liveExtension,
+    merges: merges,
+  ),
+  null => buildM3uCatalog(
+    parseM3u(utf8.decode(_plain(parts.single), allowMalformed: true)),
+    merges: merges,
+  ),
+};
+
+List<int> _plain(Uint8List b) => _isPacked(b) ? gzip.decode(b) : b;
 
 Set<String> _hostsOf(Catalog c) {
   final origins = <String>{};
@@ -232,17 +310,17 @@ SnapshotReader? _open(String path, String key, List<String> prefixes) {
   return r.string() == key ? r : null;
 }
 
-bool _save(String path, SnapshotWriter w, List<String> secrets) {
+Uint8List? _save(String path, SnapshotWriter w, List<String> secrets) {
   try {
     final bytes = w.finish(secrets: secrets);
     if (bytes == null) {
       _delete(path);
-      return false;
+      return null;
     }
     _replace(path, bytes);
-    return true;
+    return bytes;
   } on FileSystemException {
-    return false;
+    return null;
   }
 }
 

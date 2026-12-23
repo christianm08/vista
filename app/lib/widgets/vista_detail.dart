@@ -160,7 +160,11 @@ class _DetailTintState extends State<DetailTint> {
     }
     try {
       final scheme = await ColorScheme.fromImageProvider(
-        provider: ResizeImage(CachedNetImage(url), width: VistaSize.tintSample),
+        // provider: ResizeImage(CachedNetImage(url), width: VistaSize.tintSample),
+        provider: ResizeImage(
+          CachedNetImage.sized(url, VistaSize.tintSample),
+          width: VistaSize.tintSample,
+        ),
         brightness: Brightness.dark,
         dynamicSchemeVariant: DynamicSchemeVariant.tonalSpot,
       );

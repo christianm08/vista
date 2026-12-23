@@ -241,44 +241,84 @@ class Movie {
   const Movie({
     required this.id,
     required this.title,
-    required this.url,
-    this.poster = '',
+    // required this.url,
+    // this.poster = '',
+    required String url,
+    String poster = '',
     this.group = 'Altri',
     this.year,
     this.rating = '',
     this.plot = '',
-    this.added,
+    // this.added,
+    this.addedAt = 0,
     this.genre = '',
     this.tmdbId,
-  });
+  })  : _url = url,
+        _urlFolder = '',
+        _poster = poster,
+        _posterFolder = '';
+
+  Movie.split({
+    required this.id,
+    required this.title,
+    required (String, String) url,
+    required (String, String) poster,
+    required this.group,
+    required this.year,
+    required this.rating,
+    required this.plot,
+    required this.addedAt,
+    required this.genre,
+    required this.tmdbId,
+  })  : _urlFolder = url.$1,
+        _url = url.$2,
+        _posterFolder = poster.$1,
+        _poster = poster.$2;
 
   final String id;
   final String title;
-  final String url;
+  // final String url;
+  final String _urlFolder;
+  final String _url;
+
+  String get url => _urlFolder.isEmpty ? _url : '$_urlFolder$_url';
 
   /// ID TMDB, se il pannello lo fornisce (abbinamento esatto).
   final int? tmdbId;
-  final String poster;
+  // final String poster;
+  final String _posterFolder;
+  final String _poster;
+
+  String get poster =>
+      _posterFolder.isEmpty ? _poster : '$_posterFolder$_poster';
   final String group;
   final int? year;
   final String rating;
   final String plot;
 
   /// Quando il titolo è stato aggiunto alla fonte (Xtream `added`).
-  final DateTime? added;
+  // final DateTime? added;
+  final int addedAt;
+
+  DateTime? get added => addedAt == 0
+      ? null
+      : DateTime.fromMillisecondsSinceEpoch(addedAt * 1000, isUtc: true);
   final String genre;
 
   /// Lo stesso film con un altro ID (film di più fonti insieme).
-  Movie withId(String newId) => Movie(
+  Movie withId(String newId) => Movie.split(
         id: newId,
         title: title,
-        url: url,
-        poster: poster,
+        // url: url,
+        // poster: poster,
+        url: (_urlFolder, _url),
+        poster: (_posterFolder, _poster),
         group: group,
         year: year,
         rating: rating,
         plot: plot,
-        added: added,
+        // added: added,
+        addedAt: addedAt,
         genre: genre,
         tmdbId: tmdbId,
       );
@@ -323,32 +363,61 @@ class Episode {
   const Episode({
     required this.id,
     required this.title,
-    required this.url,
+    // required this.url,
+    required String url,
     required this.season,
     required this.number,
     this.plot = '',
-    this.image = '',
+    // this.image = '',
+    String image = '',
     this.duration,
-  });
+  })  : _url = url,
+        _urlFolder = '',
+        _image = image,
+        _imageFolder = '';
+
+  Episode.split({
+    required this.id,
+    required this.title,
+    required (String, String) url,
+    required this.season,
+    required this.number,
+    required this.plot,
+    required (String, String) image,
+    required this.duration,
+  })  : _urlFolder = url.$1,
+        _url = url.$2,
+        _imageFolder = image.$1,
+        _image = image.$2;
 
   final String id;
   final String title;
-  final String url;
+  // final String url;
+  final String _urlFolder;
+  final String _url;
+
+  String get url => _urlFolder.isEmpty ? _url : '$_urlFolder$_url';
   final int season;
   final int number;
   final String plot;
-  final String image;
+  // final String image;
+  final String _imageFolder;
+  final String _image;
+
+  String get image => _imageFolder.isEmpty ? _image : '$_imageFolder$_image';
   final Duration? duration;
 
   /// Lo stesso episodio con un altro ID (episodi di più fonti insieme).
-  Episode withId(String newId) => Episode(
+  Episode withId(String newId) => Episode.split(
         id: newId,
         title: title,
-        url: url,
+        // url: url,
+        url: (_urlFolder, _url),
         season: season,
         number: number,
         plot: plot,
-        image: image,
+        // image: image,
+        image: (_imageFolder, _image),
         duration: duration,
       );
 
@@ -363,24 +432,53 @@ class Series {
   const Series({
     required this.id,
     required this.title,
-    this.poster = '',
+    // this.poster = '',
+    String poster = '',
     this.group = 'Altri',
     this.year,
     this.rating = '',
     this.plot = '',
     this.episodes = const [],
-    this.added,
+    // this.added,
+    this.addedAt = 0,
     this.genre = '',
-    this.backdrop = '',
+    // this.backdrop = '',
+    String backdrop = '',
     this.tmdbId,
-  });
+  })  : _poster = poster,
+        _posterFolder = '',
+        _backdrop = backdrop,
+        _backdropFolder = '';
+
+  Series.split({
+    required this.id,
+    required this.title,
+    required (String, String) poster,
+    required this.group,
+    required this.year,
+    required this.rating,
+    required this.plot,
+    required this.episodes,
+    required this.addedAt,
+    required this.genre,
+    required (String, String) backdrop,
+    required this.tmdbId,
+  })  : _posterFolder = poster.$1,
+        _poster = poster.$2,
+        _backdropFolder = backdrop.$1,
+        _backdrop = backdrop.$2;
 
   /// ID TMDB, se il pannello lo fornisce.
   final int? tmdbId;
 
   final String id;
   final String title;
-  final String poster;
+  // final String poster;
+  final String _posterFolder;
+  final String _poster;
+
+  String get poster =>
+      _posterFolder.isEmpty ? _poster : '$_posterFolder$_poster';
   final String group;
   final int? year;
   final String rating;
@@ -388,40 +486,56 @@ class Series {
   final List<Episode> episodes;
 
   /// Ultimo aggiornamento sulla fonte (Xtream `last_modified`).
-  final DateTime? added;
+  // final DateTime? added;
+  final int addedAt;
+
+  DateTime? get added => addedAt == 0
+      ? null
+      : DateTime.fromMillisecondsSinceEpoch(addedAt * 1000, isUtc: true);
   final String genre;
-  final String backdrop;
+  // final String backdrop;
+  final String _backdropFolder;
+  final String _backdrop;
+
+  String get backdrop =>
+      _backdropFolder.isEmpty ? _backdrop : '$_backdropFolder$_backdrop';
 
   /// La stessa serie, e i suoi episodi, con [prefix] davanti agli ID.
   Series withIdPrefix(String prefix) => prefix.isEmpty
       ? this
-      : Series(
+      : Series.split(
           id: '$prefix$id',
           title: title,
-          poster: poster,
+          // poster: poster,
+          poster: (_posterFolder, _poster),
           group: group,
           year: year,
           rating: rating,
           plot: plot,
           episodes: [for (final e in episodes) e.withId('$prefix${e.id}')],
-          added: added,
+          // added: added,
+          addedAt: addedAt,
           genre: genre,
-          backdrop: backdrop,
+          // backdrop: backdrop,
+          backdrop: (_backdropFolder, _backdrop),
           tmdbId: tmdbId,
         );
 
-  Series withEpisodes(List<Episode> eps) => Series(
+  Series withEpisodes(List<Episode> eps) => Series.split(
         id: id,
         title: title,
-        poster: poster,
+        // poster: poster,
+        poster: (_posterFolder, _poster),
         group: group,
         year: year,
         rating: rating,
         plot: plot,
         episodes: eps,
-        added: added,
+        // added: added,
+        addedAt: addedAt,
         genre: genre,
-        backdrop: backdrop,
+        // backdrop: backdrop,
+        backdrop: (_backdropFolder, _backdrop),
         tmdbId: tmdbId,
       );
 }

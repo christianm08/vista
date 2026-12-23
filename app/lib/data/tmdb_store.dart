@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
+import 'recent.dart';
 import 'text_cache.dart';
 
 /// Catalogo dei servizi di streaming tramite TMDB (dati di disponibilità di
@@ -38,9 +39,12 @@ class TmdbStore {
 
   // Cache in memoria (e su disco per i servizi e gli abbinamenti).
   List<WatchProvider>? _providers;
-  final _details = <String, TmdbDetails>{};
-  final _pages = <String, (DateTime, TmdbPage)>{};
-  final _seasons = <String, List<TmdbEpisode>>{};
+  // final _details = <String, TmdbDetails>{};
+  // final _pages = <String, (DateTime, TmdbPage)>{};
+  // final _seasons = <String, List<TmdbEpisode>>{};
+  final _details = Recent<String, TmdbDetails>(60);
+  final _pages = Recent<String, (DateTime, TmdbPage)>(60);
+  final _seasons = Recent<String, List<TmdbEpisode>>(24);
   Map<String, int> _matches = {}; // chiave titolo lista → id TMDB (0 = nessuno)
   Timer? _saveMatches;
 
@@ -277,11 +281,11 @@ class TmdbStore {
     // _index(c);
     // final byId = _movieById[t.id];
     final index = VodIndex.of(c);
-    final byId = index.moviesByTmdb[t.id];
+    final byId = index.movieByTmdb(t.id);
     if (byId != null) return byId;
     for (final k in {titleMatchKey(t.title), titleMatchKey(t.originalTitle)}) {
       // for (final m in _movieIndex[k] ?? const <Movie>[]) {
-      for (final m in index.moviesByTitle[k] ?? const <Movie>[]) {
+      for (final m in index.moviesTitled(k)) {
         if (sameTitle(m.title, m.year, t)) return m;
       }
     }
@@ -292,11 +296,11 @@ class TmdbStore {
     // _index(c);
     // final byId = _seriesById[t.id];
     final index = VodIndex.of(c);
-    final byId = index.seriesByTmdb[t.id];
+    final byId = index.seriesByTmdb(t.id);
     if (byId != null) return byId;
     for (final k in {titleMatchKey(t.title), titleMatchKey(t.originalTitle)}) {
       // for (final s in _seriesIndex[k] ?? const <Series>[]) {
-      for (final s in index.seriesByTitle[k] ?? const <Series>[]) {
+      for (final s in index.seriesTitled(k)) {
         if (sameTitle(s.title, s.year, t)) return s;
       }
     }

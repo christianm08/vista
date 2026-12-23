@@ -37,45 +37,59 @@ const _inProgress = '\u0000incorso';
 
 /// Elemento comune di film e serie per la griglia.
 class _Item {
-  _Item.movie(Movie m)
-    : key = UserKey.movie(m.id),
-      title = m.title,
-      poster = m.poster,
-      group = m.group,
-      year = m.year,
-      rating = m.rating,
-      added = m.added,
-      order = 0,
-      movie = m,
-      series = null;
-  _Item.series(Series s)
-    : key = UserKey.series(s.id),
-      title = s.title,
-      poster = s.poster,
-      group = s.group,
-      year = s.year,
-      rating = s.rating,
-      added = s.added,
-      order = 0,
-      movie = null,
-      series = s;
+  // _Item.movie(Movie m)
+  //   : key = UserKey.movie(m.id),
+  //     title = m.title,
+  //     poster = m.poster,
+  //     group = m.group,
+  //     year = m.year,
+  //     rating = m.rating,
+  //     added = m.added,
+  //     order = 0,
+  //     movie = m,
+  //     series = null;
+  // _Item.series(Series s)
+  //   : key = UserKey.series(s.id),
+  //     title = s.title,
+  //     poster = s.poster,
+  //     group = s.group,
+  //     year = s.year,
+  //     rating = s.rating,
+  //     added = s.added,
+  //     order = 0,
+  //     movie = null,
+  //     series = s;
+  //
+  // final String key;
+  // final String title;
+  // final String poster;
+  // final String group;
+  // final int? year;
+  // final String rating;
+  // final DateTime? added;
+  //
+  // /// Titolo in minuscolo per l'ordine alfabetico, calcolato una volta sola.
+  // late final String sortTitle = title.toLowerCase();
+  _Item.movie(Movie this.movie) : order = 0, series = null;
+  _Item.series(Series this.series) : order = 0, movie = null;
 
-  final String key;
-  final String title;
-  final String poster;
-  final String group;
-  final int? year;
-  final String rating;
-  final DateTime? added;
+  String get key =>
+      movie != null ? UserKey.movie(movie!.id) : UserKey.series(series!.id);
+  String get title => movie?.title ?? series!.title;
+  String get poster => movie?.poster ?? series!.poster;
+  String get group => movie?.group ?? series!.group;
+  int? get year => movie != null ? movie!.year : series!.year;
+  String get rating => movie?.rating ?? series!.rating;
+  int get addedAt => movie?.addedAt ?? series!.addedAt;
 
-  /// Titolo in minuscolo per l'ordine alfabetico, calcolato una volta sola.
-  late final String sortTitle = title.toLowerCase();
+  String get sortTitle => title.toLowerCase();
   int order; // posizione nella fonte, per "aggiunti di recente" senza data
   final Movie? movie;
   final Series? series;
 
-  late final double ratingValue =
-      double.tryParse(rating.replaceAll(',', '.')) ?? 0;
+  // late final double ratingValue =
+  //     double.tryParse(rating.replaceAll(',', '.')) ?? 0;
+  double get ratingValue => double.tryParse(rating.replaceAll(',', '.')) ?? 0;
 }
 
 /// Film o serie: categorie (a lato su TV/PC, in alto su telefono),
@@ -158,12 +172,14 @@ class _CatalogScreenState extends State<CatalogScreen> {
     final list = switch (_group) {
       _all => [..._items],
       _myList => [
-        for (final i in _items)
-          if (user.isFavorite(i.key)) i,
+        // for (final i in _items)
+        //   if (user.isFavorite(i.key)) i,
+        for (final i in _having(user.favorites)) _items[i],
       ],
       _inProgress => [
-        for (final i in _items)
-          if (user.progressOf(i.key)?.resumable ?? false) i,
+        // for (final i in _items)
+        //   if (user.progressOf(i.key)?.resumable ?? false) i,
+        for (final i in _having(user.resumable)) _items[i],
       ],
       _ => [
         for (final i in _items)
@@ -173,7 +189,8 @@ class _CatalogScreenState extends State<CatalogScreen> {
     switch (_sort) {
       case _Sort.recent:
         list.sort((a, b) {
-          final c = (b.added ?? DateTime(0)).compareTo(a.added ?? DateTime(0));
+          // final c = (b.added ?? DateTime(0)).compareTo(a.added ?? DateTime(0));
+          final c = b.addedAt.compareTo(a.addedAt);
           return c != 0 ? c : b.order.compareTo(a.order);
         });
       case _Sort.title:
@@ -190,11 +207,24 @@ class _CatalogScreenState extends State<CatalogScreen> {
     return list;
   }
 
+  List<int> _having(Iterable<String> keys) {
+    final vod = _vod;
+    if (vod == null) return const [];
+    final kind = _movies ? 'mv:' : 'sr:';
+    return [
+      for (final k in keys)
+        if (k.startsWith(kind))
+          ...(_movies ? vod.moviesAt : vod.seriesAt)(k.substring(kind.length)),
+    ]..sort();
+  }
+
   List<(String, int)> _allGroups(UserStore user) {
-    final fav = _items.where((i) => user.isFavorite(i.key)).length;
-    final prog = _movies
-        ? _items.where((i) => user.progressOf(i.key)?.resumable ?? false).length
-        : 0;
+    // final fav = _items.where((i) => user.isFavorite(i.key)).length;
+    // final prog = _movies
+    //     ? _items.where((i) => user.progressOf(i.key)?.resumable ?? false).length
+    //     : 0;
+    final fav = _having(user.favorites).length;
+    final prog = _movies ? _having(user.resumable).length : 0;
     return [
       (_all, _items.length),
       if (fav > 0) (_myList, fav),

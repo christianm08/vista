@@ -145,6 +145,10 @@ pwsh app/tool/release.ps1
 Lo script esegue analisi e test, compila Android e Windows in release e si ferma se trova un APK di debug,
 firmato con la chiave di debug o con librerie x86, file di debug o modifiche non salvate in un commit.
 
+Oltre all'APK unico prepara quelli per una sola architettura (`-android-arm64-v8a.apk` e `-android-armeabi-v7a.apk`),
+che occupano molto meno. Vanno caricati tutti nella release: l'aggiornamento dentro l'app sceglie da solo quello del
+dispositivo e, se manca, l'APK unico.
+
 **Firma dell'APK.** La build di release si firma con una chiave propria, che non va mai nel repository:
 si crea un keystore con `keytool -genkeypair -keystore vista-release.jks -alias vista -keyalg RSA -keysize 4096 -validity 10000`
 e si scrive `app/android/key.properties` (già ignorato da git) con `storeFile`, `storePassword`, `keyAlias`, `keyPassword`.

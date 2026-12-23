@@ -40,6 +40,19 @@ abstract final class Updater {
 
   static bool get supported => Platform.isAndroid || Platform.isWindows;
 
+  static Future<String?> _ownApk() async {
+    if (!Platform.isAndroid) return null;
+    try {
+      final info = await _device.invokeMapMethod<String, Object?>('hardware');
+      final abi = info?['abi'] as String? ?? '';
+      return abi.isEmpty ? null : '-android-$abi.apk';
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
   static Future<UpdateFile> find() async {
     final http.Response res;
     try {
@@ -55,6 +68,7 @@ abstract final class Updater {
     final update = pick(
       jsonDecode(utf8.decode(res.bodyBytes)),
       Platform.isWindows ? '-windows-x64.zip' : '-android.apk',
+      better: await _ownApk(),
     );
     try {
       final log = await http
@@ -71,7 +85,8 @@ abstract final class Updater {
 
   /// Il file della release che finisce per [suffix]. Senza impronta, o fuori
   /// dal repository di Vista, non si installa niente.
-  static UpdateFile pick(Object? release, String suffix) {
+  // static UpdateFile pick(Object? release, String suffix) {
+  static UpdateFile pick(Object? release, String suffix, {String? better}) {
     if (release case {
       'tag_name': final String tag,
       'assets': final List assets,
@@ -80,7 +95,13 @@ abstract final class Updater {
       if (!isNewer(version, appVersion)) {
         throw const UpdateException('Vista è già aggiornata.');
       }
-      for (final a in assets) {
+      // for (final a in assets) {
+      //   if (a
+      //       case {
+      for (final (wanted, a) in [
+        for (final s in [?better, suffix])
+          for (final a in assets) (s, a),
+      ]) {
         if (a
             case {
               'name': final String name,
@@ -88,7 +109,8 @@ abstract final class Updater {
               'size': final int size,
               'digest': final String digest,
             }
-            when name.endsWith(suffix) &&
+            // when name.endsWith(suffix) &&
+            when name.endsWith(wanted) &&
                 url.startsWith(releaseFiles) &&
                 RegExp(r'^sha256:[0-9a-f]{64}$').hasMatch(digest)) {
           return UpdateFile(version, Uri.parse(url), size, digest.substring(7));

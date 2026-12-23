@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
+import 'dart:isolate';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vista/data/guide_builder.dart';
@@ -31,7 +31,7 @@ void main() {
         '[]',
         '[]',
       ])
-        Uint8List.fromList(utf8.encode(s)),
+        TransferableTypedData.fromList([utf8.encode(s)]),
     ];
     expect(await storeSource(source, content, const {}), isTrue);
     final snapshot = File('${dir.path}/library.bin');

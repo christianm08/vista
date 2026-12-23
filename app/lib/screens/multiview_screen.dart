@@ -34,8 +34,15 @@ class _Tile {
 
   Channel channel;
   StreamPicker picker;
-  final player = Player(
-    configuration: const PlayerConfiguration(logLevel: MPVLogLevel.error),
+  // final player = Player(
+  //   configuration: const PlayerConfiguration(logLevel: MPVLogLevel.error),
+  // );
+  final player = mpvPlayer(
+    const PlayerConfiguration(
+      logLevel: MPVLogLevel.error,
+      bufferSize: smallBuffer,
+    ),
+    live: true,
   );
   late final VideoController video;
   final focus = FocusNode(debugLabel: 'riquadro multiview');

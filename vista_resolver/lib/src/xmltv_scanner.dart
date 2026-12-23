@@ -53,7 +53,7 @@ class XmltvScanner {
 
   EpgData close() {
     for (final list in programmes.values) {
-      list.sort((a, b) => a.start.compareTo(b.start));
+      list.sort((a, b) => a.startMicros.compareTo(b.startMicros));
     }
     return EpgData(programmes: programmes, names: names);
   }

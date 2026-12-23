@@ -27,7 +27,8 @@ function Assert-That([bool]$Ok, [string]$Problem) {
 
 $version = [regex]::Match((Get-Content pubspec.yaml -Raw), '(?m)^version: ([\d.]+)\+').Groups[1].Value
 
-function Test-Apk([string]$Apk) {
+# function Test-Apk([string]$Apk) {
+function Test-Apk([string]$Apk, [string]$Native = "'arm64-v8a' 'armeabi-v7a'") {
     $sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { "$env:LOCALAPPDATA\Android\Sdk" }
     $tools = Get-ChildItem "$sdk\build-tools" | Sort-Object { [version]($_.Name -replace '-.*') } | Select-Object -Last 1
     if (-not $env:JAVA_HOME) {
@@ -37,7 +38,8 @@ function Test-Apk([string]$Apk) {
     $info = & "$($tools.FullName)\aapt.exe" dump badging $Apk | Out-String
     Assert-That ($info -match "package: name='app.vista.vista' .*versionName='$([regex]::Escape($version))'") "nome o versione dell'APK sbagliati."
     Assert-That ($info -notmatch 'application-debuggable') "l'APK e' di debug."
-    Assert-That ($info -match "native-code: 'arm64-v8a' 'armeabi-v7a'\s") "l'APK deve avere solo le librerie ARM."
+    # Assert-That ($info -match "native-code: 'arm64-v8a' 'armeabi-v7a'\s") "l'APK deve avere solo le librerie ARM."
+    Assert-That ($info -match "native-code: $Native *\r?\n") "l'APK deve avere solo le librerie $Native."
     $signer = & "$($tools.FullName)\apksigner.bat" verify --print-certs $Apk | Out-String
     Assert-That ($LASTEXITCODE -eq 0 -and $signer -match 'certificate DN') "la firma dell'APK non e' valida."
     Assert-That ($signer -notmatch 'CN=Android Debug') "l'APK e' firmato con la chiave di debug (manca android/key.properties)."
@@ -93,6 +95,10 @@ foreach ($d in $out, $win) { if (Test-Path $d) { Remove-Item $d -Recurse -Force 
 New-Item -ItemType Directory $out | Out-Null
 
 Invoke-Step 'Android' { flutter build apk @options "--split-debug-info=$out\simboli\android" }
+Copy-Item build\app\outputs\flutter-apk\app-release.apk "$out\Vista-$version-android.apk"
+Invoke-Step 'Android per architettura' {
+    flutter build apk @options --split-per-abi --target-platform android-arm,android-arm64 -P force-version-code-ignoring-abi=true "--split-debug-info=$out\simboli\android-per-architettura"
+}
 Invoke-Step 'Windows' { flutter build windows @options "--split-debug-info=$out\simboli\windows" }
 
 foreach ($n in 'android-arm64', 'android-arm') {
@@ -100,8 +106,13 @@ foreach ($n in 'android-arm64', 'android-arm') {
 }
 Assert-That (Test-Path "$out\simboli\windows\app.windows-x64.symbols") 'mancano i simboli di Windows.'
 $apk = "$out\Vista-$version-android.apk"
-Copy-Item build\app\outputs\flutter-apk\app-release.apk $apk
+# Copy-Item build\app\outputs\flutter-apk\app-release.apk $apk
 Test-Apk $apk
+foreach ($abi in 'arm64-v8a', 'armeabi-v7a') {
+    $one = "$out\Vista-$version-android-$abi.apk"
+    Copy-Item "build\app\outputs\flutter-apk\app-$abi-release.apk" $one
+    Test-Apk $one "'$abi'"
+}
 Assert-That (Test-Path "$win\data\app.so") 'la build Windows non e'' in release.'
 $extra = Get-ChildItem $win -Recurse -Include *.pdb, *.lib, *.exp, kernel_blob.bin
 Assert-That (-not $extra) "nella build Windows ci sono file di debug: $extra"

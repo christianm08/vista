@@ -284,6 +284,11 @@ class UserStore extends ChangeNotifier {
 
   WatchProgress? progressOf(String key) => _progress[key];
 
+  Iterable<String> get resumable => [
+    for (final e in _progress.entries)
+      if (e.value.resumable) e.key,
+  ];
+
   /// Da riprendere, il più recente per primo; per le serie solo l'ultimo
   /// episodio guardato, o il successivo se è finito. Le registrazioni si
   /// riprendono dal loro elenco.

@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'compact.dart';
 import 'fold.dart';
 import 'models.dart';
 import 'snapshot.dart';
@@ -50,30 +51,114 @@ class VodIndex {
   final List<Movie> movies;
   final List<Series> series;
 
-  List<String>? _movieText;
-  List<String>? _seriesText;
-  List<String>? _movieKeys;
-  List<String>? _seriesKeys;
+  SearchText? _movieText;
+  SearchText? _seriesText;
+  Uint32List? _movieKeys;
+  Uint32List? _seriesKeys;
 
-  List<String> get movieText =>
-      _movieText ??= [for (final m in movies) foldText(m.title)];
-  List<String> get seriesText =>
-      _seriesText ??= [for (final s in series) foldText(s.title)];
-  List<String> get movieKeys =>
-      _movieKeys ??= [for (final m in movies) titleMatchKey(m.title)];
-  List<String> get seriesKeys =>
-      _seriesKeys ??= [for (final s in series) titleMatchKey(s.title)];
+  SearchText get _movieLines =>
+      _movieText ??= SearchText.of(movies.map((m) => foldText(m.title)));
+  SearchText get _seriesLines =>
+      _seriesText ??= SearchText.of(series.map((s) => foldText(s.title)));
+  Uint32List get _movieHashes =>
+      _movieKeys ??= _hashesOf(movies.length, (i) => movies[i].title);
+  Uint32List get _seriesHashes =>
+      _seriesKeys ??= _hashesOf(series.length, (i) => series[i].title);
 
-  late final Map<String, Movie> moviesById = {for (final m in movies) m.id: m};
-  late final Map<String, Series> seriesById = {for (final s in series) s.id: s};
+  static Uint32List _hashesOf(int n, String Function(int) title) {
+    final out = Uint32List(n);
+    for (var i = 0; i < n; i++) {
+      final key = titleMatchKey(title(i));
+      out[i] = key.isEmpty ? 0 : _keyHash(key);
+    }
+    return out;
+  }
 
-  late final List<Movie> recentMovies = movies.any((m) => m.added != null)
+  static int _keyHash(String key) => stableHash(key) | 1;
+
+  late final _movieIds = HashIndex(movies.length, (i) => movies[i].id.hashCode);
+  late final _seriesIds = HashIndex(
+    series.length,
+    (i) => series[i].id.hashCode,
+  );
+  late final _movieTitles = HashIndex(
+    movies.length,
+    (i) => _movieHashes[i] == 0 ? null : _movieHashes[i],
+  );
+  late final _seriesTitles = HashIndex(
+    series.length,
+    (i) => _seriesHashes[i] == 0 ? null : _seriesHashes[i],
+  );
+  late final _movieTmdb = HashIndex(movies.length, (i) => movies[i].tmdbId);
+  late final _seriesTmdb = HashIndex(series.length, (i) => series[i].tmdbId);
+
+  List<int> moviesAt(String id) =>
+      _movieIds.where(id.hashCode, (i) => movies[i].id == id);
+
+  List<int> seriesAt(String id) =>
+      _seriesIds.where(id.hashCode, (i) => series[i].id == id);
+
+  Movie? movieById(String? id) {
+    if (id == null) return null;
+    final i = _movieIds.last(id.hashCode, (i) => movies[i].id == id);
+    return i == null ? null : movies[i];
+  }
+
+  Series? seriesById(String? id) {
+    if (id == null) return null;
+    final i = _seriesIds.last(id.hashCode, (i) => series[i].id == id);
+    return i == null ? null : series[i];
+  }
+
+  Movie? movieByTmdb(int id) {
+    final i = _movieTmdb.last(id, (i) => movies[i].tmdbId == id);
+    return i == null ? null : movies[i];
+  }
+
+  Series? seriesByTmdb(int id) {
+    final i = _seriesTmdb.last(id, (i) => series[i].tmdbId == id);
+    return i == null ? null : series[i];
+  }
+
+  List<Movie> moviesTitled(String key) {
+    if (key.isEmpty) return const [];
+    final h = _keyHash(key);
+    return [
+      for (final i in _movieTitles.where(
+        h,
+        (i) => _movieHashes[i] == h && titleMatchKey(movies[i].title) == key,
+      ))
+        movies[i],
+    ];
+  }
+
+  List<Series> seriesTitled(String key) {
+    if (key.isEmpty) return const [];
+    final h = _keyHash(key);
+    return [
+      for (final i in _seriesTitles.where(
+        h,
+        (i) => _seriesHashes[i] == h && titleMatchKey(series[i].title) == key,
+      ))
+        series[i],
+    ];
+  }
+
+  List<Movie> searchMovies(List<String> words) => [
+    for (final i in _movieLines.find(words)) movies[i],
+  ];
+
+  List<Series> searchSeries(List<String> words) => [
+    for (final i in _seriesLines.find(words)) series[i],
+  ];
+
+  late final List<Movie> recentMovies = movies.any((m) => m.addedAt != 0)
       ? [
           for (final i in _newest(movieOrder(VodOrder.recent), _movieAdded))
             movies[i],
         ]
       : movies.reversed.take(_recent).toList();
-  late final List<Series> recentSeries = series.any((s) => s.added != null)
+  late final List<Series> recentSeries = series.any((s) => s.addedAt != 0)
       ? [
           for (final i in _newest(seriesOrder(VodOrder.recent), _seriesAdded))
             series[i],
@@ -81,20 +166,6 @@ class VodIndex {
       : series.reversed.take(_recent).toList();
 
   late final List<(String, List<Movie>)> movieGroups = _groups();
-
-  late final Map<String, List<Movie>> moviesByTitle = _byKey(movies, movieKeys);
-  late final Map<String, List<Series>> seriesByTitle = _byKey(
-    series,
-    seriesKeys,
-  );
-  late final Map<int, Movie> moviesByTmdb = {
-    for (final m in movies)
-      if (m.tmdbId case final id?) id: m,
-  };
-  late final Map<int, Series> seriesByTmdb = {
-    for (final s in series)
-      if (s.tmdbId case final id?) id: s,
-  };
 
   final _movieOrders = <VodOrder, Uint32List>{};
   final _seriesOrders = <VodOrder, Uint32List>{};
@@ -118,17 +189,17 @@ class VodIndex {
   );
 
   void warm() {
-    movieText;
-    seriesText;
-    moviesById;
-    seriesById;
+    _movieLines;
+    _seriesLines;
+    _movieIds;
+    _seriesIds;
+    _movieTitles;
+    _seriesTitles;
+    _movieTmdb;
+    _seriesTmdb;
     recentMovies;
     recentSeries;
     movieGroups;
-    moviesByTitle;
-    seriesByTitle;
-    moviesByTmdb;
-    seriesByTmdb;
     for (final by in VodOrder.values) {
       movieOrder(by);
       seriesOrder(by);
@@ -139,10 +210,8 @@ class VodIndex {
 
   static const _recent = 24;
 
-  int _movieAdded(int i) => movies[i].added?.millisecondsSinceEpoch ?? _never;
-  int _seriesAdded(int i) => series[i].added?.millisecondsSinceEpoch ?? _never;
-
-  static final _never = DateTime(0).millisecondsSinceEpoch;
+  int _movieAdded(int i) => movies[i].addedAt;
+  int _seriesAdded(int i) => series[i].addedAt;
 
   static List<int> _newest(Uint32List order, int Function(int) added) {
     if (order.length <= _recent) return _stable(order.toList(), added);
@@ -169,19 +238,12 @@ class VodIndex {
     return [for (final e in groups.take(4)) (e.key, e.value.take(24).toList())];
   }
 
-  static Map<String, List<T>> _byKey<T>(List<T> items, List<String> keys) {
-    final out = <String, List<T>>{};
-    for (var i = 0; i < items.length; i++) {
-      (out[keys[i]] ??= []).add(items[i]);
-    }
-    return out;
-  }
-
   void write(SnapshotWriter w) {
-    for (final list in [movieText, seriesText, movieKeys, seriesKeys]) {
-      w.uint(list.length);
-      list.forEach(w.string);
-    }
+    w
+      ..string(_movieLines.text)
+      ..string(_seriesLines.text)
+      ..words(_movieHashes)
+      ..words(_seriesHashes);
     for (final by in VodOrder.values) {
       movieOrder(by).forEach(w.uint);
       seriesOrder(by).forEach(w.uint);
@@ -189,10 +251,10 @@ class VodIndex {
   }
 
   void read(SnapshotReader r) {
-    _movieText = r.list(r.string);
-    _seriesText = r.list(r.string);
-    _movieKeys = r.list(r.string);
-    _seriesKeys = r.list(r.string);
+    _movieText = SearchText(r.string());
+    _seriesText = SearchText(r.string());
+    _movieKeys = r.words(movies.length);
+    _seriesKeys = r.words(series.length);
     Uint32List order(int n) {
       final out = Uint32List(n);
       for (var i = 0; i < n; i++) {

@@ -122,10 +122,13 @@ class _ChannelEditScreenState extends State<ChannelEditScreen> {
     id.isEmpty ? "Torna l'abbinamento automatico." : 'Guida aggiornata.',
   );
 
-  Future<void> _pickEpg(EpgGuide guide, String current) async {
+  // Future<void> _pickEpg(EpgGuide guide, String current) async {
+  Future<void> _pickEpg(String current) async {
+    final channels = AppScope.of(context).epg.channels();
     final picked = await Navigator.of(context).push<String>(
       MaterialPageRoute(
-        builder: (_) => EpgPickerScreen(guide: guide, current: current),
+        // builder: (_) => EpgPickerScreen(guide: guide, current: current),
+        builder: (_) => EpgPickerScreen(channels: channels, current: current),
       ),
     );
     if (picked != null) _setEpg(picked);
@@ -152,9 +155,15 @@ class _ChannelEditScreenState extends State<ChannelEditScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       body: SafeArea(
-        child: ValueListenableBuilder(
-          valueListenable: _store.library,
-          builder: (context, _, _) {
+        // child: ValueListenableBuilder(
+        //   valueListenable: _store.library,
+        //   builder: (context, _, _) {
+        child: ListenableBuilder(
+          listenable: Listenable.merge([
+            _store.library,
+            AppScope.of(context).epg.guide,
+          ]),
+          builder: (context, _) {
             final c = _channel;
             if (c == null) {
               return EmptyState(
@@ -538,7 +547,8 @@ class _ChannelEditScreenState extends State<ChannelEditScreen> {
             label: 'Scegli il canale della guida',
             onPressed: _busy || guide.isEmpty
                 ? null
-                : () => _pickEpg(guide, id),
+                // : () => _pickEpg(guide, id),
+                : () => _pickEpg(id),
           ),
           if (c.epgId.isNotEmpty)
             VistaButton.tonal(

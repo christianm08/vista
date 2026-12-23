@@ -46,12 +46,14 @@ void main() {
     String tag = 'v99.0.0',
     String base = releaseFiles,
     Object? digest,
+    List<String> others = const [],
   }) => {
     'tag_name': tag,
     'assets': [
       for (final n in [
         'Vista-99.0.0-android.apk',
         'Vista-99.0.0-windows-x64.zip',
+        ...others,
       ])
         {
           'name': n,
@@ -67,6 +69,19 @@ void main() {
     expect(f.version, '99.0.0');
     expect(f.url.path, endsWith('/Vista-99.0.0-android.apk'));
     expect(f.sha256, good);
+  });
+
+  test('preferisce il file della propria architettura, se c\'è', () {
+    const own = '-android-armeabi-v7a.apk';
+    final all = release(others: ['Vista-99.0.0-android-armeabi-v7a.apk']);
+    String name(Object release) =>
+        Updater.pick(release, '-android.apk', better: own).url.path;
+    expect(name(all), endsWith('/Vista-99.0.0-android-armeabi-v7a.apk'));
+    expect(name(release()), endsWith('/Vista-99.0.0-android.apk'));
+    expect(
+      Updater.pick(all, '-android.apk').url.path,
+      endsWith('/Vista-99.0.0-android.apk'),
+    );
   });
 
   test('niente file senza impronta, di altri siti o non più nuovi', () {

@@ -139,7 +139,8 @@ class EpgStore {
         lib.catalog.live.channels.isNotEmpty &&
         _loadedUris != null &&
         !guide.value.isEmpty &&
-        _loadedUris == urisFor(lib).join('|')) {
+        _loadedUris == urisFor(lib).join('|') &&
+        guide.value.covers(lib.catalog.live.channels)) {
       return;
     }
     final gen = ++_generation;
@@ -189,11 +190,13 @@ class EpgStore {
     await _ensureSettings();
     if (gen != _generation) return;
     final uris = urisFor(lib);
-    final dir = await getApplicationSupportDirectory();
-    final files = [
-      for (var i = 0; i < uris.length; i++)
-        File('${dir.path}${Platform.pathSeparator}epg_$i.xml'),
-    ];
+    // final dir = await getApplicationSupportDirectory();
+    // final files = [
+    //   for (var i = 0; i < uris.length; i++)
+    //     File('${dir.path}${Platform.pathSeparator}epg_$i.xml'),
+    // ];
+    final files = await _filesFor(uris);
+    unawaited(_removeOld(uris.length));
 
     // 1. Subito quello che c'è in cache (rileggerlo costa: se la guida è già
     // a schermo solo quando la finestra dei programmi è invecchiata).
@@ -261,26 +264,10 @@ class EpgStore {
     //     indexes.add(const {});
     //   }
     // }
-    final inputs = <({String path, String? stamp})>[];
-    for (var i = 0; i < files.length; i++) {
-      inputs.add((path: files[i].path, stamp: await _stamp(files[i], uris[i])));
-    }
     final custom = customUri.value != null;
-    final dir = await getApplicationSupportDirectory();
+    final request = await _request(lib, uris, files);
     if (gen != _generation) return;
-    final (built, at) = await buildGuide(
-      GuideRequest(
-        files: inputs,
-        queries: [
-          for (final c in lib.catalog.live.channels) EpgQuery.of(c),
-        ],
-        shift: shift.value,
-        now: DateTime.now().toUtc(),
-        maxPastDays: _maxPastDays,
-        maxAge: _maxAge,
-        snapshot: '${dir.path}${Platform.pathSeparator}$_snapshotFile',
-      ),
-    );
+    final (built, at) = await buildGuide(request);
     if (gen != _generation) return;
     // _publishedAt = DateTime.now();
     // guide.value = EpgGuide(data, indexes: indexes);
@@ -290,9 +277,63 @@ class EpgStore {
     status.value = _describe(built.sources, custom: custom);
   }
 
+  Future<GuideRequest> _request(
+    Library lib,
+    List<Uri> uris,
+    List<File> files,
+  ) async {
+    final dir = await getApplicationSupportDirectory();
+    return GuideRequest(
+      files: [
+        for (var i = 0; i < files.length; i++)
+          (path: files[i].path, stamp: await _stamp(files[i], uris[i])),
+      ],
+      queries: [for (final c in lib.catalog.live.channels) EpgQuery.of(c)],
+      shift: shift.value,
+      now: DateTime.now().toUtc(),
+      maxPastDays: _maxPastDays,
+      maxAge: _maxAge,
+      snapshot: '${dir.path}${Platform.pathSeparator}$_snapshotFile',
+    );
+  }
+
+  Future<List<GuideChannel>> channels() async {
+    final lib = sources.library.value;
+    if (lib == null) return const [];
+    final uris = urisFor(lib);
+    return guideChannels(await _request(lib, uris, await _filesFor(uris)));
+  }
+
+  Future<List<File>> _filesFor(List<Uri> uris) async {
+    final dir = await getApplicationSupportDirectory();
+    return [
+      for (var i = 0; i < uris.length; i++)
+        File('${dir.path}${Platform.pathSeparator}epg_$i.xml'),
+    ];
+  }
+
+  Future<void> _removeOld(int used) async {
+    try {
+      final dir = await getApplicationSupportDirectory();
+      await for (final e in dir.list()) {
+        final m = RegExp(r'^epg_(\d+)\.xml')
+            .firstMatch(e.uri.pathSegments.last);
+        if (m != null && int.parse(m.group(1)!) >= used) await e.delete();
+        if (e.path.contains('$_snapshotFile.') &&
+            DateTime.now().difference((await e.stat()).modified).inHours > 1) {
+          await e.delete();
+        }
+      }
+    } on FileSystemException {
+      return;
+    }
+  }
+
   String _describe(List<EpgData> data, {required bool custom}) {
-    bool has(int i) => i < data.length && data[i].programmes.isNotEmpty;
-    if (!data.any((d) => d.programmes.isNotEmpty)) {
+    // bool has(int i) => i < data.length && data[i].programmes.isNotEmpty;
+    // if (!data.any((d) => d.programmes.isNotEmpty)) {
+    bool has(int i) => i < data.length && !data[i].isEmpty;
+    if (data.every((d) => d.isEmpty)) {
       return 'Guida TV non disponibile al momento.';
     }
     if (custom && !has(0)) {
@@ -355,7 +396,8 @@ class EpgStore {
       final sink = tmp.openWrite();
       await res.stream.timeout(const Duration(seconds: 60)).pipe(sink);
       if (await tmp.length() < 64) return false;
-      await tmp.rename(target.path);
+      // await tmp.rename(target.path);
+      await packGuide(tmp.path, target.path);
       await _meta(target).writeAsString(
         jsonEncode({
           'source': _fingerprint(u),

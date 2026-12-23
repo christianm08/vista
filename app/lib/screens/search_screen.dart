@@ -242,15 +242,15 @@ class _SearchScreenState extends State<SearchScreen> {
       programmes.sort((a, b) => a.$2.start.compareTo(b.$2.start));
     }
     final movies = [
-      for (var i = 0; i < c.movies.length; i++)
-        // if (_matches(_movieText[i], tokens)) c.movies[i],
-        if (_matches(vod.movieText[i], tokens)) c.movies[i],
-    ].take(60).toList();
+      // for (var i = 0; i < c.movies.length; i++)
+      //   if (_matches(_movieText[i], tokens)) c.movies[i],
+      ...vod.searchMovies(tokens).take(60),
+    ];
     final series = [
-      for (var i = 0; i < c.series.length; i++)
-        // if (_matches(_seriesText[i], tokens)) c.series[i],
-        if (_matches(vod.seriesText[i], tokens)) c.series[i],
-    ].take(60).toList();
+      // for (var i = 0; i < c.series.length; i++)
+      //   if (_matches(_seriesText[i], tokens)) c.series[i],
+      ...vod.searchSeries(tokens).take(60),
+    ];
 
     final online = app.tmdb.ready
         ? TmdbVistaRow(

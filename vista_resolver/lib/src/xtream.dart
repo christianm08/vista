@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'catchup.dart';
 import 'classify.dart';
@@ -343,19 +344,85 @@ String xtreamEpisodeUrl(XtreamCredentials c, String id, String ext) =>
 
 /// Costruisce il catalogo dalle risposte grezze. I canali live passano dal
 /// resolver come le voci M3U (stesso raggruppamento per tvg-id e nome).
+// Catalog buildXtreamCatalog(
+//   XtreamData data,
+//   XtreamCredentials c, {
+//   String liveExtension = 'ts',
+//   ChannelMatcher? matcher,
+//   Map<String, String> merges = const {},
+// }) {
+//   final liveCats = _categories(data.liveCategories);
+//   final vodCats = _categories(data.vodCategories);
+//   final seriesCats = _categories(data.seriesCategories);
 Catalog buildXtreamCatalog(
   XtreamData data,
   XtreamCredentials c, {
   String liveExtension = 'ts',
   ChannelMatcher? matcher,
   Map<String, String> merges = const {},
+}) =>
+    _buildXtream(
+      (i) => _list(switch (i) {
+        0 => data.liveCategories,
+        1 => data.live,
+        2 => data.vodCategories,
+        3 => data.vod,
+        4 => data.seriesCategories,
+        _ => data.series,
+      }),
+      c,
+      liveExtension: liveExtension,
+      matcher: matcher,
+      merges: merges,
+    );
+
+Catalog buildXtreamCatalogFrom(
+  List<Uint8List> answers,
+  XtreamCredentials c, {
+  String liveExtension = 'ts',
+  ChannelMatcher? matcher,
+  Map<String, String> merges = const {},
+}) =>
+    _buildXtream(
+      (i) {
+        final v = _decodeBytes(answers[i]);
+        if (v is! List && v is! Map) {
+          throw XtreamException('Risposta non valida dal server Xtream '
+              '(${XtreamClient.dataActions[i]}).');
+        }
+        return _maps(v);
+      },
+      c,
+      liveExtension: liveExtension,
+      matcher: matcher,
+      merges: merges,
+    );
+
+final _jsonBytes =
+    const Utf8Decoder(allowMalformed: true).fuse(const JsonDecoder());
+
+Object? _decodeBytes(Uint8List body) {
+  try {
+    return _jsonBytes.convert(body);
+  } on FormatException {
+    return null;
+  }
+}
+
+Catalog _buildXtream(
+  List<Map> Function(int i) part,
+  XtreamCredentials c, {
+  required String liveExtension,
+  required ChannelMatcher? matcher,
+  required Map<String, String> merges,
 }) {
-  final liveCats = _categories(data.liveCategories);
-  final vodCats = _categories(data.vodCategories);
-  final seriesCats = _categories(data.seriesCategories);
+  final liveCats = _categories(part(0));
+  final vodCats = _categories(part(2));
+  final seriesCats = _categories(part(4));
 
   final entries = <M3uEntry>[];
-  for (final s in _list(data.live)) {
+  // for (final s in _list(data.live)) {
+  for (final s in part(1)) {
     final id = _str(s['stream_id']);
     if (id.isEmpty || isSeparatorEntry(_str(s['name']))) continue;
     final url = xtreamLiveUrl(c, id, liveExtension);
@@ -373,7 +440,8 @@ Catalog buildXtreamCatalog(
   }
 
   final movies = <Movie>[];
-  for (final s in _list(data.vod)) {
+  // for (final s in _list(data.vod)) {
+  for (final s in part(3)) {
     final id = _str(s['stream_id']);
     if (id.isEmpty) continue;
     final t = splitTitleYear(_nameOr(s['name']));
@@ -387,14 +455,16 @@ Catalog buildXtreamCatalog(
       group: vodCats[_str(s['category_id'])] ?? 'Altri',
       rating: _rating(s['rating']),
       plot: _str(s['plot']),
-      added: _epoch(s['added']),
+      // added: _epoch(s['added']),
+      addedAt: _epoch(s['added']),
       genre: _str(s['genre']).trim(),
       tmdbId: _positive(s['tmdb'] ?? s['tmdb_id']),
     ));
   }
 
   final series = <Series>[];
-  for (final s in _list(data.series)) {
+  // for (final s in _list(data.series)) {
+  for (final s in part(5)) {
     final id = _str(s['series_id']);
     if (id.isEmpty) continue;
     final t = splitTitleYear(_nameOr(s['name']));
@@ -406,7 +476,8 @@ Catalog buildXtreamCatalog(
       group: seriesCats[_str(s['category_id'])] ?? 'Altri',
       rating: _rating(s['rating']),
       plot: _str(s['plot']),
-      added: _epoch(s['last_modified']),
+      // added: _epoch(s['last_modified']),
+      addedAt: _epoch(s['last_modified']),
       genre: _str(s['genre']).trim(),
       backdrop: _firstImage(s['backdrop_path']),
       tmdbId: _positive(s['tmdb'] ?? s['tmdb_id']),
@@ -482,14 +553,23 @@ Object? _decode(String body) {
 }
 
 /// Alcuni pannelli restituiscono una mappa indicizzata al posto della lista.
-List<Map> _list(String raw) {
-  final v = _decodeOrNull(raw);
+// List<Map> _list(String raw) {
+//   final v = _decodeOrNull(raw);
+//   final items = v is List ? v : (v is Map ? v.values.toList() : const []);
+//   return [for (final i in items) if (i is Map) i];
+// }
+//
+// Map<String, String> _categories(String raw) => {
+//       for (final c in _list(raw))
+List<Map> _list(String raw) => _maps(_decodeOrNull(raw));
+
+List<Map> _maps(Object? v) {
   final items = v is List ? v : (v is Map ? v.values.toList() : const []);
   return [for (final i in items) if (i is Map) i];
 }
 
-Map<String, String> _categories(String raw) => {
-      for (final c in _list(raw))
+Map<String, String> _categories(List<Map> list) => {
+      for (final c in list)
         if (_str(c['category_id']).isNotEmpty)
           _str(c['category_id']): _nameOr(c['category_name'], 'Altri'),
     };
@@ -517,11 +597,15 @@ int? _positive(Object? v) {
   return n == null || n <= 0 ? null : n;
 }
 
-/// Secondi Unix (come numero o stringa) → data; `null` se mancante o assurda.
-DateTime? _epoch(Object? v) {
+/// Secondi Unix (come numero o stringa); 0 se mancanti o assurdi.
+// DateTime? _epoch(Object? v) {
+//   final s = _int(v);
+//   if (s == null || s < 946684800) return null; // prima del 2000: dato finto
+//   return DateTime.fromMillisecondsSinceEpoch(s * 1000, isUtc: true);
+// }
+int _epoch(Object? v) {
   final s = _int(v);
-  if (s == null || s < 946684800) return null; // prima del 2000: dato finto
-  return DateTime.fromMillisecondsSinceEpoch(s * 1000, isUtc: true);
+  return s == null || s < 946684800 ? 0 : s;
 }
 
 /// `backdrop_path` è una lista di URL, a volte una stringa sola.

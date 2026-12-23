@@ -8,6 +8,7 @@ export 'src/catalog_index.dart';
 export 'src/catchup.dart';
 export 'src/channel_prefs.dart';
 export 'src/classify.dart';
+export 'src/compact.dart';
 export 'src/epg.dart';
 export 'src/fingerprint.dart';
 export 'src/fold.dart';

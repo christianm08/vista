@@ -15,37 +15,85 @@ final defaultEpgUri = Uri.parse('https://epg.lat/files/it.xml.gz');
 
 /// Un programma della guida.
 class EpgProgramme {
-  const EpgProgramme({
-    required this.start,
-    required this.stop,
+  // const EpgProgramme({
+  //   required this.start,
+  //   required this.stop,
+  //   required this.title,
+  //   this.subtitle = '',
+  //   this.description = '',
+  //   this.category = '',
+  // });
+  //
+  // final DateTime start;
+  // final DateTime stop;
+  EpgProgramme({
+    required DateTime start,
+    required DateTime stop,
+    required String title,
+    String subtitle = '',
+    String description = '',
+    String category = '',
+  }) : this.at(
+          start.microsecondsSinceEpoch,
+          stop.microsecondsSinceEpoch,
+          title: title,
+          subtitle: subtitle,
+          description: description,
+          category: category,
+          isUtc: start.isUtc,
+        );
+
+  const EpgProgramme.at(
+    this.startMicros,
+    this.stopMicros, {
     required this.title,
     this.subtitle = '',
     this.description = '',
     this.category = '',
+    this.isUtc = true,
   });
 
-  final DateTime start;
-  final DateTime stop;
+  final int startMicros;
+  final int stopMicros;
+  final bool isUtc;
+
+  DateTime get start =>
+      DateTime.fromMicrosecondsSinceEpoch(startMicros, isUtc: isUtc);
+  DateTime get stop =>
+      DateTime.fromMicrosecondsSinceEpoch(stopMicros, isUtc: isUtc);
   final String title;
   final String subtitle;
   final String description;
   final String category;
 
-  Duration get duration => stop.difference(start);
+  // Duration get duration => stop.difference(start);
+  //
+  // bool isOnAt(DateTime t) => !t.isBefore(start) && t.isBefore(stop);
+  Duration get duration => Duration(microseconds: stopMicros - startMicros);
 
-  bool isOnAt(DateTime t) => !t.isBefore(start) && t.isBefore(stop);
+  bool isOnAt(DateTime t) {
+    final now = t.microsecondsSinceEpoch;
+    return now >= startMicros && now < stopMicros;
+  }
 
   /// Quanto è già andato in onda, da 0 a 1.
   double progressAt(DateTime t) {
     final total = duration.inSeconds;
     if (total <= 0) return 0;
-    return (t.difference(start).inSeconds / total).clamp(0.0, 1.0);
+    // return (t.difference(start).inSeconds / total).clamp(0.0, 1.0);
+    final gone = t.microsecondsSinceEpoch - startMicros;
+    return (gone ~/ Duration.microsecondsPerSecond / total).clamp(0.0, 1.0);
   }
 }
 
 /// Contenuto di un file XMLTV: programmi per id del canale e nomi dei canali.
 class EpgData {
-  const EpgData({required this.programmes, required this.names});
+  // const EpgData({required this.programmes, required this.names});
+  const EpgData({
+    required this.programmes,
+    required this.names,
+    this.partial = false,
+  });
 
   static const empty = EpgData(programmes: {}, names: {});
 
@@ -54,6 +102,10 @@ class EpgData {
 
   /// id XMLTV → `display-name`.
   final Map<String, List<String>> names;
+
+  final bool partial;
+
+  bool get isEmpty => programmes.isEmpty && !partial;
 
   int get programmeCount =>
       programmes.values.fold(0, (sum, list) => sum + list.length);
@@ -253,7 +305,8 @@ class EpgQuery {
   final String rename;
   final int archiveDays;
 
-  String get id => '$key#$epgId#$tvgId#$rename';
+  String get id =>
+      epgId.isEmpty && rename.isEmpty ? key : '$key#$epgId#$rename';
 
   List<String> get keys => epgId.isNotEmpty
       ? ['#${epgId.toLowerCase()}']
@@ -263,6 +316,15 @@ class EpgQuery {
           epgNameKey(key),
           if (rename.isNotEmpty) epgNameKey(rename),
         ];
+}
+
+class _EpgMatch {
+  _EpgMatch(this.tvgId, this.id, this.programmes);
+
+  final String tvgId;
+  final String id;
+  final List<EpgProgramme> programmes;
+  List<String>? titles;
 }
 
 /// Una o più guide in ordine di priorità, con l'abbinamento ai canali.
@@ -310,19 +372,22 @@ class EpgGuide {
 
   final List<EpgData> sources;
   final _indexes = <Map<String, List<String>>>[];
-  final _cache = <String, (String, List<EpgProgramme>)>{};
+  // final _cache = <String, (String, List<EpgProgramme>)>{};
+  //
+  // bool get isEmpty => sources.every((s) => s.programmes.isEmpty);
+  final _cache = <String, _EpgMatch>{};
 
-  bool get isEmpty => sources.every((s) => s.programmes.isEmpty);
+  bool get isEmpty => sources.every((s) => s.isEmpty);
 
   /// Programmi di un canale: prima per `tvg-id` esatto, poi per `tvg-id`
   /// semplificato, infine per nome. Fra più candidati vince la prima guida
   /// che ha programmi in onda o futuri rispetto a [now].
   /// Il canale scelto dall'utente ([Channel.epgId]) vince su tutto.
   List<EpgProgramme> forChannel(Channel c, {DateTime? now}) =>
-      _match(c, now).$2;
+      _match(c, now).programmes;
 
   /// Id XMLTV abbinato al canale; vuoto se la guida non lo ha.
-  String matchedId(Channel c, {DateTime? now}) => _match(c, now).$1;
+  String matchedId(Channel c, {DateTime? now}) => _match(c, now).id;
 
   // (String, List<EpgProgramme>) _match(Channel c, DateTime? now) =>
   //     _cache.putIfAbsent(
@@ -332,28 +397,64 @@ class EpgGuide {
   //
   // (String, List<EpgProgramme>) _lookup(Channel c, DateTime now) {
   //   final keys = keysOf(c);
-  (String, List<EpgProgramme>) _match(Channel c, DateTime? now) =>
-      _cache[_keyOf(c)] ??= _lookup(EpgQuery.of(c), now ?? DateTime.now());
+  _EpgMatch _match(Channel c, DateTime? now) {
+    final key = _keyOf(c);
+    final known = _cache[key];
+    if (known != null && known.tvgId == c.tvgId) return known;
+    final (id, list) = _lookup(EpgQuery.of(c), now ?? DateTime.now());
+    return _cache[key] = _EpgMatch(c.tvgId, id, list);
+  }
 
-  static String _keyOf(Channel c) =>
-      '${c.key}#${c.epgId}#${c.tvgId}#${c.renamed ? c.name : ''}';
+  static String _keyOf(Channel c) => c.epgId.isEmpty && !c.renamed
+      ? c.key
+      : '${c.key}#${c.epgId}#${c.renamed ? c.name : ''}';
 
-  final _titles = <String, List<String>>{};
+  List<String> titlesOf(Channel c, {DateTime? now}) {
+    final m = _match(c, now);
+    return m.titles ??= [for (final p in m.programmes) foldText(p.title)];
+  }
 
-  List<String> titlesOf(Channel c, {DateTime? now}) => _titles[_keyOf(c)] ??= [
-        for (final p in forChannel(c, now: now)) foldText(p.title),
-      ];
+  bool covers(Iterable<Channel> channels) => channels.every(
+        (c) => _cache[_keyOf(c)]?.tvgId == c.tvgId,
+      );
 
   void prepare(Iterable<EpgQuery> queries, DateTime now) {
     final folded = <String, String>{};
     final done = Map<List<EpgProgramme>, List<String>>.identity();
     for (final q in queries) {
-      final id = q.id;
-      final (_, list) = _cache[id] ??= _lookup(q, now);
-      _titles[id] ??= done[list] ??= [
-        for (final p in list) folded[p.title] ??= foldText(p.title),
-      ];
+      final (id, list) = _lookup(q, now);
+      _cache[q.id] = _EpgMatch(q.tvgId, id, list)
+        ..titles = done[list] ??= [
+          for (final p in list) folded[p.title] ??= foldText(p.title),
+        ];
     }
+  }
+
+  EpgGuide only(Set<String> keys) {
+    final data = <EpgData>[];
+    final indexes = <Map<String, List<String>>>[];
+    for (var i = 0; i < sources.length; i++) {
+      final index = {
+        for (final k in keys)
+          if (_indexes[i][k] case final ids?) k: ids,
+      };
+      final ids = {for (final l in index.values) ...l};
+      final s = sources[i];
+      final programmes = {
+        for (final id in ids)
+          if (s.programmes[id] case final list?) id: list,
+      };
+      data.add(EpgData(
+        programmes: programmes,
+        names: {
+          for (final id in ids)
+            if (s.names[id] case final names?) id: names,
+        },
+        partial: s.partial || programmes.length < s.programmes.length,
+      ));
+      indexes.add(index);
+    }
+    return EpgGuide(data, indexes: indexes);
   }
 
   (String, List<EpgProgramme>) _lookup(EpgQuery c, DateTime now) {
@@ -365,10 +466,15 @@ class EpgGuide {
       List<EpgProgramme> list,
       List<EpgProgramme> other,
     ) {
-      final first = list.first.start;
+      // final first = list.first.start;
+      // final past = [
+      //   for (final p in other)
+      //     if (!p.stop.isAfter(first)) p,
+      // ];
+      final first = list.first.startMicros;
       final past = [
         for (final p in other)
-          if (!p.stop.isAfter(first)) p,
+          if (p.stopMicros <= first) p,
       ];
       return past.isEmpty ? list : [...past, ...list];
     }
@@ -400,19 +506,44 @@ class EpgGuide {
               key: (s.names[key] ?? const []).firstOrNull ?? key,
       };
 
+  Map<String, String> titlesAt(DateTime now) {
+    final out = <String, String>{};
+    for (final s in sources) {
+      s.programmes.forEach((id, list) {
+        if (out.containsKey(id)) return;
+        for (final p in list) {
+          if (p.isOnAt(now)) {
+            out[id] = p.title;
+            return;
+          }
+        }
+      });
+    }
+    return out;
+  }
+
   /// Programma in onda e i successivi (al massimo [count] in tutto).
   List<EpgProgramme> upcoming(Channel c, {DateTime? now, int count = 3}) {
     final t = now ?? DateTime.now();
     final list = forChannel(c, now: t);
-    final i = list.indexWhere((p) => p.stop.isAfter(t));
+    // final i = list.indexWhere((p) => p.stop.isAfter(t));
+    // if (i < 0) return const [];
+    // return list.sublist(i, (i + count).clamp(0, list.length));
+    final at = t.microsecondsSinceEpoch;
+    final i = list.indexWhere((p) => p.stopMicros > at);
     if (i < 0) return const [];
     return list.sublist(i, (i + count).clamp(0, list.length));
   }
 
   EpgProgramme? nowOn(Channel c, {DateTime? now}) {
     final t = now ?? DateTime.now();
-    for (final p in upcoming(c, now: t, count: 1)) {
-      if (p.isOnAt(t)) return p;
+    // for (final p in upcoming(c, now: t, count: 1)) {
+    //   if (p.isOnAt(t)) return p;
+    // }
+    // return null;
+    final at = t.microsecondsSinceEpoch;
+    for (final p in forChannel(c, now: t)) {
+      if (p.stopMicros > at) return p.startMicros <= at ? p : null;
     }
     return null;
   }

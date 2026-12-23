@@ -1,6 +1,8 @@
 package app.vista.vista
 
 import android.app.Activity
+import android.app.ActivityManager
+import android.content.Context
 import android.graphics.Color
 import android.net.Uri
 import android.os.Handler
@@ -127,7 +129,9 @@ class TvPlayers(
         }
     }
 
-    fun pauseAll() = players.values.forEach { it.pause() }
+    fun sleep() = players.values.forEach { it.sleep() }
+
+    fun wake() = players.values.forEach { it.wake() }
 
     fun release() {
         main.removeCallbacksAndMessages(null)
@@ -312,13 +316,19 @@ class TvPlayer(
     private var turn = 0
     private var url = ""
     private var asHls = false
+    private var asleep = false
     private var rendered = false
     private var decoder = ""
     private var clock: FrameClock? = null
 
+    private fun bufferMb(): Int {
+        val am = activity.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        return (am.memoryClass / 4).coerceIn(24, 64)
+    }
+
     private fun ensure(): ExoPlayer = exo ?: run {
         val loads = DefaultLoadControl.Builder()
-            .setTargetBufferBytes(64 * 1024 * 1024)
+            .setTargetBufferBytes(bufferMb() * 1024 * 1024)
             .setPrioritizeTimeOverSizeThresholds(false)
             .apply {
                 if (live) {
@@ -376,6 +386,7 @@ class TvPlayer(
         this.turn = turn
         this.url = url
         asHls = false
+        asleep = false
         rendered = false
         decoder = ""
         val agent = headers.entries.firstOrNull { it.key.equals("User-Agent", true) }
@@ -411,6 +422,7 @@ class TvPlayer(
 
     fun stop() {
         ticker.removeCallbacks(tick)
+        asleep = false
         exo?.stop()
         exo?.clearMediaItems()
     }
@@ -422,11 +434,28 @@ class TvPlayer(
     }
 
     fun play() {
+        wake()
         exo?.play()
     }
 
     fun pause() {
         exo?.pause()
+    }
+
+    fun sleep() {
+        val p = exo ?: return
+        p.pause()
+        if (p.playbackState == Player.STATE_READY && p.isCurrentMediaItemSeekable) {
+            asleep = true
+            p.stop()
+        }
+    }
+
+    fun wake() {
+        if (!asleep) return
+        asleep = false
+        val p = exo ?: return
+        if (p.mediaItemCount > 0 && p.playbackState == Player.STATE_IDLE) p.prepare()
     }
 
     fun seek(to: Long) {

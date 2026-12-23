@@ -25,6 +25,17 @@ VideoController vistaVideoController(Player player) {
   return VideoController(player);
 }
 
+const smallBuffer = 8 << 20;
+
+const _memoryCache = {'cache-on-disk': 'no'};
+const _liveCache = {..._memoryCache, 'demuxer-max-back-bytes': '1048576'};
+
+Player mpvPlayer(PlayerConfiguration configuration, {required bool live}) {
+  final p = Player(configuration: configuration);
+  _set(p, live ? _liveCache : _memoryCache);
+  return p;
+}
+
 final _controllers = Expando<VideoController>();
 
 VideoController _controllerOf(Player p) =>
@@ -41,13 +52,13 @@ Player vistaPlayer(
           native: () => user.nativePlayer,
           matchRate: () => user.matchFrameRate,
           fallback: () {
-            final p = Player(configuration: configuration);
+            final p = mpvPlayer(configuration, live: live);
             _controllerOf(p);
             return p;
           },
         ),
       )
-    : Player(configuration: configuration);
+    : mpvPlayer(configuration, live: live);
 
 class VistaVideo extends StatefulWidget {
   const VistaVideo({super.key, required this.player, required this.format});

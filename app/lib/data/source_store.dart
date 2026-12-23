@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-// import 'dart:isolate';
+import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
 import 'library_builder.dart';
+import 'recent.dart';
 import 'text_cache.dart';
 
 /// Da dove arrivano i contenuti. Vista non include nessuna lista: la fonte
@@ -283,27 +284,27 @@ class SourceStore {
     }
     _sources = await _readSources();
     if (_sources.isEmpty) return null;
-  //   final errors = <String>[];
-  //   await Future.wait([
-  //     for (final s in _sources)
-  //       () async {
-  //         try {
-  //           if (!await _loadCached(s)) await _download(s);
-  //         } on SourceException catch (e) {
-  //           errors.add('${s.displayName}: ${e.message}');
-  //         } catch (_) {
-  //           // Una fonte illeggibile non deve bloccare le altre.
-  //           errors.add('${s.displayName}: contenuto non leggibile.');
-  //         }
-  //       }(),
-  //   ]);
-  //   if (_parts.isEmpty) {
-  //     throw SourceException(
-  //       errors.isEmpty ? 'Nessun contenuto nelle fonti salvate.' : errors.first,
-  //     );
-  //   }
-  //   return _rebuild();
-  // }
+    //   final errors = <String>[];
+    //   await Future.wait([
+    //     for (final s in _sources)
+    //       () async {
+    //         try {
+    //           if (!await _loadCached(s)) await _download(s);
+    //         } on SourceException catch (e) {
+    //           errors.add('${s.displayName}: ${e.message}');
+    //         } catch (_) {
+    //           // Una fonte illeggibile non deve bloccare le altre.
+    //           errors.add('${s.displayName}: contenuto non leggibile.');
+    //         }
+    //       }(),
+    //   ]);
+    //   if (_parts.isEmpty) {
+    //     throw SourceException(
+    //       errors.isEmpty ? 'Nessun contenuto nelle fonti salvate.' : errors.first,
+    //     );
+    //   }
+    //   return _rebuild();
+    // }
     final sources = _sources;
     final used = prefs;
     final build = await _build(sources, used);
@@ -434,14 +435,14 @@ class SourceStore {
           'Questa lista viene da un file: per aggiornarla scegli di nuovo il file.',
         );
       case M3uSource(:final location):
-      //   await _store(s, await _get(_checkedUri(location), s.userAgent));
-      // case XtreamSource(:final credentials):
-      //   final data = await _xtream(
-      //     XtreamClient(credentials, (u) => _get(u, s.userAgent)).fetchData,
-      //   );
-      //   await _store(s, await isolateEncode(data));
+        //   await _store(s, await _get(_checkedUri(location), s.userAgent));
+        // case XtreamSource(:final credentials):
+        //   final data = await _xtream(
+        //     XtreamClient(credentials, (u) => _get(u, s.userAgent)).fetchData,
+        //   );
+        //   await _store(s, await isolateEncode(data));
         await _store(s, [
-          await _getBytes(_checkedUri(location), s.userAgent),
+          _moved(await _getBytes(_checkedUri(location), s.userAgent)),
         ]);
       case XtreamSource(:final credentials):
         await _store(s, await _xtreamData(credentials, s.userAgent));
@@ -452,7 +453,10 @@ class SourceStore {
   // Future<void> _store(VistaSource s, String content) async {
   //   final catalog = await _build(s, content);
   //   if (catalog.isEmpty) {
-  Future<void> _store(VistaSource s, List<Uint8List> content) async {
+  Future<void> _store(
+    VistaSource s,
+    List<TransferableTypedData> content,
+  ) async {
     final input = await _inputOf(s);
     if (!await _xtream(() => storeSource(input, content, prefs.merges))) {
       throw SourceException(
@@ -482,13 +486,19 @@ class SourceStore {
   //     _withPrefs(_raw!, prefs),
   //   );
   // }
-  Future<List<Uint8List>> _xtreamData(XtreamCredentials c, String userAgent) {
+  Future<List<TransferableTypedData>> _xtreamData(
+    XtreamCredentials c,
+    String userAgent,
+  ) {
     final client = XtreamClient(c, (u) => _get(u, userAgent));
     return Future.wait([
       for (final action in XtreamClient.dataActions)
-        _getBytes(client.apiUri(action), userAgent),
+        _getBytes(client.apiUri(action), userAgent).then(_moved),
     ]);
   }
+
+  static TransferableTypedData _moved(Uint8List bytes) =>
+      TransferableTypedData.fromList([bytes]);
 
   Future<LibraryBuild> _build(
     List<VistaSource> sources,
@@ -583,7 +593,10 @@ class SourceStore {
 
   /// Aggiunge (o sostituisce, se è la stessa) una fonte già scaricata.
   // Future<Library> _add(VistaSource s, String content) async {
-  Future<Library> _add(VistaSource s, List<Uint8List> content) async {
+  Future<Library> _add(
+    VistaSource s,
+    List<TransferableTypedData> content,
+  ) async {
     final existing = _sources.where((x) => x.id == s.id).firstOrNull;
     final source = s.withMeta(
       idPrefix:
@@ -606,7 +619,7 @@ class SourceStore {
     // M3uSource(name, isFile: true),
     // utf8.decode(bytes, allowMalformed: true),
     M3uSource(name, isFile: true),
-    [bytes is Uint8List ? bytes : Uint8List.fromList(bytes)],
+    [_moved(bytes is Uint8List ? bytes : Uint8List.fromList(bytes))],
   );
 
   /// Lista M3U da indirizzo. Un link `get.php` di un pannello Xtream passa
@@ -619,7 +632,7 @@ class SourceStore {
       // M3uSource(uri.toString(), userAgent: userAgent),
       // await _get(uri, userAgent),
       M3uSource(uri.toString(), userAgent: userAgent),
-      [await _getBytes(uri, userAgent)],
+      [_moved(await _getBytes(uri, userAgent))],
     );
   }
 
@@ -736,10 +749,10 @@ class SourceStore {
   }) async {
     _sources = [
       for (final x in _sources)
-    //     x.id == s.id ? x.withMeta(name: name, userAgent: userAgent) : x,
-    // ];
-    // await _saveSources();
-    // _rebuild();
+        //     x.id == s.id ? x.withMeta(name: name, userAgent: userAgent) : x,
+        // ];
+        // await _saveSources();
+        // _rebuild();
         x.id == s.id ? x.withMeta(name: name, userAgent: userAgent) : x,
     ];
     await _saveSources();
@@ -820,8 +833,10 @@ class SourceStore {
             !text.contains(s.credentials.password),
       );
 
-  final _seriesInfo = <String, SeriesInfo>{};
-  final _movieInfo = <String, TitleDetails>{};
+  // final _seriesInfo = <String, SeriesInfo>{};
+  final _seriesInfo = Recent<String, SeriesInfo>(24);
+  // final _movieInfo = <String, TitleDetails>{};
+  final _movieInfo = Recent<String, TitleDetails>(60);
 
   /// Dettagli ed episodi di una serie; con Xtream chiesti una volta per
   /// sessione, con M3U ci sono solo gli episodi della lista.
@@ -867,20 +882,20 @@ class SourceStore {
   /// Server dei flussi di una fonte: spesso non sono quello della lista (e
   /// una lista da file non ne ha uno).
   Set<String> _hostsOf(VistaSource s) {
-  //   final c = _parts[s.id];
-  //   return {
-  //     s.host,
-  //     if (c != null)
-  //       for (final url in [
-  //         for (final ch in c.live.channels)
-  //           for (final st in ch.streams) st.url,
-  //         for (final m in c.movies) m.url,
-  //         for (final x in c.series)
-  //           for (final e in x.episodes) e.url,
-  //       ])
-  //         Uri.tryParse(url)?.host ?? '',
-  //   }..remove('');
-  // }
+    //   final c = _parts[s.id];
+    //   return {
+    //     s.host,
+    //     if (c != null)
+    //       for (final url in [
+    //         for (final ch in c.live.channels)
+    //           for (final st in ch.streams) st.url,
+    //         for (final m in c.movies) m.url,
+    //         for (final x in c.series)
+    //           for (final e in x.episodes) e.url,
+    //       ])
+    //         Uri.tryParse(url)?.host ?? '',
+    //   }..remove('');
+    // }
     return {s.host, ...?_hosts[s.id]}..remove('');
   }
 

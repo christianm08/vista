@@ -1,5 +1,6 @@
 package app.vista.vista
 
+import android.app.ActivityManager
 import android.app.PictureInPictureParams
 import android.app.UiModeManager
 import android.content.ActivityNotFoundException
@@ -37,7 +38,12 @@ class MainActivity : FlutterActivity() {
 
     override fun onStop() {
         super.onStop()
-        tvPlayers?.pauseAll()
+        tvPlayers?.sleep()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        tvPlayers?.wake()
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
@@ -65,6 +71,17 @@ class MainActivity : FlutterActivity() {
                     //     packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
                     // result.success(tv)
                     result.success(isTv())
+                }
+                "hardware" -> {
+                    val info = ActivityManager.MemoryInfo()
+                    (getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager)
+                        .getMemoryInfo(info)
+                    result.success(
+                        mapOf(
+                            "memory" to (info.totalMem shr 20).toInt(),
+                            "abi" to (Build.SUPPORTED_ABIS.firstOrNull() ?: ""),
+                        )
+                    )
                 }
                 // Apre la prima app installata dell'elenco (sulla TV
                 // l'ingresso Leanback). Restituisce false se nessuna c'è.

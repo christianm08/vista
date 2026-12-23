@@ -66,6 +66,7 @@ abstract final class PlayerPlatform {
   }
 
   static int _videoScreens = 0;
+  static const _imagesInVideo = 24 << 20;
 
   static bool get _phone {
     final v = WidgetsBinding.instance.platformDispatcher.views.first;
@@ -81,8 +82,21 @@ abstract final class PlayerPlatform {
   /// Va chiamata appena la schermata si chiude (la pagina sotto si vede già
   /// durante l'animazione) e, per sicurezza, in `dispose`.
   static VoidCallback enterVideo() {
-    if (!_android || Device.isTv) return () {};
+    // if (!_android || Device.isTv) return () {};
+    // var inside = true;
+    // if (_videoScreens++ == 0) {
+    if (!_android) return () {};
     var inside = true;
+    final images = PaintingBinding.instance.imageCache;
+    if (_videoScreens == 0) images.maximumSizeBytes = _imagesInVideo;
+    if (Device.isTv) {
+      _videoScreens++;
+      return () {
+        if (!inside) return;
+        inside = false;
+        if (--_videoScreens == 0) images.maximumSizeBytes = Device.imageMemory;
+      };
+    }
     if (_videoScreens++ == 0) {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
       SystemChrome.setPreferredOrientations(const [
@@ -94,6 +108,7 @@ abstract final class PlayerPlatform {
       if (!inside) return;
       inside = false;
       if (--_videoScreens > 0) return;
+      images.maximumSizeBytes = Device.imageMemory;
       SystemChrome.setEnabledSystemUIMode(
         SystemUiMode.manual,
         overlays: SystemUiOverlay.values,

@@ -58,8 +58,9 @@ class _HomeScreenState extends State<HomeScreen> {
   List<(String, List<Movie>)> _movieGroups = const [];
   List<Channel> _channels = const [];
   Map<String, Channel> _channelsByKey = const {};
-  Map<String, Movie> _moviesById = const {};
-  Map<String, Series> _seriesById = const {};
+  // Map<String, Movie> _moviesById = const {};
+  // Map<String, Series> _seriesById = const {};
+  VodIndex? _vod;
   bool _unlocked = true;
 
   @override
@@ -129,8 +130,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _channels = channels.visible;
     _channelsByKey = channels.visibleByKey;
     final vod = VodIndex.of(c);
-    _moviesById = vod.moviesById;
-    _seriesById = vod.seriesById;
+    _vod = vod;
     _recentMovies = vod.recentMovies;
     _recentSeries = vod.recentSeries;
     _movieGroups = vod.movieGroups;
@@ -224,16 +224,27 @@ class _HomeScreenState extends State<HomeScreen> {
       for (final k in user.recentChannels)
         if (byKey[k] != null) byKey[k]!,
     ];
-    final moviesById = _moviesById;
-    final seriesById = _seriesById;
+    // final moviesById = _moviesById;
+    // final seriesById = _seriesById;
+    // final myList = <Object>[
+    //   for (final k in user.favorites)
+    //     if (k.startsWith('mv:') && moviesById[k.substring(3)] != null)
+    //       moviesById[k.substring(3)]!
+    //     else if (k.startsWith('sr:') && seriesById[k.substring(3)] != null)
+    //       seriesById[k.substring(3)]!
+    //     else if (k.startsWith('tm:') && user.savedTitle(k) != null)
+    //       user.savedTitle(k)!,
+    // ];
     final myList = <Object>[
       for (final k in user.favorites)
-        if (k.startsWith('mv:') && moviesById[k.substring(3)] != null)
-          moviesById[k.substring(3)]!
-        else if (k.startsWith('sr:') && seriesById[k.substring(3)] != null)
-          seriesById[k.substring(3)]!
-        else if (k.startsWith('tm:') && user.savedTitle(k) != null)
-          user.savedTitle(k)!,
+        if (switch (k) {
+              _ when k.startsWith('mv:') => _vod?.movieById(k.substring(3)),
+              _ when k.startsWith('sr:') => _vod?.seriesById(k.substring(3)),
+              _ when k.startsWith('tm:') => user.savedTitle(k),
+              _ => null,
+            }
+            case final Object item?)
+          item,
     ];
     final all = app.library!.catalog;
     final resume = [
@@ -474,9 +485,13 @@ class _HomeScreenState extends State<HomeScreen> {
             : '');
 
   VistaPreviewData _resumePreview(WatchProgress p) {
-    final series = p.seriesId == null ? null : _seriesById[p.seriesId];
+    // final series = p.seriesId == null ? null : _seriesById[p.seriesId];
+    // final movie = p.key.startsWith('mv:')
+    //     ? _moviesById[p.key.substring(3)]
+    //     : null;
+    final series = _vod?.seriesById(p.seriesId);
     final movie = p.key.startsWith('mv:')
-        ? _moviesById[p.key.substring(3)]
+        ? _vod?.movieById(p.key.substring(3))
         : null;
     final left = p.isNext
         ? 'Prossimo episodio'
