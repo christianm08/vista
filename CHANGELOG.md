@@ -23,6 +23,7 @@ Una versione per la TV: guida e loghi più grandi, comandi e tastiera che rispon
 - Dalla Home un solo gesto porta fuori dall'app, perché Android ti mostra prima dove stai andando. Sulla TV, sui tablet e fino ad Android 13 si preme ancora due volte.
 
 ### Ovunque
+- **Tastiera del PC**: nel player Invio apre i comandi e la freccia sinistra l'elenco dei canali, come sul telecomando.
 - Se i dati non arrivano più, il player dei canali mostra che sta caricando invece di restare fermo sull'ultima immagine.
 - Liste e guide si aggiornano quando non stai guardando niente, e dopo sei ore comunque.
 - La barra del player si chiude da sola anche se il telecomando o la tastiera sono fermi su un pulsante.
