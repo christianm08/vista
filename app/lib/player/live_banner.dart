@@ -11,11 +11,12 @@ import '../widgets/vista_controls.dart';
 import 'stream_picker.dart';
 
 /// Barra in basso del player dal vivo: canale, programma in onda e
-/// successivo, pulsanti (preferiti, menu, Multiview, canale precedente,
+/// successivo, pulsanti (menu, preferiti, Multiview, canale precedente,
 /// flussi).
 ///
 /// I focus restano del player: [firstChip] è il primo pulsante, a cui il
-/// player porta il focus con Giù; Su dai pulsanti chiama [onLeaveChips].
+/// player porta il focus con OK e con Giù; Su dai pulsanti chiama
+/// [onLeaveChips].
 class LiveBanner extends StatelessWidget {
   const LiveBanner({
     super.key,
@@ -176,16 +177,16 @@ class LiveBanner extends StatelessWidget {
               child: Row(
                 children: [
                   _Chip(
+                    'Audio, sottotitoli e flussi',
+                    icon: VistaIcons.tune,
+                    onTap: onOptions,
+                    focusNode: firstChip,
+                  ),
+                  _Chip(
                     favorite ? 'Preferito' : 'Aggiungi ai preferiti',
                     icon: VistaIcons.star,
                     selected: favorite,
                     onTap: onToggleFavorite,
-                    focusNode: firstChip,
-                  ),
-                  _Chip(
-                    'Audio, sottotitoli e flussi',
-                    icon: VistaIcons.tune,
-                    onTap: onOptions,
                   ),
                   _Chip(
                     'Multiview',

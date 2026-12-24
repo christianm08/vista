@@ -395,7 +395,9 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           Positioned.fill(
             child: VistaRowsPage(
-              headerHeight: headerTop + VistaSize.homePreview,
+              headerHeight:
+                  headerTop +
+                  (layout.tv ? VistaSize.tvHomePreview : VistaSize.homePreview),
               header: Padding(
                 padding: EdgeInsets.fromLTRB(layout.gutter, headerTop, 0, 0),
                 child: Align(

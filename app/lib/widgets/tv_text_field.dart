@@ -65,6 +65,10 @@ class _TvTextFieldState extends State<TvTextField> {
   /// quello che riceve il focus continua a scrivere.
   static bool _carryEditing = false;
 
+  /// Dove si sta scrivendo: passando da un campo all'altro, quello lasciato può
+  /// accorgersene dopo.
+  static _TvTextFieldState? _writing;
+
   late final FocusNode _node = FocusNode(onKeyEvent: _onKey);
   bool _editing = false;
 
@@ -75,14 +79,40 @@ class _TvTextFieldState extends State<TvTextField> {
   @override
   void initState() {
     super.initState();
+    Device.keyboard.addListener(_onKeyboard);
     _node.addListener(() {
       if (_node.hasFocus && (_carryEditing || widget.editOnFocus)) {
         _carryEditing = false;
-        if (!_editing) setState(() => _editing = true);
-      } else if (!_node.hasFocus && _editing) {
-        setState(() => _editing = false);
+        _setEditing(true);
+      } else if (!_node.hasFocus) {
+        _setEditing(false);
       }
     });
+  }
+
+  /// Tastiera chiusa con Indietro: si smette di scrivere. Appena aperta: il
+  /// campo resta sopra.
+  void _onKeyboard() {
+    if (!_editing) return;
+    if (!Device.keyboard.value) return _setEditing(false);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      Scrollable.ensureVisible(
+        context,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      );
+    });
+  }
+
+  void _setEditing(bool on) {
+    if (on == _editing) return;
+    setState(() => _editing = on);
+    if (on) {
+      _writing = this;
+    } else if (_writing == this) {
+      _writing = null;
+    }
+    Device.typing(_writing != null);
   }
 
   void _next() {
@@ -92,6 +122,11 @@ class _TvTextFieldState extends State<TvTextField> {
 
   @override
   void dispose() {
+    Device.keyboard.removeListener(_onKeyboard);
+    if (_writing == this) {
+      _writing = null;
+      Device.typing(false);
+    }
     _node.dispose();
     super.dispose();
   }
@@ -99,17 +134,18 @@ class _TvTextFieldState extends State<TvTextField> {
   KeyEventResult _onKey(FocusNode node, KeyEvent e) {
     if (e is KeyUpEvent) return KeyEventResult.ignored;
     final k = e.logicalKey;
-    if (!_editing &&
-        !_direct &&
+    // OK arriva qui solo a tastiera chiusa: la apre, anche dopo Indietro.
+    if (Device.isTv &&
         (k == LogicalKeyboardKey.select ||
-            k == LogicalKeyboardKey.enter ||
-            k == LogicalKeyboardKey.numpadEnter ||
-            k == LogicalKeyboardKey.gameButtonA)) {
+            k == LogicalKeyboardKey.gameButtonA ||
+            !_editing &&
+                (k == LogicalKeyboardKey.enter ||
+                    k == LogicalKeyboardKey.numpadEnter))) {
       _startEditing();
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.arrowDown || k == LogicalKeyboardKey.arrowUp) {
-      setState(() => _editing = false);
+      _setEditing(false);
       node.focusInDirection(
         k == LogicalKeyboardKey.arrowDown
             ? TraversalDirection.down
@@ -131,7 +167,7 @@ class _TvTextFieldState extends State<TvTextField> {
           node.focusInDirection(
             left ? TraversalDirection.left : TraversalDirection.right,
           )) {
-        setState(() => _editing = false);
+        _setEditing(false);
         return KeyEventResult.handled;
       }
     }
@@ -139,7 +175,12 @@ class _TvTextFieldState extends State<TvTextField> {
   }
 
   void _startEditing() {
-    if (!_editing) setState(() => _editing = true);
+    if (_editing) {
+      _node.context
+          ?.findAncestorStateOfType<EditableTextState>()
+          ?.requestKeyboard();
+    }
+    _setEditing(true);
     _node.requestFocus();
   }
 
@@ -161,6 +202,8 @@ class _TvTextFieldState extends State<TvTextField> {
       // quando torna modificabile con il focus la apre da solo.
       readOnly: !_editing && !_direct,
       showCursor: _editing || _direct,
+      // Le maniglie per il dito non servono a chi ha il telecomando.
+      selectionControls: Device.isTv ? emptyTextSelectionControls : null,
       obscureText: widget.obscure,
       autocorrect: false,
       enableSuggestions: !widget.obscure,
@@ -172,7 +215,7 @@ class _TvTextFieldState extends State<TvTextField> {
           ? _next
           : null,
       onSubmitted: (v) {
-        setState(() => _editing = false);
+        _setEditing(false);
         widget.onSubmitted?.call(v);
       },
       decoration: InputDecoration(

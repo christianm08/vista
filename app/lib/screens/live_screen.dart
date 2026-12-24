@@ -540,6 +540,8 @@ class _LiveScreenState extends State<LiveScreen> {
     final layout = VistaLayout.of(context);
     final g = layout.gutter;
     final top = layout.pageTop;
+    // Sulla TV la barra laterale dice già dove si è: niente titolo.
+    final titled = !layout.tv || channels.isEmpty;
     return Padding(
       padding: EdgeInsets.fromLTRB(
         g,
@@ -550,8 +552,10 @@ class _LiveScreenState extends State<LiveScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _title(context),
-          const SizedBox(height: VistaSpace.s16),
+          if (titled) ...[
+            _title(context),
+            const SizedBox(height: VistaSpace.s16),
+          ],
           if (channels.isNotEmpty)
             ListenableBuilder(
               listenable: Listenable.merge([app.epg.status, _selection]),
@@ -561,6 +565,7 @@ class _LiveScreenState extends State<LiveScreen> {
                   selection: _selection.value,
                   now: _now,
                   status: app.epg.status.value,
+                  trailing: titled ? null : _tools(context),
                   preview: LivePreview(
                     channel: channel,
                     enabled:
@@ -608,8 +613,22 @@ class _LiveScreenState extends State<LiveScreen> {
     );
   }
 
-  /// Titolo della pagina, data e ora, gestione dei canali.
-  Widget _title(BuildContext context) {
+  Widget _title(BuildContext context) => Row(
+    children: [
+      Expanded(
+        child: Text(
+          'TV in diretta',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.headlineSmall,
+        ),
+      ),
+      _tools(context),
+    ],
+  );
+
+  /// Data e ora, gestione dei canali.
+  Widget _tools(BuildContext context) {
     final t = Theme.of(context).textTheme;
     final compact = VistaLayout.of(context).compact;
     const days = ['lun', 'mar', 'mer', 'gio', 'ven', 'sab', 'dom'];
@@ -622,15 +641,8 @@ class _LiveScreenState extends State<LiveScreen> {
       fontFeatures: const [FontFeature.tabularFigures()],
     );
     return Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Expanded(
-          child: Text(
-            'TV in diretta',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: t.headlineSmall,
-          ),
-        ),
         if (!compact) ...[
           Text(
             '${days[_now.weekday - 1]} ${_now.day} ${months[_now.month - 1]} · ',

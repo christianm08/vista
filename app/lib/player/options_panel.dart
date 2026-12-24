@@ -132,7 +132,9 @@ class _PlayerOptionsPanelState extends State<PlayerOptionsPanel> {
     final t = Theme.of(context).textTheme;
     return PlayerSidePanel(
       open: open,
-      width: VistaSize.playerOptions,
+      width: VistaLayout.of(context).tv
+          ? VistaSize.tvPlayerOptions
+          : VistaSize.playerOptions,
       onClose: onClose,
       onHidden: () {
         if (!widget.open && mounted) setState(() => _shown = const []);

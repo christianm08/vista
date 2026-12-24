@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vista/theme.dart';
 import 'package:vista/widgets/tv_text_field.dart';
 
 void main() {
@@ -42,5 +43,58 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     await tester.pumpAndSettle();
     expect(button.hasFocus, isTrue);
+  });
+
+  testWidgets('TV: OK apre la tastiera, anche dopo averla chiusa', (
+    tester,
+  ) async {
+    Device.isTv = true;
+    addTearDown(() => Device.isTv = Device.keyboard.value = false);
+    final typing = <Object?>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('vista/keyboard'),
+      (call) async => typing.add(call.arguments),
+    );
+    final controller = TextEditingController();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: TvTextField(
+            controller: controller,
+            hint: 'cerca',
+            autofocus: true,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final keyboard = tester.testTextInput;
+    expect(keyboard.isVisible, isFalse, reason: 'passando col D-pad no');
+
+    Future<void> ok() async {
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await tester.pumpAndSettle();
+    }
+
+    await ok();
+    expect(keyboard.isVisible, isTrue);
+    expect(typing, [true], reason: 'Android deve sapere che si scrive');
+
+    // Le versioni vecchie di Android non dicono che la tastiera si è chiusa.
+    keyboard.hide();
+    await ok();
+    expect(keyboard.isVisible, isTrue);
+
+    Device.keyboard.value = true;
+    await tester.pumpAndSettle();
+    Device.keyboard.value = false;
+    await tester.pumpAndSettle();
+    expect(keyboard.isVisible, isFalse);
+    expect(typing, [true, false]);
+
+    await ok();
+    expect(keyboard.isVisible, isTrue);
+    expect(typing, [true, false, true]);
   });
 }

@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.ActivityManager
 import android.content.Context
 import android.graphics.Color
+import android.hardware.display.DisplayManager
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -30,6 +31,10 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.AudioTrackAudioOutputProvider
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioTrackBufferSizeProvider
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.video.VideoFrameMetadataListener
 import androidx.media3.extractor.DefaultExtractorsFactory
@@ -50,14 +55,27 @@ class TvPlayers(
 ) : MethodChannel.MethodCallHandler {
     private val main = Handler(Looper.getMainLooper())
     private val players = mutableMapOf<Int, TvPlayer>()
-    private var stage: Stage? = null
-    private var shown: TvPlayer? = null
-    private var matchRate = true
     private val restoreMode = Runnable { setMode(0) }
-    private val cover = Runnable { stage?.covered = true }
+
+    /** Quante volte lo schermo ha cambiato frequenza: ogni volta è un'interruzione. */
+    private var switches = 0
+    private var hertz = refreshRate()
+    private val displays = activity.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+    private val watcher = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) = Unit
+
+        override fun onDisplayRemoved(displayId: Int) = Unit
+
+        override fun onDisplayChanged(displayId: Int) {
+            if (refreshRate() == hertz) return
+            hertz = refreshRate()
+            switches++
+        }
+    }
 
     init {
         channel.setMethodCallHandler(this)
+        displays.registerDisplayListener(watcher, main)
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
@@ -65,10 +83,17 @@ class TvPlayers(
         val player = players[id]
         when (call.method) {
             "open" -> {
-                val live = call.argument<Boolean>("live") == true
-                val p = player ?: TvPlayer(this, activity, id, live).also { players[id] = it }
-                matchRate = call.argument<Boolean>("matchRate") != false
-                show(p)
+                val p = player ?: TvPlayer(
+                    this,
+                    activity,
+                    id,
+                    live = call.argument<Boolean>("live") == true,
+                    maxHeight = call.argument<Int>("maxHeight"),
+                ).also { players[id] = it }
+                main.removeCallbacks(restoreMode)
+                p.stage.picture = call.argument<String>("picture") ?: "fit"
+                call.argument<List<Int>>("bounds")?.let { p.stage.place(it) }
+                p.volume(call.argument<Number>("volume")?.toFloat() ?: 1f)
                 p.open(
                     turn = call.argument<Int>("turn") ?: 0,
                     url = call.argument<String>("url") ?: "",
@@ -82,15 +107,12 @@ class TvPlayers(
             }
             "stop" -> {
                 player?.stop()
-                if (player != null) hide(player)
+                restoreModeLater()
                 result.success(null)
             }
             "dispose" -> {
-                players.remove(id)
-                if (player != null) {
-                    hide(player)
-                    player.release()
-                }
+                players.remove(id)?.release()
+                restoreModeLater()
                 result.success(null)
             }
             "play" -> {
@@ -121,11 +143,27 @@ class TvPlayers(
                 result.success(null)
             }
             "picture" -> {
-                stage?.picture = call.argument<String>("format") ?: "fit"
+                player?.stage?.picture = call.argument<String>("format") ?: "fit"
+                result.success(null)
+            }
+            "bounds" -> {
+                call.argument<List<Int>>("bounds")?.let { player?.stage?.place(it) }
                 result.success(null)
             }
             "seekable" -> result.success(player?.seekable() ?: false)
-            "stats" -> result.success(player?.stats(refreshRate()))
+            "mode" -> {
+                setMode(call.argument<Int>("mode") ?: 0)
+                result.success(null)
+            }
+            "stats" -> result.success(
+                player?.stats()?.plus(
+                    mapOf(
+                        "refresh" to refreshRate().toDouble(),
+                        "asked" to (modes()[asked()] ?: 0.0),
+                        "switches" to switches,
+                    )
+                )
+            )
             else -> result.notImplemented()
         }
     }
@@ -137,63 +175,34 @@ class TvPlayers(
     fun release() {
         main.removeCallbacksAndMessages(null)
         channel.setMethodCallHandler(null)
+        displays.unregisterDisplayListener(watcher)
         players.values.forEach { it.release() }
         players.clear()
-        stage?.remove()
-        stage = null
-        shown = null
     }
 
     fun send(event: Map<String, Any?>) = channel.invokeMethod("event", event)
 
-    fun resized(p: TvPlayer, width: Int, height: Int) {
-        if (p === shown) stage?.video(width, height)
-    }
-
-    fun cues(p: TvPlayer, group: CueGroup) {
-        if (p === shown) stage?.subtitles?.setCues(group.cues)
-    }
-
-    fun awake(p: TvPlayer, on: Boolean) {
-        if (p === shown) stage?.surface?.keepScreenOn = on
-    }
-
-    fun rendered(p: TvPlayer) {
-        if (p !== shown) return
-        main.removeCallbacks(cover)
-        stage?.covered = false
-    }
-
+    /** Quale frequenza dare allo schermo lo decide Dart, che risponde con "mode". */
     fun rateKnown(p: TvPlayer, fps: Float) {
-        main.post { if (p === shown && matchRate) match(fps) }
+        main.post {
+            if (!p.stage.visible) return@post
+            p.send(
+                "rate",
+                "fps" to fps.toDouble(),
+                "modes" to modes(),
+                "asked" to asked(),
+                "current" to display().mode.modeId,
+            )
+        }
     }
 
     fun onMain(block: () -> Unit) {
         main.post(block)
     }
 
-    private fun show(p: TvPlayer) {
-        main.removeCallbacks(restoreMode)
-        val s = stage ?: Stage(activity).also { stage = it }
-        if (shown !== p) {
-            shown?.detach()
-            shown = p
-        }
-        s.visible = true
-        s.subtitles.setCues(emptyList())
-        // Se il flusso nuovo tarda, l'ultima immagine di quello prima non
-        // resta sotto il suo nome.
-        main.removeCallbacks(cover)
-        main.postDelayed(cover, 800)
-        p.attach(s.surface)
-    }
-
-    private fun hide(p: TvPlayer) {
-        if (p !== shown) return
-        p.detach()
-        shown = null
-        main.removeCallbacks(cover)
-        stage?.visible = false
+    /** Senza più video lo schermo torna com'era, ma non fra un canale e l'altro. */
+    private fun restoreModeLater() {
+        if (players.values.any { it.stage.visible }) return
         main.removeCallbacks(restoreMode)
         main.postDelayed(restoreMode, 3_000)
     }
@@ -203,23 +212,17 @@ class TvPlayers(
 
     private fun refreshRate(): Float = display().refreshRate
 
-    private fun match(fps: Float) {
-        val current = display().mode
-        if (fits(current.refreshRate, fps)) return
-        val best = display().supportedModes
+    /** Le frequenze dello schermo a questa risoluzione. */
+    private fun modes(): Map<Int, Double> {
+        val now = display().mode
+        return display().supportedModes
             .filter {
-                it.physicalWidth == current.physicalWidth &&
-                    it.physicalHeight == current.physicalHeight &&
-                    fits(it.refreshRate, fps)
+                it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight
             }
-            .maxByOrNull { it.refreshRate } ?: return
-        setMode(best.modeId)
+            .associate { it.modeId to it.refreshRate.toDouble() }
     }
 
-    private fun fits(hz: Float, fps: Float): Boolean {
-        val times = (hz / fps).roundToInt()
-        return times >= 1 && abs(hz / (times * fps) - 1f) < 0.002f
-    }
+    private fun asked(): Int = activity.window.attributes.preferredDisplayModeId
 
     private fun setMode(id: Int) {
         val attributes = activity.window.attributes
@@ -229,15 +232,17 @@ class TvPlayers(
     }
 }
 
+/** Dove si vede il video di un player, sotto all'interfaccia. */
 @OptIn(UnstableApi::class)
-private class Stage(activity: Activity) {
+class Stage(activity: Activity) {
     private val root = activity.findViewById<ViewGroup>(android.R.id.content)
     private val box = FrameLayout(activity)
     val surface = SurfaceView(activity)
-    val subtitles = SubtitleView(activity)
+    private val subtitles = SubtitleView(activity)
     private val shutter = View(activity)
     private var width = 0
     private var height = 0
+    private val cover = Runnable { shutter.visibility = View.VISIBLE }
 
     var picture = "fit"
         set(value) {
@@ -246,21 +251,11 @@ private class Stage(activity: Activity) {
         }
 
     var visible = false
-        set(value) {
+        private set(value) {
             field = value
             val v = if (value) View.VISIBLE else View.GONE
             surface.visibility = v
             box.visibility = v
-            if (!value) {
-                surface.keepScreenOn = false
-                covered = false
-            }
-        }
-
-    var covered = false
-        set(value) {
-            field = value
-            shutter.visibility = if (value) View.VISIBLE else View.GONE
         }
 
     init {
@@ -274,11 +269,44 @@ private class Stage(activity: Activity) {
         box.addView(subtitles, FrameLayout.LayoutParams(fill, fill))
         subtitles.setUserDefaultStyle()
         subtitles.setUserDefaultTextSize()
-        root.addView(box, 0, ViewGroup.LayoutParams(fill, fill))
+        visible = false
+        // Sopra agli altri video, sotto all'interfaccia, che è l'ultima.
+        root.addView(box, root.childCount - 1, FrameLayout.LayoutParams(fill, fill))
         box.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
             if (r - l != or - ol || b - t != ob - ot) box.post { fit() }
         }
     }
+
+    /** Si apre un video: se tarda, l'ultima immagine di quello prima sparisce. */
+    fun show() {
+        visible = true
+        subtitles.setCues(emptyList())
+        box.removeCallbacks(cover)
+        box.postDelayed(cover, 800)
+    }
+
+    /** È arrivata la prima immagine. */
+    fun uncover() {
+        box.removeCallbacks(cover)
+        shutter.visibility = View.GONE
+    }
+
+    fun hide() {
+        surface.keepScreenOn = false
+        visible = false
+        uncover()
+    }
+
+    /** Un riquadro invece di tutto lo schermo: sinistra, alto, larghezza, altezza. */
+    fun place(bounds: List<Int>) {
+        val (left, top, width, height) = bounds
+        box.layoutParams = FrameLayout.LayoutParams(width, height).apply {
+            leftMargin = left
+            topMargin = top
+        }
+    }
+
+    fun cues(group: CueGroup) = subtitles.setCues(group.cues)
 
     fun video(w: Int, h: Int) {
         if (w <= 0 || h <= 0) return
@@ -329,7 +357,10 @@ class TvPlayer(
     private val activity: Activity,
     private val id: Int,
     private val live: Boolean,
+    /** Per un riquadro: la qualità che basta. `null`: a schermo intero. */
+    private val maxHeight: Int?,
 ) : Player.Listener, AnalyticsListener {
+    val stage = Stage(activity)
     private var exo: ExoPlayer? = null
     private val http = DefaultHttpDataSource.Factory()
         .setAllowCrossProtocolRedirects(true)
@@ -350,30 +381,57 @@ class TvPlayer(
     private var rendered = false
     private var decoder = ""
     private var clock: FrameClock? = null
+    private var seeking = false
+    private var stalls = 0
+    private var underruns = 0
+    private var audioErrors = 0
 
     private fun bufferMb(): Int {
         val am = activity.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-        return (am.memoryClass / 4).coerceIn(24, 64)
+        return (am.memoryClass / 4).coerceIn(24, 64) / (if (maxHeight == null) 1 else 4)
     }
+
+    /**
+     * L'audio pronto per l'uscita dura il doppio del normale: un rallentamento
+     * del dispositivo non si sente. Le code dei decoder hanno un thread loro
+     * anche prima di Android 12.
+     *
+     * Un riquadro decodifica sempre l'audio: quello Dolby mandato così com'è
+     * all'impianto è uno solo per volta, e non si può azzittire.
+     */
+    private fun renderers() = object : DefaultRenderersFactory(activity) {
+        override fun buildAudioSink(
+            context: Context,
+            enableFloatOutput: Boolean,
+            enableAudioOutputPlaybackParams: Boolean,
+        ): AudioSink = DefaultAudioSink.Builder(context)
+            .setEnableFloatOutput(enableFloatOutput)
+            .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
+            .setAudioOutputProvider(
+                AudioTrackAudioOutputProvider.Builder(context.takeIf { maxHeight == null })
+                    .setAudioTrackBufferSizeProvider(
+                        DefaultAudioTrackBufferSizeProvider.Builder()
+                            .setTargetPcmBufferDurationUs(1_000_000)
+                            .setPassthroughBufferDurationUs(500_000)
+                            .build()
+                    )
+                    .build()
+            )
+            .build()
+    }.setEnableDecoderFallback(true).forceEnableMediaCodecAsynchronousQueueing()
 
     private fun ensure(): ExoPlayer = exo ?: run {
         val loads = DefaultLoadControl.Builder()
             .setTargetBufferBytes(bufferMb() * 1024 * 1024)
             .setPrioritizeTimeOverSizeThresholds(false)
-            .apply {
-                if (live) {
-                    setBufferDurationsMs(15_000, 50_000, 1_000, 3_000)
-                } else {
-                    setBufferDurationsMs(30_000, 60_000, 1_500, 3_000)
-                }
-            }
+            // Minimo e massimo uguali: il server manda dati di continuo, senza
+            // pause in cui chiudere la connessione.
+            .setBufferDurationsMs(50_000, 50_000, if (live) 2_000 else 1_500, 5_000)
             .build()
         val extractors = DefaultExtractorsFactory()
             .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES)
         ExoPlayer.Builder(activity)
-            .setRenderersFactory(
-                DefaultRenderersFactory(activity).setEnableDecoderFallback(true)
-            )
+            .setRenderersFactory(renderers())
             .setMediaSourceFactory(
                 DefaultMediaSourceFactory(
                     DefaultDataSource.Factory(activity, http),
@@ -386,21 +444,23 @@ class TvPlayer(
                     .setUsage(C.USAGE_MEDIA)
                     .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
                     .build(),
-                true,
+                // Più riquadri insieme si toglierebbero l'audio a vicenda.
+                maxHeight == null,
             )
             .setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF)
+            .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
             .also {
                 it.addListener(this)
                 it.addAnalyticsListener(this)
+                it.setVideoSurfaceView(stage.surface)
+                if (maxHeight != null) {
+                    it.trackSelectionParameters = it.trackSelectionParameters.buildUpon()
+                        .setMaxVideoSize(Int.MAX_VALUE, maxHeight)
+                        .build()
+                }
                 exo = it
             }
-    }
-
-    fun attach(surface: SurfaceView) = ensure().setVideoSurfaceView(surface)
-
-    fun detach() {
-        exo?.clearVideoSurface()
     }
 
     fun open(
@@ -413,12 +473,17 @@ class TvPlayer(
         text: List<String>,
     ) {
         val p = ensure()
+        stage.show()
         this.turn = turn
         this.url = url
         asHls = false
         asleep = false
         rendered = false
         decoder = ""
+        seeking = false
+        stalls = 0
+        underruns = 0
+        audioErrors = 0
         val agent = headers.entries.firstOrNull { it.key.equals("User-Agent", true) }
         http.setUserAgent(agent?.value)
         http.setDefaultRequestProperties(headers.filterKeys { !it.equals("User-Agent", true) })
@@ -440,6 +505,15 @@ class TvPlayer(
         val uri = if (url.startsWith("/")) Uri.fromFile(File(url)) else Uri.parse(url)
         val item = MediaItem.Builder().setUri(uri)
         if (asHls) item.setMimeType(MimeTypes.APPLICATION_M3U8)
+        // Accelerare per recuperare il ritardo farebbe perdere fotogrammi.
+        if (live) {
+            item.setLiveConfiguration(
+                MediaItem.LiveConfiguration.Builder()
+                    .setMinPlaybackSpeed(1f)
+                    .setMaxPlaybackSpeed(1f)
+                    .build()
+            )
+        }
         if (start > 0) p.setMediaItem(item.build(), start) else p.setMediaItem(item.build())
         p.prepare()
     }
@@ -455,12 +529,15 @@ class TvPlayer(
         asleep = false
         exo?.stop()
         exo?.clearMediaItems()
+        stage.hide()
     }
 
     fun release() {
         ticker.removeCallbacksAndMessages(null)
         exo?.release()
         exo = null
+        stage.hide()
+        stage.remove()
     }
 
     fun play() {
@@ -489,6 +566,7 @@ class TvPlayer(
     }
 
     fun seek(to: Long) {
+        seeking = true
         exo?.seekTo(to)
         position()
     }
@@ -498,7 +576,7 @@ class TvPlayer(
     }
 
     fun volume(value: Float) {
-        exo?.volume = value
+        ensure().volume = value
     }
 
     fun seekable() = exo?.isCurrentMediaItemSeekable ?: false
@@ -523,7 +601,7 @@ class TvPlayer(
         owner.onMain { exo?.let { onTracksChanged(it.currentTracks) } }
     }
 
-    fun stats(refreshRate: Float): Map<String, Any?> {
+    fun stats(): Map<String, Any?> {
         val p = exo ?: return emptyMap()
         val f = p.videoFormat
         val c = p.videoDecoderCounters?.also { it.ensureUpdated() }
@@ -534,14 +612,16 @@ class TvPlayer(
             "codec" to (f?.sampleMimeType ?: ""),
             "audio" to (p.audioFormat?.sampleMimeType ?: ""),
             "fps" to (clock?.fps ?: 0f).toDouble(),
-            "refresh" to refreshRate.toDouble(),
             "rendered" to (c?.renderedOutputBufferCount ?: 0),
             "dropped" to (c?.droppedBufferCount ?: 0),
             "buffered" to p.totalBufferedDuration,
+            "stalls" to stalls,
+            "underruns" to underruns,
+            "audioErrors" to audioErrors,
         )
     }
 
-    private fun send(event: String, vararg values: Pair<String, Any?>) =
+    fun send(event: String, vararg values: Pair<String, Any?>) =
         owner.send(mapOf("id" to id, "turn" to turn, "event" to event) + values)
 
     private fun position() {
@@ -561,7 +641,7 @@ class TvPlayer(
         val p = exo ?: return
         val s = p.playbackState
         val playing = p.playWhenReady && s != Player.STATE_ENDED && s != Player.STATE_IDLE
-        owner.awake(this, playing)
+        stage.surface.keepScreenOn = playing
         send(
             "state",
             "playing" to playing,
@@ -570,6 +650,8 @@ class TvPlayer(
     }
 
     override fun onPlaybackStateChanged(playbackState: Int) {
+        if (playbackState == Player.STATE_READY) seeking = false
+        if (playbackState == Player.STATE_BUFFERING && rendered && !seeking) stalls++
         state()
         if (playbackState == Player.STATE_ENDED) {
             position()
@@ -582,19 +664,19 @@ class TvPlayer(
     override fun onVideoSizeChanged(videoSize: VideoSize) {
         if (videoSize.width == 0 || videoSize.height == 0) return
         val width = (videoSize.width * videoSize.pixelWidthHeightRatio).roundToInt()
-        owner.resized(this, width, videoSize.height)
+        stage.video(width, videoSize.height)
         if (rendered) size(videoSize)
     }
 
     override fun onRenderedFirstFrame() {
         rendered = true
-        owner.rendered(this)
+        stage.uncover()
         exo?.videoSize?.let { size(it) }
     }
 
     private fun size(v: VideoSize) = send("size", "width" to v.width, "height" to v.height)
 
-    override fun onCues(cueGroup: CueGroup) = owner.cues(this, cueGroup)
+    override fun onCues(cueGroup: CueGroup) = stage.cues(cueGroup)
 
     override fun onVideoDecoderInitialized(
         eventTime: AnalyticsListener.EventTime,
@@ -603,6 +685,22 @@ class TvPlayer(
         initializationDurationMs: Long,
     ) {
         decoder = decoderName
+    }
+
+    override fun onAudioUnderrun(
+        eventTime: AnalyticsListener.EventTime,
+        bufferSize: Int,
+        bufferSizeMs: Long,
+        elapsedSinceLastFeedMs: Long,
+    ) {
+        underruns++
+    }
+
+    override fun onAudioSinkError(
+        eventTime: AnalyticsListener.EventTime,
+        audioSinkError: Exception,
+    ) {
+        audioErrors++
     }
 
     override fun onTracksChanged(tracks: Tracks) {
@@ -680,6 +778,7 @@ class TvPlayer(
 class FrameClock(private val found: (Float) -> Unit) : VideoFrameMetadataListener {
     private val times = LongArray(50)
     private var count = 0
+    private var last = 0f
 
     @Volatile
     var fps = 0f
@@ -691,16 +790,17 @@ class FrameClock(private val found: (Float) -> Unit) : VideoFrameMetadataListene
         format: Format,
         mediaFormat: android.media.MediaFormat?,
     ) {
-        if (count == times.size) return
         times[count++] = presentationTimeUs
         if (count < times.size) return
+        count = 0
         val rate = rateOf(times)
-        if (rate <= 0f) {
-            count = 0
-            return
+        // Dopo la prima misura ne servono due uguali: la pubblicità o un buco
+        // nel flusso non devono far cambiare lo schermo.
+        if (rate > 0f && rate != fps && (fps == 0f || rate == last)) {
+            fps = rate
+            found(rate)
         }
-        fps = rate
-        found(rate)
+        last = rate
     }
 
     companion object {

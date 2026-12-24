@@ -10,10 +10,16 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.StatFs
 import android.util.Rational
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowInsets
+import android.view.inputmethod.EditorInfo
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterView
 import io.flutter.embedding.android.TransparencyMode
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -35,6 +41,15 @@ class MainActivity : FlutterActivity() {
 
     override fun getTransparencyMode(): TransparencyMode =
         if (isTv()) TransparencyMode.transparent else super.getTransparencyMode()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val engine = flutterEngine
+        if (!isTv() || engine == null) return
+        findViewById<FlutterView>(FLUTTER_VIEW_ID)?.let {
+            TvKeyboard(it, MethodChannel(engine.dartExecutor.binaryMessenger, "vista/keyboard"))
+        }
+    }
 
     override fun onStop() {
         super.onStop()
@@ -76,6 +91,7 @@ class MainActivity : FlutterActivity() {
                         mapOf(
                             "memory" to (info.totalMem shr 20).toInt(),
                             "abi" to (Build.SUPPORTED_ABIS.firstOrNull() ?: ""),
+                            "sdk" to Build.VERSION.SDK_INT,
                         )
                     )
                 }
@@ -173,4 +189,56 @@ class MainActivity : FlutterActivity() {
         super.onPictureInPictureModeChanged(inPip, newConfig)
         channel?.invokeMethod("pipChanged", inPip)
     }
+}
+
+/**
+ * Prende il focus al posto di Flutter e dice ad Android se si sta scrivendo.
+ *
+ * Le TV con poca memoria collegano la tastiera a schermo solo a una vista che
+ * si dichiara campo di testo: quella di Flutter non lo fa mai, e la tastiera
+ * non riceve i tasti del telecomando.
+ *
+ * shortcut: serve finché il Flutter stabile non ha flutter#193074, poi resta
+ * solo l'avviso di tastiera aperta e chiusa.
+ */
+private class TvKeyboard(
+    private val flutter: FlutterView,
+    private val channel: MethodChannel,
+) : View(flutter.context) {
+    private var typing = false
+    private val closed = Runnable { channel.invokeMethod("open", false) }
+
+    init {
+        isFocusable = true
+        isFocusableInTouchMode = true
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        flutter.addView(this, 1, 1)
+        flutter.descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
+        requestFocus()
+        val tells = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+        if (tells) {
+            rootView.setOnApplyWindowInsetsListener { v, insets ->
+                open(insets.isVisible(WindowInsets.Type.ime()))
+                v.onApplyWindowInsets(insets)
+            }
+        }
+        channel.setMethodCallHandler { call, result ->
+            typing = call.arguments == true
+            if (!tells) open(typing)
+            result.success(null)
+        }
+    }
+
+    /** Passando da un campo al successivo si chiude e si riapre: non conta. */
+    private fun open(on: Boolean) {
+        removeCallbacks(closed)
+        if (on) channel.invokeMethod("open", true) else postDelayed(closed, 300)
+    }
+
+    override fun onCheckIsTextEditor() = typing
+
+    override fun onCreateInputConnection(outAttrs: EditorInfo) =
+        flutter.onCreateInputConnection(outAttrs)
+
+    override fun checkInputConnectionProxy(view: View) = view === flutter
 }

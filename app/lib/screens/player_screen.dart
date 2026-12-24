@@ -34,8 +34,8 @@ import '../theme.dart';
 /// Riproduzione dal vivo a schermo intero con cambio flusso automatico.
 ///
 /// Telecomando: su/giù o canale ± cambiano canale e mostrano la barra con il
-/// programma; OK apre l'elenco dei canali sopra il video; destra/sinistra
-/// mostrano la barra con la scelta del flusso; Indietro chiude o esce.
+/// programma; OK mostra la barra e porta ai suoi pulsanti; sinistra apre
+/// l'elenco dei canali sopra il video; Indietro chiude o esce.
 /// I numeri portano al canale con quel numero; il tasto "canale precedente"
 /// (o Backspace sul PC) torna al canale di prima.
 ///
@@ -76,10 +76,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
   final _listFocus = FocusNode(debugLabel: 'canale corrente nell\'elenco');
   final _listScroll = ScrollController();
 
-  /// Primo pulsante della barra (preferiti): Giù col telecomando ci arriva.
+  /// Primo pulsante della barra (menu): OK e Giù col telecomando ci arrivano.
   final _firstChip = FocusNode(debugLabel: 'primo pulsante della barra');
   final _retryFocus = FocusNode(debugLabel: 'riprova');
   bool _chipsFocused = false;
+
+  /// OK premuto qui e non ancora rilasciato.
+  bool _okHeld = false;
 
   /// Canali fra cui si fa zapping: quelli da cui si è partiti, oppure tutti
   /// se si digita il numero di un canale che non è fra questi.
@@ -95,6 +98,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
   bool _banner = true;
   bool _list = false;
   bool _playing = false;
+
+  /// I dati sono finiti: il video è fermo finché non ne arrivano altri.
+  bool _buffering = false;
 
   /// Nessun flusso funziona: titolo e spiegazione. Al posto della barra.
   (String, String)? _message;
@@ -219,6 +225,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         _player.stream.buffering.listen((b) {
           if (b && _playing) _armWatchdog();
           if (!b && _playing) _watchdog?.cancel();
+          if (mounted && b != _buffering) setState(() => _buffering = b);
         }),
       );
     if (kDebugMode) {
@@ -480,15 +487,22 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _now = DateTime.now();
     });
     _bannerTimer?.cancel();
-    _bannerTimer = Timer(_bannerTimeout, () {
-      // Mentre si sceglie un pulsante della barra, la barra resta aperta.
-      if (mounted && _chipsFocused) {
-        _showBanner();
-        return;
-      }
+    // Mentre si sceglie un pulsante la barra aspetta il doppio.
+    _bannerTimer = Timer(_bannerTimeout * (_chipsFocused ? 2 : 1), () {
       if (mounted) {
         setState(() => _banner = false);
         if (!_list) _focusRoot();
+      }
+    });
+  }
+
+  /// La barra, col fuoco sul primo pulsante.
+  void _focusBanner() {
+    _showBanner();
+    // Nascosta non prende il fuoco: serve il frame che la mostra.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _banner && _rootFocus.hasPrimaryFocus) {
+        _firstChip.requestFocus();
       }
     });
   }
@@ -510,7 +524,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       if (!mounted) return;
       if (_listScroll.hasClients) {
         final target =
-            _channelIndex * LiveChannelList.rowHeight -
+            _channelIndex * VistaLayout.of(context).channelRow -
             _listScroll.position.viewportDimension / 2;
         _listScroll.jumpTo(
           target.clamp(0.0, _listScroll.position.maxScrollExtent),
@@ -657,6 +671,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
   // --- tasti -------------------------------------------------------------------
 
   KeyEventResult _onKey(FocusNode _, KeyEvent e) {
+    // Al rilascio: tenendo premuto OK non si preme anche il pulsante che
+    // riceve il fuoco.
+    if (e is KeyUpEvent && _okHeld && isOkKey(e.logicalKey)) {
+      _okHeld = false;
+      if (!_list && !_options) _focusBanner();
+      return KeyEventResult.handled;
+    }
     if (e is KeyUpEvent || _list || _options) return KeyEventResult.ignored;
     // Numero del canale: si digita, e dopo una breve pausa (o con OK) si va.
     if (_number.handleKey(e) case final r?) return r;
@@ -684,11 +705,17 @@ class _PlayerScreenState extends State<PlayerScreen> {
       }
       return KeyEventResult.handled;
     }
-    // OK apre sempre l'elenco dei canali, anche con la barra visibile, a meno
-    // che il focus sia su un pulsante del flusso.
-    if (e is KeyDownEvent && _rootFocus.hasPrimaryFocus && isOkKey(k)) {
-      _openList();
-      return KeyEventResult.handled;
+    // Col fuoco su un pulsante OK e le frecce sono suoi.
+    if (_rootFocus.hasPrimaryFocus && _message == null) {
+      if (isOkKey(k)) {
+        if (e is KeyDownEvent) _okHeld = true;
+        _showBanner();
+        return KeyEventResult.handled;
+      }
+      if (k == LogicalKeyboardKey.arrowLeft) {
+        if (e is KeyDownEvent) _openList();
+        return KeyEventResult.handled;
+      }
     }
     if (!_banner) {
       if (k == LogicalKeyboardKey.arrowUp ||
@@ -701,13 +728,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         _zap(1);
         return KeyEventResult.handled;
       }
-      if (e is KeyDownEvent && isOkKey(k)) {
-        _openList();
-        return KeyEventResult.handled;
-      }
-      if (k == LogicalKeyboardKey.arrowLeft ||
-          k == LogicalKeyboardKey.arrowRight ||
-          k == LogicalKeyboardKey.info) {
+      if (k == LogicalKeyboardKey.arrowRight || k == LogicalKeyboardKey.info) {
         // Col messaggio d'errore si va da un suo pulsante all'altro.
         if (_message != null) return KeyEventResult.ignored;
         _showBanner();
@@ -723,11 +744,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
         _zap(1);
         return KeyEventResult.handled;
       }
-      // Telecomando: Giù porta sui pulsanti della barra (preferiti, menu,
-      // Multiview, canale precedente, flussi); Su li lascia.
+      // Telecomando: Giù porta sui pulsanti della barra; Su li lascia.
       if (k == LogicalKeyboardKey.arrowDown && _rootFocus.hasPrimaryFocus) {
-        _showBanner();
-        _firstChip.requestFocus();
+        _focusBanner();
         return KeyEventResult.handled;
       }
       _showBanner(); // qualsiasi tasto tiene aperta la barra
@@ -802,7 +821,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 children: [
                   VistaVideo(player: _player, format: _user.picture),
                   if (_stats) PlayerStats(player: _player),
-                  if (!_playing && _message == null)
+                  if ((!_playing || _buffering) && _message == null)
                     PlayerLoading(raised: _banner),
                   if (_message case (final title, final message))
                     // In un gruppo suo: le frecce vanno da un pulsante all'altro
@@ -868,7 +887,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                 favorite: _favorite,
                                 previous: _previous,
                                 firstChip: _firstChip,
-                                onChipsFocused: (v) => _chipsFocused = v,
+                                onChipsFocused: (v) {
+                                  _chipsFocused = v;
+                                  if (v) _showBanner();
+                                },
                                 onLeaveChips: () {
                                   _rootFocus.requestFocus();
                                   _showBanner();

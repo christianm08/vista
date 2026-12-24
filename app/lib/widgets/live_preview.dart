@@ -2,10 +2,10 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
-import 'package:media_kit_video/media_kit_video.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
 import '../app_scope.dart';
+import '../data/user_store.dart';
 import '../player/platform_player.dart';
 import '../player/stream_picker.dart';
 import '../player/video.dart';
@@ -32,7 +32,6 @@ class _LivePreviewState extends State<LivePreview> {
   static const _stall = Duration(seconds: 10);
 
   Player? _player;
-  VideoController? _video;
   final _subs = <StreamSubscription<dynamic>>[];
   Timer? _debounce;
   Timer? _watchdog;
@@ -102,13 +101,13 @@ class _LivePreviewState extends State<LivePreview> {
 
   void _ensurePlayer() {
     if (_player != null) return;
-    final p = mpvPlayer(
-      const PlayerConfiguration(bufferSize: smallBuffer),
+    final p = _player = vistaPlayer(
+      AppScope.of(context).user,
       live: true,
       small: true,
+      keepRate: true,
+      configuration: const PlayerConfiguration(bufferSize: smallBuffer),
     );
-    _player = p;
-    _video = vistaVideoController(p);
     // Pronto solo quando arrivano i fotogrammi, non appena parte il caricamento.
     void ready() {
       _watchdog?.cancel();
@@ -178,7 +177,6 @@ class _LivePreviewState extends State<LivePreview> {
     _subs.clear();
     _player?.dispose();
     _player = null;
-    _video = null;
     _key = null;
     _playing = false;
   }
@@ -194,8 +192,8 @@ class _LivePreviewState extends State<LivePreview> {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            if (_video != null && widget.enabled)
-              Video(controller: _video!, controls: NoVideoControls),
+            if (_player != null && widget.enabled)
+              VistaVideo(player: _player!, format: PictureFormat.fit),
             // Finché non arrivano fotogrammi: tinta piatta col logo.
             if (!_playing && c != null)
               ColoredBox(

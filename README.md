@@ -17,13 +17,13 @@
 
 ## Scaricare
 
-Ultima versione: **3.0.0**, nella pagina [Releases](https://github.com/christianm08/vista/releases). Le novità di ogni versione sono nel [changelog](CHANGELOG.md).
+Ultima versione: **3.1.0**, nella pagina [Releases](https://github.com/christianm08/vista/releases). Le novità di ogni versione sono nel [changelog](CHANGELOG.md).
 
-- **Windows 10 e 11** (64 bit): scaricare e avviare `Vista-3.0.0-windows-x64-setup.exe`. Mette Vista nel menu
+- **Windows 10 e 11** (64 bit): scaricare e avviare `Vista-3.1.0-windows-x64-setup.exe`. Mette Vista nel menu
   Start e, se si vuole, sul desktop; non chiede i permessi di amministratore. Non è firmato: se SmartScreen
   mostra un avviso si prosegue con *Ulteriori informazioni › Esegui comunque*.
-  Per non installare niente c'è `Vista-3.0.0-windows-x64.zip`: si estrae in una cartella e si avvia `vista.exe`.
-- **Android, Android TV e Google TV**: scaricare `Vista-3.0.0-android.apk` e installarlo
+  Per non installare niente c'è `Vista-3.1.0-windows-x64.zip`: si estrae in una cartella e si avvia `vista.exe`.
+- **Android, Android TV e Google TV**: scaricare `Vista-3.1.0-android.apk` e installarlo
   (bisogna consentire l'installazione da origini sconosciute). Va bene su tutti i dispositivi; chi conosce il
   proprio processore può scegliere quello, più leggero, che finisce per `arm64-v8a` o `armeabi-v7a`.
 
@@ -55,7 +55,7 @@ sui servizi si inserisce la propria in Impostazioni › I miei servizi.
 - Guida da [epg.lat](https://epg.lat), da quella della fonte e da un **link XMLTV personale**; **spostamento degli orari** se la guida è in anticipo o in ritardo.
 - Player con barra del programma, elenco canali sopra il video, **numero del canale** da telecomando, **canale precedente**, nuovi tentativi automatici se lo stream cade.
 - Menu del player: flusso, qualità video, tracce audio, sottotitoli, **formato dell'immagine** (adatta, zoom, allarga, 16:9, 4:3), **timer di spegnimento**, **informazioni sul video**, **Multiview** fino a 4 canali, **decodifica software** per i canali che scattano, **Picture-in-Picture** su Android e **finestra mini sempre in primo piano** su Windows, **apri con un altro player** (VLC, MX Player…).
-- **Android TV**: player nativo, col video diretto allo schermo e la **frequenza dello schermo adattata** a quella del video; se un video non va, passa da solo a quello di riserva.
+- **Android TV**: player nativo col video diretto allo schermo, anche nel Multiview e nell'anteprima della guida, e **frequenza dello schermo adattata** a quella del video; se un video non va, passa da solo al player di riserva.
 - Opzione per **riaprire l'ultimo canale** all'avvio.
 - **Programmi passati** e **Ricomincia** sui canali con l'archivio del fornitore (Xtream e liste M3U con `catchup`): nella guida Sinistra va indietro nel tempo, nel player si riparte dall'inizio del programma.
 - **Promemoria**: dalla guida, sul programma che deve iniziare (tasto Menu), Vista avvisa quando parte.
@@ -82,9 +82,9 @@ sui servizi si inserisce la propria in Impostazioni › I miei servizi.
 ### Piattaforme
 | | Navigazione | Note |
 |---|---|---|
-| **Android TV / Google TV** | Telecomando (D-pad, OK, Indietro, Menu, numeri, canale precedente) | Stessa impaginazione della versione Windows, scalata sullo schermo |
+| **Android TV / Google TV** | Telecomando (D-pad, OK, Indietro, Menu, numeri, canale precedente) | Stessa impaginazione della versione Windows, con guida, loghi e testi più grandi |
 | **Windows** | Mouse e tastiera | Schermo intero con il pulsante nei player, **F11** o doppio clic; **Esc** esce |
-| **Android telefono** | Tocco | Barra di navigazione in basso |
+| **Android telefono** | Tocco | Barra di navigazione in basso; da Android 14 il gesto Indietro mostra dove porta |
 | **Android tablet** | Tocco | Barra laterale (aperta in orizzontale, a icone in verticale) |
 
 ---
@@ -93,8 +93,8 @@ sui servizi si inserisce la propria in Impostazioni › I miei servizi.
 
 | Tasto | Guida TV | Player |
 |---|---|---|
-| Frecce | Canali e programmi | Su/Giù: canale precedente/successivo · con la barra aperta, Giù porta ai pulsanti |
-| OK / Invio | Guarda il canale | Elenco dei canali |
+| Frecce | Canali e programmi | Su/Giù: canale precedente/successivo · Sinistra: elenco dei canali |
+| OK / Invio | Guarda il canale | Comandi del player |
 | Menu | Canale: preferito, PIN, nascondi, sposta, numero, promemoria, registra | Audio, sottotitoli, flussi, immagine, Multiview, registra, PiP |
 | 0–9 | — | Vai al canale con quel numero |
 | Canale precedente (o Backspace) | — | Torna al canale di prima |
@@ -236,8 +236,8 @@ flutter test tool/brand_icons_test.dart --dart-define=VISTA_FONT_DIR=<cartella c
   `JAVA_TOOL_OPTIONS=-Djdk.net.unixdomain.tmpdir=C:\cartella-inesistente`, così Gradle usa TCP.
 - Le **registrazioni** usano una connessione in più verso il fornitore: con gli abbonamenti
   che ne permettono una sola, guardare e registrare insieme non funziona.
-- Negli **emulatori Android 16** il video resta nero (manca il contesto OpenGL ES che serve
-  al player): sui dispositivi veri funziona. Avviare l'emulatore con `-gpu swiftshader_indirect`.
+- Negli **emulatori Android 16** il video di mpv resta nero (manca il contesto OpenGL ES che
+  gli serve): sui dispositivi veri funziona. Con quello di Android, sulla TV, si vede.
 
 ---
 

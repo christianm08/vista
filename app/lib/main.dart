@@ -246,23 +246,33 @@ class _VistaAppState extends State<VistaApp> with WidgetsBindingObserver {
     await _store.refreshAll(olderThan: age);
   }
 
+  /// Ore passate dall'ultimo aggiornamento (per chi tiene l'app aperta a
+  /// lungo, es. sulla TV).
+  int _due = 0;
+
+  /// Scaricare e leggere liste e guide toglie rete e processore al video:
+  /// mentre se ne guarda uno si aspetta, ma non per sempre.
+  void _refreshDue() {
+    if (_due == 0 || (PlayerPlatform.watching && _due < 6)) return;
+    _due = 0;
+    if (widget.user.autoRefresh != AutoRefresh.start) _refreshStale();
+    _epg.refreshIfStale();
+    _checkUpdate();
+    _backup();
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     SleepTimer.onWarning = _sleepWarning;
     SleepTimer.onSleep = _sleep;
-    // Controllo ogni ora (per chi tiene l'app aperta a lungo, es. sulla TV).
     _reminders = Timer.periodic(const Duration(seconds: 20), (_) {
       _checkReminders();
       _checkRecordings();
+      _refreshDue();
     });
-    _autoRefresh = Timer.periodic(const Duration(hours: 1), (_) {
-      if (widget.user.autoRefresh != AutoRefresh.start) _refreshStale();
-      _epg.refreshIfStale();
-      _checkUpdate();
-      _backup();
-    });
+    _autoRefresh = Timer.periodic(const Duration(hours: 1), (_) => _due++);
     // Su TV il focus si vede sempre, anche prima del primo tasto; su PC e
     // telefono solo usando la tastiera.
     FocusManager.instance.highlightStrategy = Device.isTv

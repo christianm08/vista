@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
 import '../app_scope.dart';
+import '../back_gesture.dart';
 import '../data/parental_store.dart';
 import '../data/source_store.dart';
 import '../data/window_mode.dart';
@@ -253,15 +254,9 @@ class _AppShellState extends State<AppShell> {
 
   /// Ogni sezione ha il suo FocusScope nuovo: l'autofocus funziona a ogni
   /// cambio e il focus non resta su un elemento della sezione precedente.
-  Widget get _content => FocusScope(
-    node: _contentScope,
-    child: FocusScope(
-      key: ValueKey(_current),
-      child: KeyedSubtree(
-        key: ValueKey('s-$_current'),
-        child: _screen(_current),
-      ),
-    ),
+  Widget _section(Destination d) => FocusScope(
+    key: ValueKey(d),
+    child: KeyedSubtree(key: ValueKey('s-$d'), child: _screen(d)),
   );
 
   @override
@@ -270,7 +265,12 @@ class _AppShellState extends State<AppShell> {
     return _ShellScope(
       controller: _controller,
       child: PopScope(
-        canPop: false,
+        // Dalla Home del telefono si esce con un gesto solo quando Android
+        // mostra prima dove porta; altrove serve la conferma.
+        canPop:
+            layout.compact &&
+            Device.previewsBack &&
+            _current == Destination.home,
         onPopInvokedWithResult: (didPop, _) {
           if (!didPop) _handleBack();
         },
@@ -299,12 +299,29 @@ class _AppShellState extends State<AppShell> {
   Widget _phone(VistaLayout layout) {
     final items = _phoneItems;
     final index = items.indexOf(_current);
+    // La Home disegna il suo riquadro anche sotto la barra di stato;
+    // le altre sezioni no, lì si sovrapporrebbe al testo. Il fondo pieno
+    // serve al gesto Indietro, che mette una sezione sopra la Home.
+    Widget section(Destination d) => ColoredBox(
+      key: ValueKey(d),
+      color: VistaColors.background,
+      child: SafeArea(
+        top: d != Destination.home,
+        left: d != Destination.home,
+        right: d != Destination.home,
+        bottom: false,
+        child: _section(d),
+      ),
+    );
     return Scaffold(
-      // La Home disegna il suo riquadro anche sotto la barra di stato;
-      // le altre sezioni no, lì si sovrapporrebbe al testo.
-      body: _current == Destination.home
-          ? _content
-          : SafeArea(bottom: false, child: _content),
+      body: FocusScope(
+        node: _contentScope,
+        child: VistaBackSwitcher(
+          onBack: _current == Destination.home ? null : _handleBack,
+          behind: section(Destination.home),
+          child: section(_current),
+        ),
+      ),
       bottomNavigationBar: VistaNavBar(
         items: [for (final d in items) VistaNavItem(d.label, d.icon)],
         selected: index < 0 ? null : index,
@@ -326,6 +343,9 @@ class _AppShellState extends State<AppShell> {
         : null;
     final order = [...main, ?footer];
     return Scaffold(
+      // Sulla TV si scrive solo in finestre e pagine aperte sopra le sezioni:
+      // qui la tastiera stringerebbe la barra laterale.
+      resizeToAvoidBottomInset: !layout.tv,
       body: Stack(
         children: [
           Positioned.fill(
@@ -350,7 +370,14 @@ class _AppShellState extends State<AppShell> {
                   skipTraversal: true,
                   onKeyEvent: _contentKey,
                   // Tablet: niente contenuto sotto la barra di stato.
-                  child: SafeArea(bottom: false, left: false, child: _content),
+                  child: SafeArea(
+                    bottom: false,
+                    left: false,
+                    child: FocusScope(
+                      node: _contentScope,
+                      child: _section(_current),
+                    ),
+                  ),
                 ),
               ),
             ),
