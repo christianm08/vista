@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../data/image_cache.dart';
 import '../theme.dart';
@@ -35,7 +35,7 @@ class DetailColors {
   final Color body;
 
   static const neutral = DetailColors(
-    tonal: VistaColors.surfaceHigh,
+    tonal: VistaColors.surfaceSelected,
     onTonal: VistaColors.text,
     meta: VistaColors.textSecondary,
     body: VistaColors.textBody,
@@ -160,7 +160,10 @@ class _DetailTintState extends State<DetailTint> {
     }
     try {
       final scheme = await ColorScheme.fromImageProvider(
-        provider: ResizeImage(CachedNetImage(url), width: VistaSize.tintSample),
+        provider: ResizeImage(
+          CachedNetImage.sized(url, VistaSize.tintSample),
+          width: VistaSize.tintSample,
+        ),
         brightness: Brightness.dark,
         dynamicSchemeVariant: DynamicSchemeVariant.tonalSpot,
       );
@@ -282,6 +285,23 @@ class DetailBackdrop extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final layout = VistaLayout.of(context);
+    if (!layout.compact && backdrop.isEmpty) {
+      // Solo la locandina: intera a destra, dove atterra quella da cui si è
+      // aperta la scheda, sui suoi colori sfocati.
+      final art = VistaPosterArt(poster);
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          _fadeOut(_underScrims(VistaAmbient(poster), compact: false)),
+          Positioned(
+            top: layout.safe.top + VistaSpace.s48,
+            right: layout.gutter,
+            height: VistaSize.detailPoster,
+            child: heroTag == null ? art : Hero(tag: heroTag!, child: art),
+          ),
+        ],
+      );
+    }
     if (!layout.compact) {
       return _fadeOut(
         VistaBackdrop(
@@ -365,6 +385,7 @@ class DetailHeader extends StatelessWidget {
     this.kicker = '',
     this.subtitle = '',
     this.meta = '',
+    this.rating = '',
     this.plot = '',
     this.notes = const [],
     this.status,
@@ -382,6 +403,9 @@ class DetailHeader extends StatelessWidget {
   /// Sotto il titolo (il titolo originale).
   final String subtitle;
   final String meta;
+
+  /// Voto, in coda a [meta] dopo una stella.
+  final String rating;
   final String plot;
 
   /// Righe piccole sotto la trama: regia, cast, frase di lancio.
@@ -393,6 +417,8 @@ class DetailHeader extends StatelessWidget {
   /// "Disponibile su".
   final Widget? availability;
   final Object? heroTag;
+
+  static const _longTitle = 40;
 
   @override
   Widget build(BuildContext context) {
@@ -427,9 +453,10 @@ class DetailHeader extends StatelessWidget {
         ],
         Text(
           title,
-          maxLines: 2,
+          // Qui il titolo si legge tutto: se è lungo è più piccolo.
+          maxLines: 4,
           overflow: TextOverflow.ellipsis,
-          style: t.displayMedium,
+          style: title.length > _longTitle ? t.headlineLarge : t.displayMedium,
         ),
         if (subtitle.isNotEmpty) ...[
           const SizedBox(height: VistaSpace.s4),
@@ -440,9 +467,30 @@ class DetailHeader extends StatelessWidget {
             style: t.bodySmall?.copyWith(color: colors.meta),
           ),
         ],
-        if (meta.isNotEmpty) ...[
+        if (meta.isNotEmpty || rating.isNotEmpty) ...[
           const SizedBox(height: VistaSpace.s12),
-          Text(meta, style: t.labelLarge?.copyWith(color: colors.meta)),
+          Text.rich(
+            TextSpan(
+              children: [
+                if (meta.isNotEmpty) TextSpan(text: meta),
+                if (rating.isNotEmpty) ...[
+                  if (meta.isNotEmpty) const TextSpan(text: metaSeparator),
+                  WidgetSpan(
+                    alignment: PlaceholderAlignment.middle,
+                    child: Icon(
+                      VistaIcons.star,
+                      fill: 1,
+                      size: VistaSize.iconSmall,
+                      color: colors.meta,
+                      semanticLabel: 'Voto',
+                    ),
+                  ),
+                  TextSpan(text: ' $rating'),
+                ],
+              ],
+            ),
+            style: t.labelLarge?.copyWith(color: colors.meta),
+          ),
         ],
         if (plot.isNotEmpty) ...[
           const SizedBox(height: VistaSpace.s12),
@@ -472,7 +520,7 @@ class DetailHeader extends StatelessWidget {
             ? top + VistaSize.phoneHero * VistaScrims.heroStops[1]
             : top + (layout.tv ? VistaSpace.s24 : VistaSpace.s64),
         right,
-        0,
+        compact ? VistaSpace.s16 : 0,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -540,7 +588,7 @@ class DetailHeader extends StatelessWidget {
               left: left,
               top: top + VistaSpace.s8,
               child: VistaIconButton(
-                icon: Icons.arrow_back_rounded,
+                icon: VistaIcons.arrowBack,
                 tooltip: 'Indietro',
                 onPressed: () => Navigator.of(context).maybePop(),
               ),
@@ -564,10 +612,7 @@ class DetailStatus extends StatelessWidget {
     final t = Theme.of(context).textTheme;
     final e = error;
     if (e == null) {
-      return const SizedBox.square(
-        dimension: VistaSize.iconSmall,
-        child: CircularProgressIndicator(),
-      );
+      return const VistaSpinner(size: VistaSize.spinnerSmall);
     }
     final colors = DetailColors.of(context);
     return Wrap(
@@ -579,7 +624,7 @@ class DetailStatus extends StatelessWidget {
         if (onRetry != null)
           VistaButton.tonal(
             label: 'Riprova',
-            icon: Icons.refresh_rounded,
+            icon: VistaIcons.refresh,
             onPressed: onRetry,
             tint: colors.tonal,
             onTint: colors.onTonal,
@@ -598,11 +643,15 @@ class DetailButton extends StatelessWidget {
     this.icon,
     this.focusNode,
     this.autofocus = false,
+    this.selected,
   });
 
   final String label;
   final IconData? icon;
   final VoidCallback? onPressed;
+
+  /// Vedi [VistaButton.selected].
+  final bool? selected;
   final FocusNode? focusNode;
   final bool autofocus;
 
@@ -615,6 +664,7 @@ class DetailButton extends StatelessWidget {
       onPressed: onPressed,
       focusNode: focusNode,
       autofocus: autofocus,
+      selected: selected,
       tint: colors.tonal,
       onTint: colors.onTonal,
     );

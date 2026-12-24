@@ -25,9 +25,10 @@ WatchProgress _p(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  late Directory dir;
   late UserStore user;
   setUp(() {
-    final dir = Directory.systemTemp.createTempSync('vista_test');
+    dir = Directory.systemTemp.createTempSync('vista_test');
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
           const MethodChannel('plugins.flutter.io/path_provider'),
@@ -125,6 +126,25 @@ void main() {
     user.saveProgress(_p('a.ts', kind: 'rec', at: const Duration(minutes: 5)));
     expect(user.progressOf('rec:a.ts')!.resumable, isTrue);
     expect(user.continueWatching, isEmpty);
+  });
+
+  test('versione dell\'ultimo avvio: nessuna, poi vuota dalla 2.8', () async {
+    await user.load();
+    expect(user.lastVersion, isNull);
+    // Come li scriveva la 2.8.0.
+    File('${dir.path}/user_data.json').writeAsStringSync(
+      '{"v":1,"fav":["ch:rai 1"],"prefs":{"startLast":true,"release":"2.8.0"}}',
+    );
+    await user.load();
+    expect(user.favorites, {'ch:rai 1'});
+    expect(user.startOnLastChannel, isTrue);
+    expect(user.lastVersion, '');
+    user.setLastVersion('3.0.0');
+    await user.flush();
+    final again = UserStore();
+    addTearDown(again.dispose);
+    await again.load();
+    expect(again.lastVersion, '3.0.0');
   });
 
   test('lingue e prossimo episodio restano dopo il riavvio', () async {

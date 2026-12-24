@@ -144,6 +144,7 @@ abstract final class CacheCleaner {
       support,
       (n) =>
           n.startsWith('epg_') ||
+          n.startsWith('dati_') ||
           (n.startsWith('tmdb_') && n.endsWith('.json')),
     );
     await scan(
@@ -180,10 +181,5 @@ abstract final class CacheCleaner {
       ..clear()
       ..clearLiveImages();
     await app.epg.refresh();
-  }
-
-  static String format(int bytes) {
-    if (bytes < 1024 * 1024) return '${(bytes / 1024).round()} KB';
-    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
   }
 }

@@ -1,9 +1,11 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
 import '../theme.dart';
 import '../widgets/channel_logo.dart';
 import '../widgets/vista_focus.dart';
+import '../widgets/vista_list.dart';
+import 'side_panel.dart';
 
 /// Elenco dei canali sopra il video (OK nel player): si cambia canale senza
 /// uscire.
@@ -44,76 +46,50 @@ class LiveChannelList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
-    final layout = VistaLayout.of(context);
-    return IgnorePointer(
-      ignoring: !open,
-      child: ExcludeFocus(
-        excluding: !open,
-        child: AnimatedOpacity(
-          opacity: open ? 1 : 0,
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? VistaMotion.reducedFade
-              : VistaMotion.overlayFade,
-          child: Row(
-            children: [
-              // Pannello opaco: niente video che passa sotto il testo.
-              Container(
-                width: VistaSize.playerChannelList + layout.safe.left,
-                color: VistaColors.surface,
-                padding: EdgeInsets.only(
-                  left: layout.safe.left,
-                  top: layout.safe.top,
-                  bottom: layout.safe.bottom,
-                ),
-                child: SafeArea(
-                  right: false,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(
-                          VistaSpace.s24,
-                          VistaSpace.s24,
-                          VistaSpace.s24,
-                          VistaSpace.s12,
-                        ),
-                        child: Row(
-                          children: [
-                            Text('Canali', style: t.headlineSmall),
-                            const Spacer(),
-                            VistaClock(
-                              style: t.labelLarge?.copyWith(
-                                color: VistaColors.textSecondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Expanded(
-                        child: ListView.builder(
-                          controller: scroll,
-                          itemExtent: rowHeight,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: VistaSpace.s16,
-                            vertical: VistaSpace.s8,
-                          ),
-                          itemCount: channels.length,
-                          itemBuilder: (context, i) => _item(t, i),
-                        ),
-                      ),
-                    ],
+    return PlayerSidePanel(
+      left: true,
+      open: open,
+      width: VistaSize.playerChannelList,
+      onClose: onClose,
+      // Col telecomando si resta nell'elenco: si esce con Indietro.
+      child: FocusScope(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                VistaSpace.s24,
+                VistaSpace.s24,
+                VistaSpace.s24,
+                VistaSpace.s12,
+              ),
+              child: Row(
+                children: [
+                  Text('Canali', style: t.headlineSmall),
+                  const Spacer(),
+                  VistaClock(
+                    style: t.labelLarge?.copyWith(
+                      color: VistaColors.textSecondary,
+                    ),
                   ),
-                ),
+                ],
               ),
-              Expanded(
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: onClose,
-                  child: const SizedBox.expand(),
+            ),
+            Expanded(
+              child: ListView.builder(
+                controller: scroll,
+                itemExtent: rowHeight,
+                padding: const EdgeInsets.fromLTRB(
+                  VistaSpace.s16,
+                  0,
+                  VistaSpace.s16,
+                  VistaSpace.s16,
                 ),
+                itemCount: channels.length,
+                itemBuilder: (_, i) => _item(t, i),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -123,20 +99,28 @@ class LiveChannelList extends StatelessWidget {
     final c = channels[i];
     final onNow = guide?.nowOn(c, now: now);
     final playing = i == currentIndex;
+    final faded = playing ? VistaColors.onSelected : VistaColors.textSecondary;
     return Padding(
-      // Lo spazio sotto è più largo di quanto sporge l'anello.
-      padding: const EdgeInsets.only(bottom: VistaSpace.s8),
+      padding: const EdgeInsets.only(bottom: VistaSize.groupGap),
       child: VistaFocusable(
         focusNode: playing ? currentFocus : null,
-        kind: VistaFocusKind.flat,
-        radius: VistaRadius.chip,
-        // Il canale in onda: un gradino più chiaro, come nella guida.
-        fill: playing ? VistaColors.surfaceHigh : VistaColors.surface,
-        activeFill: VistaColors.surfaceSelected,
+        kind: VistaFocusKind.item,
+        corners: playing
+            ? BorderRadius.circular(VistaRadius.item)
+            : VistaListSegment.corners(
+                first: i == 0,
+                last: i == channels.length - 1,
+                outer: VistaRadius.item,
+              ),
+        activeRadius: VistaRadius.item,
+        fill: playing ? VistaColors.selected : VistaColors.surfaceHigh,
+        activeFill: playing
+            ? VistaColors.selected
+            : VistaColors.surfaceSelected,
         onTap: () => onPick(i),
         onLongPress: () => onToggleFavorite(c),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: VistaSpace.s8),
+          padding: const EdgeInsets.symmetric(horizontal: VistaSpace.s12),
           child: Row(
             children: [
               SizedBox(
@@ -144,9 +128,7 @@ class LiveChannelList extends StatelessWidget {
                 child: Text(
                   '${c.number}',
                   style: t.labelLarge?.copyWith(
-                    color: playing
-                        ? VistaColors.text
-                        : VistaColors.textSecondary,
+                    color: faded,
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
@@ -169,18 +151,17 @@ class LiveChannelList extends StatelessWidget {
                         onNow.title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: t.bodySmall?.copyWith(
-                          color: VistaColors.textSecondary,
-                        ),
+                        style: t.bodySmall?.copyWith(color: faded),
                       ),
                   ],
                 ),
               ),
               if (isFavorite(c))
-                const Icon(
-                  Icons.star_rounded,
+                Icon(
+                  VistaIcons.star,
+                  fill: 1,
                   size: VistaSize.iconSmall,
-                  color: VistaColors.textSecondary,
+                  color: faded,
                   semanticLabel: 'Preferito',
                 ),
             ],

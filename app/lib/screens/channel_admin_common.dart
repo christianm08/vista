@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
 import '../app_scope.dart';
@@ -7,64 +7,26 @@ import '../theme.dart';
 import '../widgets/channel_logo.dart';
 import '../widgets/channel_tile.dart';
 import '../widgets/list_titles.dart';
-import '../widgets/vista_controls.dart';
 import '../widgets/vista_focus.dart';
+import '../widgets/vista_list.dart';
 
 /// Canali della fonte corrente, letti da [SourceStore.library] così le
 /// schermate restano aggiornate dopo ogni modifica.
 List<Channel> channelsOf(SourceStore store) =>
     store.library.value?.catalog.live.channels ?? const [];
 
-bool channelMatches(Channel c, String q) {
-  if (q.isEmpty) return true;
-  final s = q.toLowerCase();
-  return c.name.toLowerCase().contains(s) || c.key.contains(s);
-}
+final _folded = Expando<String>();
 
-EdgeInsets adminPagePadding(BuildContext context) {
-  final wide = MediaQuery.sizeOf(context).width >= VistaSize.mediumMinWidth;
-  return EdgeInsets.fromLTRB(
-    wide ? VistaSpace.s48 : VistaSpace.s16,
-    wide ? VistaSpace.s32 : VistaSpace.s16,
-    wide ? VistaSpace.s48 : VistaSpace.s16,
-    VistaSpace.s48,
-  );
-}
-
-Widget adminBack(BuildContext context) {
-  if (VistaLayout.of(context).tv) return const SizedBox.shrink();
-  return Padding(
-    padding: const EdgeInsets.only(right: VistaSpace.s16),
-    child: VistaIconButton(
-      icon: Icons.arrow_back_rounded,
-      tooltip: 'Indietro',
-      onPressed: () => Navigator.of(context).maybePop(),
-    ),
-  );
-}
-
-Widget adminTitle(BuildContext context, String text, [String? subtitle]) {
-  final t = Theme.of(context).textTheme;
-  return Row(
-    children: [
-      adminBack(context),
-      Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(text, style: t.headlineSmall),
-            if (subtitle != null) ...[
-              const SizedBox(height: VistaSpace.s8),
-              Text(
-                subtitle,
-                style: t.bodyMedium?.copyWith(color: VistaColors.textSecondary),
-              ),
-            ],
-          ],
-        ),
-      ),
-    ],
-  );
+/// I canali che contengono tutte le parole di [q], senza badare ad accenti e
+/// maiuscole. Il nome semplificato si calcola una volta per canale: le liste
+/// ne hanno decine di migliaia e si filtra a ogni lettera.
+List<Channel> filterChannels(Iterable<Channel> channels, String q) {
+  final words = foldText(q).split(' ').where((w) => w.isNotEmpty).toList();
+  return [
+    for (final c in channels)
+      if (words.every((_folded[c] ??= foldText('${c.name} ${c.key}')).contains))
+        c,
+  ];
 }
 
 class ChannelRow extends StatelessWidget {
@@ -93,23 +55,21 @@ class ChannelRow extends StatelessWidget {
     final c = channel;
     final notes = [
       if (c.renamed) 'era "${displayName(c.key)}"',
-      // c.sourceNames.length == 1 ? '1 voce' : '${c.sourceNames.length} voci',
-      plural(c.sourceNames.length, 'voce', 'voci'),
-      if (mergedCount > 0)
-        // mergedCount == 1 ? '1 canale unito' : '$mergedCount canali uniti',
-        plural(mergedCount, 'canale unito', 'canali uniti'),
+      plural(c.streams.length, 'flusso', 'flussi'),
+      if (mergedCount > 0) plural(mergedCount, 'canale unito', 'canali uniti'),
       cleanGroupName(c.group),
     ];
 
     return VistaCenterOnFocus(
       child: VistaFocusable(
         autofocus: autofocus,
-        kind: VistaFocusKind.flat,
-        radius: VistaRadius.card,
-        fill: checked == true
-            ? VistaColors.surfaceSelected
-            : VistaColors.surface,
-        activeFill: VistaColors.surfaceHigh,
+        kind: VistaFocusKind.item,
+        corners: VistaListSegment.cornersOf(context),
+        activeRadius: VistaRadius.card,
+        fill: checked == true ? VistaColors.selected : VistaColors.surface,
+        activeFill: checked == true
+            ? VistaColors.selected
+            : VistaColors.surfaceHigh,
         onTap: onTap,
         onLongPress: onLongPress,
         child: Padding(
@@ -122,10 +82,11 @@ class ChannelRow extends StatelessWidget {
               if (checked != null) ...[
                 Icon(
                   checked!
-                      ? Icons.check_box_rounded
-                      : Icons.check_box_outline_blank_rounded,
+                      ? VistaIcons.checkBox
+                      : VistaIcons.checkBoxOutlineBlank,
+                  fill: checked! ? 1 : 0,
                   color: checked!
-                      ? VistaColors.accent
+                      ? VistaColors.onSelected
                       : VistaColors.textSecondary,
                 ),
                 const SizedBox(width: VistaSpace.s12),
@@ -173,7 +134,7 @@ class ChannelRow extends StatelessWidget {
                 const Padding(
                   padding: EdgeInsets.only(left: VistaSpace.s8),
                   child: Icon(
-                    Icons.lock_outline_rounded,
+                    VistaIcons.lock,
                     size: VistaSize.iconSmall,
                     color: VistaColors.accent,
                   ),

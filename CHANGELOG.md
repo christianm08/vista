@@ -2,6 +2,53 @@
 
 Le versioni seguono [Semantic Versioning](https://semver.org/lang/it/). Le date sono quelle di pubblicazione.
 
+## 3.0.0 (dicembre 2026)
+
+La versione più grande da quando Vista è pubblica: interfaccia rifatta, un player nativo per Android TV, canali che partono molto prima su telefono e Windows, e un vero programma di installazione per Windows. Si installa sopra quella che hai: liste, preferiti, PIN, avanzamento e registrazioni restano.
+
+### Installazione e aggiornamenti
+- **Programma di installazione per Windows**: mette Vista nel menu Start e, se vuoi, sul desktop; si toglie dalle Impostazioni di Windows. Non chiede i permessi di amministratore e non serve più installare Microsoft Visual C++ a parte.
+- **Aggiornamento più chiaro**: la finestra conta i MB scaricati, l'installazione mostra l'avanzamento, poi Vista si riapre e conferma la nuova versione.
+- Su Windows, se un altro programma tiene occupato un file di Vista, l'aggiornamento si ferma prima di cambiare qualcosa e riapre la versione di prima.
+- Su Android, dal prossimo aggiornamento si scarica solo il file adatto al processore, molto più piccolo.
+- Lo **zip** per Windows resta, per chi non vuole installare niente, e continua ad aggiornarsi dall'app.
+
+### Nuovo aspetto
+- Tutta l'app segue **Material 3 Expressive**: pulsanti che cambiano forma quando si premono, elenchi a gruppi, finestre, menu e barre dei player ridisegnati, movimenti a molla.
+- **Icone nuove** (Material Symbols), le stesse ovunque, anche dove prima c'erano simboli di testo.
+- **Menu del player** più corto: flusso, qualità, audio, sottotitoli e immagine sono una voce ciascuno, col valore attuale.
+- I titoli che hanno solo la locandina la mostrano intera, sui suoi colori, invece di ingrandirla.
+
+### Riproduzione
+- **Android TV, player nativo**: il video va diretto allo schermo, e la frequenza dello schermo si adatta a quella del video per togliere i microscatti. Se un video non parte, Vista passa da sola al player di prima. Entrambe le cose si spengono dal menu del player.
+- **Telefono e Windows, canali più veloci**: se un canale ha più qualità, si apre solo quella che serve. In una prova Rai 1 si è aperta in 4 secondi invece di 12 su un PC, e in 3 invece di 7 nell'emulatore di un telefono. Un canale con 24 qualità, che prima non partiva mai, si apre in 3 secondi sul PC e in 4 sull'emulatore.
+- **Qualità video** su telefono e Windows: quella scelta nel menu resta cambiando canale, finché non esci dal player.
+- **Timer di spegnimento** nel menu dei player, da 15 minuti a 2 ore. Un minuto prima Vista chiede se stai ancora guardando, poi chiude il video.
+- **Informazioni sul video** nel menu: risoluzione, decodifica, fotogrammi persi e buffer, per capire perché un canale scatta.
+- Se un canale o un film non parte, la schermata lo dice e propone **Riprova**; per i canali anche **Altri flussi** e **Altri canali**.
+
+### Film e serie
+- **Altri in…**: nella pagina di un film o di una serie, i titoli della stessa categoria. Funziona anche senza TMDB.
+
+### Velocità e spazio
+- **Avvio**: con una lista di 15.000 canali e 30.000 film, su un PC il catalogo è pronto in 0,2 secondi invece di 1,2 e la guida in 0,7 invece di 2,6.
+- **Spazio**: liste e guide si salvano compresse. Nella stessa prova occupano 13 MB invece di 36.
+- Le locandine di TMDB si scaricano della misura che serve, e la cache delle immagini si ferma a 120 MB invece di 300. I video non scrivono più la cache sul disco.
+- Sui dispositivi con poca memoria Vista usa buffer e immagini più piccoli.
+- I loghi che il server non ha non si richiedono più a ogni scorrimento.
+
+### Correzioni
+- **Windows**: una sola Vista aperta alla volta. Avviandola di nuovo torna davanti la finestra che c'è già; due insieme si sovrascrivevano i dati.
+- **Windows**: chiudendo la finestra si salvano anche le modifiche degli ultimi secondi, che potevano andare perse.
+- **Telecomando**: a fine riga Destra non salta più su un'altra riga.
+- **Telefono e tablet con una tastiera**: niente più bordo colorato di Android attorno all'app.
+
+### Da sapere
+- Su telefono e Android TV questa versione è stata provata solo con gli emulatori. Se il player nativo della TV dà problemi, si spegne da menu del player › Player nativo.
+- L'installer non è firmato: al primo avvio Windows può mostrare un avviso. Si prosegue con Ulteriori informazioni › Esegui comunque.
+- Chi usa lo zip e preferisce l'installer lo avvia una volta: i dati sono gli stessi. Se la installi in un'altra cartella, quella vecchia si può cancellare.
+- Su telefono e Windows, nei canali con più qualità non ci sono più i sottotitoli separati del flusso. Il menu Qualità compare solo se il canale dichiara le risoluzioni.
+
 ## 2.8.0 (dicembre 2026)
 
 ### Novità

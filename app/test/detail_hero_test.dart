@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vista/theme.dart';
 import 'package:vista/widgets/vista_cards.dart';
@@ -43,7 +43,7 @@ Widget _app({bool reduce = false}) => MaterialApp(
                     child: DetailBackdrop(
                       id: 'x',
                       title: 'Titolo',
-                      backdrop: '',
+                      backdrop: 'x',
                       poster: '',
                       heroTag: _tag,
                     ),

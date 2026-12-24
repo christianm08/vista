@@ -82,6 +82,16 @@ int screenMaxRank({bool smaller = false}) {
   return smaller && rank > Quality.sd.rank ? rank - 1 : rank;
 }
 
+/// Come [screenMaxRank], in pixel (`null` = nessun limite). Alcuni canali
+/// dichiarano 1088 e 736 righe invece di 1080 e 720.
+int? screenMaxHeight({bool smaller = false}) =>
+    switch (screenMaxRank(smaller: smaller)) {
+      4 => null,
+      3 => 1088,
+      2 => 736,
+      _ => 576,
+    };
+
 /// Qualità reale dall'altezza del video decodificato.
 String qualityFromHeight(int? height) {
   if (height == null || height <= 0) return '';

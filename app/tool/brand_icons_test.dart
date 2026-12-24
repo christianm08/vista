@@ -9,14 +9,14 @@
 // scritta e il test lo segnala.
 //
 // Scrive:
-//   ../brand/                         icone per README, store, siti
+//   ../brand/                         icone per README, store, siti, installer
 //   android/app/src/main/res/         icone del launcher, adattive, banner TV
 //   windows/runner/resources/         app_icon.ico
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vista/widgets/vista_mark.dart';
@@ -246,6 +246,29 @@ void main() {
         for (final s in [16, 20, 24, 32, 40, 48, 64, 128, 256])
           (s, await _icon(s)),
       ]),
+    );
+    // Installer: il lato della finestra, col marchio a tutta altezza, e
+    // l'icona nell'angolo, staccata dai bordi.
+    await _write(
+      '$brand/installer.png',
+      await _png(
+        430,
+        824,
+        (c, s) => paintVistaMark(
+          c,
+          Rect.fromCircle(center: s.center(Offset.zero), radius: s.height / 2),
+          shape: MarkShape.square,
+          markScale: 0.5,
+        ),
+      ),
+    );
+    await _write(
+      '$brand/installer-icon.png',
+      await _png(
+        192,
+        192,
+        (c, s) => paintVistaMark(c, (Offset.zero & s).deflate(28)),
+      ),
     );
 
     expect(

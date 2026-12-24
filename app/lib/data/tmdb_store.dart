@@ -8,6 +8,9 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
+import 'recent.dart';
+import 'text_cache.dart';
+
 /// Catalogo dei servizi di streaming tramite TMDB (dati di disponibilità di
 /// JustWatch). La chiave TMDB è dell'utente e resta nel portachiavi.
 ///
@@ -36,9 +39,9 @@ class TmdbStore {
 
   // Cache in memoria (e su disco per i servizi e gli abbinamenti).
   List<WatchProvider>? _providers;
-  final _details = <String, TmdbDetails>{};
-  final _pages = <String, (DateTime, TmdbPage)>{};
-  final _seasons = <String, List<TmdbEpisode>>{};
+  final _details = Recent<String, TmdbDetails>(60);
+  final _pages = Recent<String, (DateTime, TmdbPage)>(60);
+  final _seasons = Recent<String, List<TmdbEpisode>>(24);
   Map<String, int> _matches = {}; // chiave titolo lista → id TMDB (0 = nessuno)
   Timer? _saveMatches;
 
@@ -246,37 +249,13 @@ class TmdbStore {
     });
   }
 
-  // Indice dei titoli della lista per trovare un titolo TMDB tra film e serie.
-  Catalog? _indexFor;
-  Map<String, List<Movie>> _movieIndex = {};
-  Map<String, List<Series>> _seriesIndex = {};
-  Map<int, Movie> _movieById = {};
-  Map<int, Series> _seriesById = {};
-
-  void _index(Catalog c) {
-    if (identical(_indexFor, c)) return;
-    _indexFor = c;
-    _movieIndex = {};
-    _seriesIndex = {};
-    _movieById = {};
-    _seriesById = {};
-    for (final m in c.movies) {
-      (_movieIndex[titleMatchKey(m.title)] ??= []).add(m);
-      if (m.tmdbId != null) _movieById[m.tmdbId!] = m;
-    }
-    for (final s in c.series) {
-      (_seriesIndex[titleMatchKey(s.title)] ??= []).add(s);
-      if (s.tmdbId != null) _seriesById[s.tmdbId!] = s;
-    }
-  }
-
   /// Il film della lista IPTV che corrisponde al titolo TMDB, se c'è.
   Movie? localMovie(Catalog c, TmdbTitle t) {
-    _index(c);
-    final byId = _movieById[t.id];
+    final index = VodIndex.of(c);
+    final byId = index.movieByTmdb(t.id);
     if (byId != null) return byId;
     for (final k in {titleMatchKey(t.title), titleMatchKey(t.originalTitle)}) {
-      for (final m in _movieIndex[k] ?? const <Movie>[]) {
+      for (final m in index.moviesTitled(k)) {
         if (sameTitle(m.title, m.year, t)) return m;
       }
     }
@@ -284,11 +263,11 @@ class TmdbStore {
   }
 
   Series? localSeries(Catalog c, TmdbTitle t) {
-    _index(c);
-    final byId = _seriesById[t.id];
+    final index = VodIndex.of(c);
+    final byId = index.seriesByTmdb(t.id);
     if (byId != null) return byId;
     for (final k in {titleMatchKey(t.title), titleMatchKey(t.originalTitle)}) {
-      for (final s in _seriesIndex[k] ?? const <Series>[]) {
+      for (final s in index.seriesTitled(k)) {
         if (sameTitle(s.title, s.year, t)) return s;
       }
     }
@@ -311,7 +290,32 @@ class TmdbStore {
   }
 
   /// I messaggi non riportano mai l'URL: con la chiave v3 la contiene.
-  static Future<String> _get(Uri uri, Map<String, String> headers) async {
+  static final _disk = TextCache('tmdb');
+
+  static Duration? _ageOf(Uri uri) {
+    final path = uri.path;
+    if (path.contains('/discover/') || path.contains('/trending/')) {
+      return const Duration(hours: 6);
+    }
+    if (path.contains('/search/')) return const Duration(days: 1);
+    if (path.contains('/movie/') || path.contains('/tv/')) {
+      return const Duration(days: 3);
+    }
+    return null;
+  }
+
+  static Future<String> _get(Uri uri, Map<String, String> headers) {
+    final age = _ageOf(uri);
+    if (age == null) return _fetch(uri, headers);
+    final query = {...uri.queryParameters}..remove('api_key');
+    return _disk.get(
+      '${uri.replace(queryParameters: query)}',
+      age,
+      () => _fetch(uri, headers),
+    );
+  }
+
+  static Future<String> _fetch(Uri uri, Map<String, String> headers) async {
     final http.Response res;
     try {
       res = await http

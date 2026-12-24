@@ -1,13 +1,14 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 
 import '../data/window_mode.dart';
 import '../theme.dart';
 import '../widgets/vista_controls.dart';
+import 'tv_player.dart';
 
 /// Funzioni del player legate al sistema: Picture-in-Picture su Android,
 /// finestra mini sempre in primo piano su Windows, player esterno.
@@ -66,6 +67,10 @@ abstract final class PlayerPlatform {
 
   static int _videoScreens = 0;
 
+  /// Un player è aperto.
+  static bool get watching => _videoScreens > 0;
+  static const _imagesInVideo = 24 << 20;
+
   static bool get _phone {
     final v = WidgetsBinding.instance.platformDispatcher.views.first;
     return Device.isPhoneSize(v.physicalSize / v.devicePixelRatio);
@@ -80,8 +85,24 @@ abstract final class PlayerPlatform {
   /// Va chiamata appena la schermata si chiude (la pagina sotto si vede già
   /// durante l'animazione) e, per sicurezza, in `dispose`.
   static VoidCallback enterVideo() {
-    if (!_android || Device.isTv) return () {};
     var inside = true;
+    if (!_android) {
+      _videoScreens++;
+      return () {
+        if (inside) _videoScreens--;
+        inside = false;
+      };
+    }
+    final images = PaintingBinding.instance.imageCache;
+    if (_videoScreens == 0) images.maximumSizeBytes = _imagesInVideo;
+    if (Device.isTv) {
+      _videoScreens++;
+      return () {
+        if (!inside) return;
+        inside = false;
+        if (--_videoScreens == 0) images.maximumSizeBytes = Device.imageMemory;
+      };
+    }
     if (_videoScreens++ == 0) {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
       SystemChrome.setPreferredOrientations(const [
@@ -93,6 +114,7 @@ abstract final class PlayerPlatform {
       if (!inside) return;
       inside = false;
       if (--_videoScreens > 0) return;
+      images.maximumSizeBytes = Device.imageMemory;
       SystemChrome.setEnabledSystemUIMode(
         SystemUiMode.manual,
         overlays: SystemUiOverlay.values,
@@ -210,6 +232,7 @@ abstract final class PlayerPlatform {
     String? defaultHwdec,
   }) async {
     final p = player.platform;
+    if (p is TvPlayer) p.software = software;
     if (p is! NativePlayer) return defaultHwdec;
     try {
       final initial = defaultHwdec ?? await p.getProperty('hwdec');
@@ -244,7 +267,7 @@ class PipView extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.all(VistaSpace.s8),
             child: VistaIconButton(
-              icon: Icons.open_in_full_rounded,
+              icon: VistaIcons.openInFull,
               tooltip: 'Torna alla finestra normale (Esc)',
               fill: VistaScrims.onVideo,
               onPressed: PlayerPlatform.exitPip,

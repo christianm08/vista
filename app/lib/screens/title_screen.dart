@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
 import '../app_scope.dart';
@@ -11,6 +11,7 @@ import '../widgets/vista_cards.dart';
 import '../widgets/vista_controls.dart';
 import '../widgets/vista_detail.dart';
 import '../widgets/vista_row.dart';
+import 'home_screen.dart' show toggleMyList;
 import 'shell.dart' show showToast;
 
 /// Scheda di un film o di una serie della lista IPTV: backdrop, titolo,
@@ -39,6 +40,14 @@ class TitleScreen extends StatefulWidget {
   @override
   State<TitleScreen> createState() => _TitleScreenState();
 }
+
+typedef _Related = ({
+  String key,
+  String title,
+  String poster,
+  int? year,
+  void Function(BuildContext context, Object hero) open,
+});
 
 class _TitleScreenState extends State<TitleScreen> {
   TitleDetails _details = TitleDetails.empty;
@@ -219,6 +228,7 @@ class _TitleScreenState extends State<TitleScreen> {
           kicker: _isMovie ? 'Film' : 'Serie',
           title: _title,
           meta: _meta,
+          rating: _rating,
           plot: _plot,
           notes: _notes,
           backdrop: _backdrop,
@@ -239,7 +249,79 @@ class _TitleScreenState extends State<TitleScreen> {
         if (!_isMovie) ?_episodesRow(context, user),
         if (tmdb != null && tmdb.cast.isNotEmpty)
           CastRow(key: const ValueKey('cast'), tmdb.cast),
+        ?_relatedRow(context, user),
       ],
+    );
+  }
+
+  // --- altri titoli --------------------------------------------------------------
+
+  Catalog? _relatedOf;
+  List<_Related> _related = const [];
+
+  /// "Altri in …": la stessa categoria della lista (anche senza TMDB), senza
+  /// i titoli protetti dal PIN.
+  Widget? _relatedRow(BuildContext context, UserStore user) {
+    final app = AppScope.of(context);
+    final all = app.library?.catalog;
+    if (all == null) return null;
+    final catalog = app.parental.visible(all);
+    if (!identical(catalog, _relatedOf)) {
+      _relatedOf = catalog;
+      final vod = VodIndex.of(catalog);
+      _related = _isMovie
+          ? [
+              for (final m in vod.moviesNear(widget.movie!))
+                (
+                  key: UserKey.movie(m.id),
+                  title: m.title,
+                  poster: m.poster,
+                  year: m.year,
+                  open: (c, hero) => Nav.openMovie(c, m, hero: hero),
+                ),
+            ]
+          : [
+              for (final s in vod.seriesNear(widget.series!))
+                (
+                  key: UserKey.series(s.id),
+                  title: s.title,
+                  poster: s.poster,
+                  year: s.year,
+                  open: (c, hero) => Nav.openSeries(c, s, hero: hero),
+                ),
+            ];
+    }
+    if (_related.isEmpty) return null;
+    final group = cleanGroupName(widget.movie?.group ?? widget.series!.group);
+    final width = VistaLayout.of(context).posterWidth;
+    return VistaRow(
+      key: const ValueKey('related'),
+      title: 'Altri in $group',
+      itemCount: _related.length,
+      itemKey: (i) => ValueKey(_related[i].key),
+      itemWidth: width,
+      itemHeight: VistaPosterCard.heightFor(context, width, true),
+      itemBuilder: (context, i) {
+        final r = _related[i];
+        // Di questa scheda: la stessa locandina può stare anche in quella
+        // da cui si arriva.
+        final hero = '${identityHashCode(this)}|${r.key}';
+        final title = cleanListTitle(r.title);
+        return VistaPosterCard(
+          title: title,
+          image: r.poster,
+          restWidth: width,
+          heroTag: hero,
+          meta: switch (r.year ?? yearInTitle(r.title)) {
+            final y? => '$y',
+            _ => '',
+          },
+          progress: user.progressOf(r.key)?.fraction,
+          saved: user.isFavorite(r.key),
+          onTap: () => r.open(context, hero),
+          onLongPress: () => toggleMyList(context, r.key, title),
+        );
+      },
     );
   }
 
@@ -256,9 +338,6 @@ class _TitleScreenState extends State<TitleScreen> {
     final genre = own.isNotEmpty
         ? own
         : (_tmdb?.genres.take(3).join(', ') ?? '');
-    final rating = _details.rating.isNotEmpty
-        ? _details.rating
-        : (m?.rating ?? s?.rating ?? '');
     final seasons = _episodes == null || _seasons.isEmpty
         ? null
         : plural(_seasons.length, 'stagione', 'stagioni');
@@ -268,9 +347,12 @@ class _TitleScreenState extends State<TitleScreen> {
       genre,
       if (_isMovie && (_details.duration ?? _tmdb?.runtime) != null)
         formatDuration((_details.duration ?? _tmdb?.runtime)!),
-      if (rating.isNotEmpty) '★ $rating',
     ]);
   }
+
+  String get _rating => _details.rating.isNotEmpty
+      ? _details.rating
+      : (widget.movie?.rating ?? widget.series?.rating ?? '');
 
   String get _plot {
     if (_details.plot.isNotEmpty) return _details.plot;
@@ -292,8 +374,9 @@ class _TitleScreenState extends State<TitleScreen> {
       focusNode: _listFocus,
       // Finché Riproduci è spento (episodi in arrivo) il fuoco sta qui.
       autofocus: !_isMovie && _startEpisode(user) == null,
-      icon: fav ? Icons.bookmark_rounded : Icons.bookmark_add_outlined,
+      icon: fav ? VistaIcons.bookmark : VistaIcons.bookmarkAdd,
       label: fav ? 'Nella mia lista' : 'La mia lista',
+      selected: fav,
       onPressed: _toggleList,
     );
   }
@@ -307,14 +390,14 @@ class _TitleScreenState extends State<TitleScreen> {
         VistaButton.primary(
           key: const ValueKey('play'),
           autofocus: true,
-          icon: Icons.play_arrow_rounded,
+          icon: VistaIcons.playArrow,
           label: resumable ? 'Riprendi da ${_clock(p.position)}' : 'Riproduci',
           onPressed: () => Nav.playMovie(context, m),
         ),
         if (resumable)
           DetailButton(
             key: const ValueKey('restart'),
-            icon: Icons.replay_rounded,
+            icon: VistaIcons.replay,
             label: 'Dall\'inizio',
             onPressed: () => Nav.playMovie(context, m, fromStart: true),
           ),
@@ -326,7 +409,7 @@ class _TitleScreenState extends State<TitleScreen> {
       return [
         const VistaButton.primary(
           key: ValueKey('play'),
-          icon: Icons.play_arrow_rounded,
+          icon: VistaIcons.playArrow,
           label: 'Riproduci',
           onPressed: null,
         ),
@@ -339,7 +422,7 @@ class _TitleScreenState extends State<TitleScreen> {
         key: const ValueKey('play'),
         focusNode: _primaryFocus,
         autofocus: true,
-        icon: Icons.play_arrow_rounded,
+        icon: VistaIcons.playArrow,
         label: '${resumable ? 'Riprendi' : 'Guarda'} ${start.code}',
         onPressed: () => Nav.playEpisodes(context, widget.series!, eps, start),
       ),

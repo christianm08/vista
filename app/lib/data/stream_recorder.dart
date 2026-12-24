@@ -213,19 +213,13 @@ class StreamRecorder {
     _lastData = DateTime.now();
   }
 
-  /// La variante più ricca che sta nei limiti; se nessuna ci sta, la più
-  /// leggera.
   Uri _bestVariant(Uri base, String master) {
-    final variants = parseHlsVariants(master);
-    if (variants.isEmpty) return base;
-    bool fits(HlsVariant v) =>
-        (maxHeight == null || v.height == 0 || v.height <= maxHeight!) &&
-        (maxBandwidth == null || v.bandwidth <= maxBandwidth!);
-    final ok = variants.where(fits).toList()
-      ..sort((a, b) => b.bandwidth.compareTo(a.bandwidth));
-    if (ok.isNotEmpty) return base.resolve(ok.first.uri);
-    variants.sort((a, b) => a.bandwidth.compareTo(b.bandwidth));
-    return base.resolve(variants.first.uri);
+    final v = bestHlsVariant(
+      parseHlsVariants(master),
+      maxHeight: maxHeight,
+      maxBandwidth: maxBandwidth,
+    );
+    return v == null ? base : base.resolve(v.uri);
   }
 
   Future<List<int>> _bytes(Uri u) async {
@@ -266,14 +260,35 @@ class StreamRecorder {
 
 /// Una variante di una playlist HLS principale.
 class HlsVariant {
-  const HlsVariant(this.uri, this.bandwidth, this.height);
+  const HlsVariant(this.uri, this.bandwidth, this.height, this.info);
   final String uri;
+
+  /// La sua riga `#EXT-X-STREAM-INF`.
+  final String info;
 
   /// Bit al secondo dichiarati.
   final int bandwidth;
 
   /// Altezza in pixel (0 se la playlist non la dice).
   final int height;
+}
+
+/// La variante più ricca che sta nei limiti; se nessuna ci sta, la più leggera.
+HlsVariant? bestHlsVariant(
+  List<HlsVariant> variants, {
+  int? maxHeight,
+  int? maxBandwidth,
+}) {
+  final byWeight = [...variants]
+    ..sort((a, b) => b.bandwidth.compareTo(a.bandwidth));
+  return byWeight
+          .where(
+            (v) =>
+                (maxHeight == null || v.height <= maxHeight) &&
+                (maxBandwidth == null || v.bandwidth <= maxBandwidth),
+          )
+          .firstOrNull ??
+      byWeight.lastOrNull;
 }
 
 /// Le varianti di una playlist HLS principale (`#EXT-X-STREAM-INF`).
@@ -299,7 +314,7 @@ List<HlsVariant> parseHlsVariants(String master) {
           (l) => l.isNotEmpty && !l.startsWith('#'),
           orElse: () => '',
         );
-    if (next.isNotEmpty) out.add(HlsVariant(next, bw, h));
+    if (next.isNotEmpty) out.add(HlsVariant(next, bw, h, info));
   }
   return out;
 }

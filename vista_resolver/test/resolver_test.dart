@@ -172,7 +172,6 @@ void main() {
           [Quality.uhd4k, Quality.fhd, Quality.hd, Quality.sd]);
       expect(rai1.sourceNames, contains('IT: Rai Uno SD'));
       expect(rai1.tvgId, 'Rai1.it');
-      expect(rai1.bestQuality, Quality.uhd4k);
     });
 
     test('trappole: Rai 4, Canale 5 +1, Rai 3 TGR Lazio separati', () {

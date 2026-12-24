@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 
@@ -12,12 +12,14 @@ import '../data/user_store.dart';
 import '../data/window_mode.dart';
 import '../player/options_panel.dart';
 import '../player/platform_player.dart';
+import '../player/player_stats.dart';
+import '../player/sleep_timer.dart';
 import '../player/video.dart';
 import '../theme.dart';
 import '../widgets/player_chrome.dart';
-import '../widgets/vista_cards.dart';
 import '../widgets/vista_controls.dart';
-import 'shell.dart' show VistaLoading, showToast;
+import '../widgets/vista_seek_bar.dart';
+import 'shell.dart' show EmptyState, showToast;
 
 /// Un programma dall'archivio del fornitore. Il server spesso non sa la durata
 /// né permette di saltare: si richiede l'indirizzo dal punto voluto.
@@ -118,10 +120,11 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
   static const _overlayTimeout = VistaMotion.overlayAutoHide;
   static const _errorGrace = Duration(seconds: 2);
 
-  final _player = Player();
-  late final _video = vistaVideoController(_player);
+  late final _player = vistaPlayer(AppScope.of(context).user);
+  bool _stats = false;
   final _subs = <StreamSubscription<dynamic>>[];
   final _focus = FocusNode(debugLabel: 'vod');
+  final _retryFocus = FocusNode(debugLabel: 'riprova');
 
   late int _index = widget.initialIndex;
   Duration _position = Duration.zero;
@@ -134,7 +137,7 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
   bool _playing = false;
   bool _buffering = true;
   bool _overlay = true;
-  String? _error;
+  (String, String)? _error;
   Timer? _overlayTimer;
   Timer? _errorTimer;
 
@@ -285,10 +288,7 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
           _errorTimer = Timer(_errorGrace, () {
             if (!mounted || _position != at) return;
             // Mai l'URL a schermo: con Xtream contiene le credenziali.
-            setState(
-              () => _error =
-                  'Impossibile riprodurre questo contenuto.\n${redactError(e)}',
-            );
+            _fail('Il video non si apre', redactError(e));
           });
         }),
       );
@@ -313,6 +313,7 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
     }
     _player.dispose();
     _focus.dispose();
+    _retryFocus.dispose();
     super.dispose();
   }
 
@@ -347,6 +348,7 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
     _archiveSeek?.cancel();
     final item = widget.items[i];
     final archive = item.archive;
+    if (_retryFocus.hasFocus) _focus.requestFocus();
     setState(() {
       _index = i;
       _error = null;
@@ -409,7 +411,16 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
       _openAt(_index, from: at);
       return;
     }
-    setState(() => _error = 'La connessione si è interrotta.');
+    _fail('La connessione si è interrotta', 'Riprova: si riparte da dove eri.');
+  }
+
+  /// Al posto dei comandi compare il messaggio, col fuoco su "Riprova".
+  void _fail(String title, String message) {
+    setState(() => _error = (title, message));
+    if (_options) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _error != null) _retryFocus.requestFocus();
+    });
   }
 
   /// "Riprova" dopo un errore, dal punto in cui si era.
@@ -567,33 +578,45 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
                 valueListenable: PlayerPlatform.pip,
                 builder: (context, pip, stack) => pip
                     ? PipView(
-                        video: formattedVideo(
-                          _video,
-                          _user?.picture ?? PictureFormat.fit,
+                        video: VistaVideo(
+                          player: _player,
+                          format: _user?.picture ?? PictureFormat.fit,
                         ),
                       )
                     : stack!,
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    formattedVideo(_video, _user?.picture ?? PictureFormat.fit),
-                    if (_buffering && _error == null) const VistaLoading(),
-                    if (_error != null) PlayerMessage(_error!, onRetry: _retry),
+                    VistaVideo(
+                      player: _player,
+                      format: _user?.picture ?? PictureFormat.fit,
+                    ),
+                    if (_stats) PlayerStats(player: _player),
+                    if (_buffering && _error == null)
+                      PlayerLoading(raised: _overlay),
+                    if (_error case (final title, final message))
+                      EmptyState.error(
+                        title: title,
+                        message: message,
+                        focusNode: _retryFocus,
+                        onAction: _retry,
+                      ),
                     AnimatedOpacity(
-                      opacity: _overlay ? 1 : 0,
+                      opacity: _overlay || _error != null ? 1 : 0,
                       duration: VistaMotion.fade(
                         context,
                         VistaMotion.overlayFade,
                       ),
                       curve: VistaMotion.overlayCurve,
                       child: ExcludeFocus(
-                        excluding: !_overlay,
+                        excluding: !_overlay && _error == null,
                         child: IgnorePointer(
-                          ignoring: !_overlay,
+                          ignoring: !_overlay && _error == null,
                           child: Stack(
                             fit: StackFit.expand,
                             children: [
-                              _controls(),
+                              // Il messaggio d'errore sta al suo posto.
+                              if (_error == null) _controls(),
                               if (!Device.isTv)
                                 const Align(
                                   alignment: Alignment.topLeft,
@@ -616,14 +639,14 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
                               PlayerOptionSection('Episodi', [
                                 if (_hasNext)
                                   PlayerOption(
-                                    icon: Icons.skip_next_rounded,
+                                    icon: VistaIcons.skipNext,
                                     label: 'Episodio successivo',
                                     detail: widget.items[_index + 1].subtitle,
                                     onTap: () => _goTo(_index + 1),
                                   ),
                                 if (_index > 0)
                                   PlayerOption(
-                                    icon: Icons.skip_previous_rounded,
+                                    icon: VistaIcons.skipPrevious,
                                     label: 'Episodio precedente',
                                     detail: widget.items[_index - 1].subtitle,
                                     onTap: () => _goTo(_index - 1),
@@ -634,23 +657,45 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
                                 _tracks,
                                 _track,
                                 onPicked: _closeOptions,
+                                onReopen: () =>
+                                    _openAt(_index, from: _position),
                               ),
                               if (_user case final u?)
                                 pictureSection(u, onPicked: _closeOptions),
-                              PlayerOptionSection('Velocità', [
-                                for (final r in _rates)
-                                  PlayerOption(
-                                    label: r == 1
-                                        ? 'Normale'
-                                        : '${'$r'.replaceFirst('.0', '').replaceFirst('.', ',')}×',
-                                    selected: r == _rate,
-                                    onTap: () => _setRate(r),
-                                  ),
-                              ]),
+                              PlayerOptionSection.choice(
+                                icon: VistaIcons.speed,
+                                'Velocità',
+                                [
+                                  for (final r in _rates)
+                                    PlayerOption(
+                                      label: r == 1
+                                          ? 'Normale'
+                                          : '${'$r'.replaceFirst('.0', '').replaceFirst('.', ',')}×',
+                                      selected: r == _rate,
+                                      onTap: () => _setRate(r),
+                                    ),
+                                ],
+                              ),
                               PlayerOptionSection('Altro', [
+                                SleepTimer.option(
+                                  context,
+                                  onClose: _closeOptions,
+                                ),
+                                if (_user case final u?)
+                                  ...videoOptions(
+                                    u,
+                                    onStats: () {
+                                      _closeOptions();
+                                      setState(() => _stats = !_stats);
+                                    },
+                                    onReopen: () {
+                                      _closeOptions();
+                                      _openAt(_index, from: _position);
+                                    },
+                                  ),
                                 if (_canPip)
                                   PlayerOption(
-                                    icon: Icons.picture_in_picture_alt_rounded,
+                                    icon: VistaIcons.pictureInPictureAlt,
                                     label: PlayerPlatform.pipLabel,
                                     onTap: () {
                                       _closeOptions();
@@ -659,7 +704,7 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
                                   ),
                                 if (PlayerPlatform.hasExternalPlayer)
                                   PlayerOption(
-                                    icon: Icons.open_in_new_rounded,
+                                    icon: VistaIcons.openInNew,
                                     label: 'Apri con un altro player',
                                     onTap: () {
                                       _closeOptions();
@@ -683,115 +728,130 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
 
   Widget _controls() {
     final t = Theme.of(context).textTheme;
-    final wide = MediaQuery.sizeOf(context).width >= VistaSize.mediumMinWidth;
-    return SafeArea(
+    // Sul telefono, anche ruotato: misure piccole e niente tasti da ricordare.
+    final layout = VistaLayout.of(context);
+    final wide = !layout.compact;
+    return PlayerPanel(
       child: Padding(
-        padding: EdgeInsets.all(wide ? VistaSpace.s48 : VistaSpace.s16),
-        child: Align(
-          alignment: Alignment.bottomCenter,
-          child: VistaPanel(
-            radius: VistaRadius.card,
-            fill: VistaScrims.onVideo,
-            padding: const EdgeInsets.symmetric(
-              horizontal: VistaSpace.s24,
-              vertical: VistaSpace.s16,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+        padding: const EdgeInsets.symmetric(horizontal: VistaSpace.s24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               children: [
-                Row(
-                  children: [
-                    VistaIconButton(
-                      icon: _playing
-                          ? Icons.pause_rounded
-                          : Icons.play_arrow_rounded,
-                      tooltip: _playing ? 'Pausa' : 'Riproduci',
-                      onPressed: _togglePlay,
-                    ),
-                    const SizedBox(width: VistaSpace.s12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            _item.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: t.titleLarge,
+                VistaIconButton.play(
+                  playing: _playing,
+                  size: wide
+                      ? VistaSize.playButton
+                      : VistaSize.playButtonCompact,
+                  onPressed: _togglePlay,
+                ),
+                const SizedBox(width: VistaSpace.s16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _item.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: t.titleLarge,
+                      ),
+                      if (_item.subtitle.isNotEmpty)
+                        Text(
+                          _item.subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: t.bodySmall?.copyWith(
+                            color: VistaColors.textSecondary,
                           ),
-                          if (_item.subtitle.isNotEmpty)
-                            Text(
-                              _item.subtitle,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: t.bodySmall?.copyWith(
-                                color: VistaColors.textSecondary,
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: VistaSpace.s8),
-                    VistaIconButton(
-                      icon: Icons.subtitles_outlined,
-                      tooltip: 'Audio e sottotitoli',
-                      onPressed: _openTracks,
-                    ),
-                    if (_hasNext) ...[
-                      const SizedBox(width: VistaSpace.s8),
-                      VistaIconButton(
-                        icon: Icons.skip_next_rounded,
-                        tooltip: 'Episodio successivo',
-                        onPressed: () => _openAt(_index + 1),
-                      ),
-                    ],
-                  ],
-                ),
-                const SizedBox(height: VistaSpace.s12),
-                ValueListenableBuilder<int>(
-                  valueListenable: _tick,
-                  builder: (_, _, _) {
-                    final total = _duration.inMilliseconds;
-                    final progress = total == 0
-                        ? 0.0
-                        : _position.inMilliseconds / total;
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _SeekBar(progress: progress, onSeek: _seekToFraction),
-                        const SizedBox(height: VistaSpace.s8),
-                        Row(
-                          children: [
-                            Text(_fmt(_position), style: t.bodySmall),
-                            const Spacer(),
-                            if (wide)
-                              Text(
-                                '◀ ▶ 10 s · OK pausa · ▼ audio e sottotitoli',
-                                style: t.bodySmall?.copyWith(
-                                  color: VistaColors.textSecondary,
-                                ),
-                              ),
-                            const Spacer(),
-                            Text(
-                              _duration == Duration.zero
-                                  ? '--:--'
-                                  : _fmt(_duration),
-                              style: t.bodySmall,
-                            ),
-                          ],
                         ),
-                      ],
-                    );
-                  },
+                    ],
+                  ),
                 ),
+                const SizedBox(width: VistaSpace.s8),
+                VistaIconButton(
+                  icon: VistaIcons.subtitles,
+                  tooltip: 'Audio e sottotitoli',
+                  onPressed: _openTracks,
+                ),
+                if (_hasNext) ...[
+                  const SizedBox(width: VistaSpace.s8),
+                  VistaIconButton(
+                    icon: VistaIcons.skipNext,
+                    tooltip: 'Episodio successivo',
+                    onPressed: () => _openAt(_index + 1),
+                  ),
+                ],
               ],
             ),
-          ),
+            const SizedBox(height: VistaSpace.s4),
+            ValueListenableBuilder<int>(
+              valueListenable: _tick,
+              builder: (_, _, _) {
+                final total = _duration.inMilliseconds;
+                final progress = total == 0
+                    ? 0.0
+                    : _position.inMilliseconds / total;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    VistaSeekBar(
+                      progress: progress,
+                      playing: _playing && !_buffering && _overlay,
+                      onSeek: _seekToFraction,
+                    ),
+                    Row(
+                      children: [
+                        Text(_fmt(_position), style: t.bodySmall),
+                        const Spacer(),
+                        if (wide && layout.width >= VistaSize.mediumMinWidth)
+                          Text.rich(
+                            TextSpan(
+                              children: [
+                                // Icone: ◀ e ▶ come testo diventano emoji.
+                                _key(VistaIcons.chevronLeft),
+                                _key(VistaIcons.chevronRight),
+                                const TextSpan(text: ' 10 s · OK pausa · '),
+                                _key(VistaIcons.expandMore),
+                                const TextSpan(text: ' audio e sottotitoli'),
+                              ],
+                            ),
+                            semanticsLabel:
+                                'Sinistra e destra 10 secondi, OK pausa, '
+                                'giù audio e sottotitoli',
+                            style: t.bodySmall?.copyWith(
+                              color: VistaColors.textSecondary,
+                            ),
+                          ),
+                        const Spacer(),
+                        Text(
+                          _duration == Duration.zero
+                              ? '--:--'
+                              : _fmt(_duration),
+                          style: t.bodySmall,
+                        ),
+                      ],
+                    ),
+                  ],
+                );
+              },
+            ),
+          ],
         ),
       ),
     );
   }
+
+  static WidgetSpan _key(IconData icon) => WidgetSpan(
+    alignment: PlaceholderAlignment.middle,
+    child: Icon(
+      icon,
+      size: VistaSize.iconSmall,
+      color: VistaColors.textSecondary,
+    ),
+  );
 
   static String _fmt(Duration d) {
     String two(int n) => n.toString().padLeft(2, '0');
@@ -799,30 +859,5 @@ class _VodPlayerScreenState extends State<VodPlayerScreen> {
     final m = d.inMinutes.remainder(60);
     final s = d.inSeconds.remainder(60);
     return h > 0 ? '$h:${two(m)}:${two(s)}' : '${two(m)}:${two(s)}';
-  }
-}
-
-/// Barra di avanzamento: si tocca o si trascina per saltare.
-class _SeekBar extends StatelessWidget {
-  const _SeekBar({required this.progress, required this.onSeek});
-  final double progress;
-  final ValueChanged<double> onSeek;
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, c) {
-        void seek(double dx) => onSeek(dx / c.maxWidth);
-        return GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapUp: (d) => seek(d.localPosition.dx),
-          onHorizontalDragUpdate: (d) => seek(d.localPosition.dx),
-          child: SizedBox(
-            height: VistaSize.seekTouch,
-            child: Center(child: VistaProgressBar(progress)),
-          ),
-        );
-      },
-    );
   }
 }

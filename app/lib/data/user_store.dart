@@ -126,6 +126,7 @@ class UserStore extends ChangeNotifier {
   String _release = '';
   String _announcedRelease = '';
   DateTime? _releaseCheckedAt;
+  String? _lastVersion;
   Timer? _saveTimer;
 
   /// Lingua da scegliere quando un video ha più tracce audio o sottotitoli.
@@ -160,6 +161,15 @@ class UserStore extends ChangeNotifier {
     _changed();
   }
 
+  /// La versione di Vista dell'ultimo avvio: `null` se è il primo, vuota se i
+  /// dati sono di una che non la salvava (fino alla 2.8).
+  String? get lastVersion => _lastVersion;
+
+  void setLastVersion(String version) {
+    _lastVersion = version;
+    _changed();
+  }
+
   /// Formato dell'immagine nei player (vale per tutti i canali e i titoli).
   PictureFormat get picture => _picture;
 
@@ -168,9 +178,6 @@ class UserStore extends ChangeNotifier {
     _picture = p;
     _changed();
   }
-
-  /// Promemoria dei programmi, il più vicino per primo.
-  List<Reminder> get reminders => List.unmodifiable(_reminders);
 
   bool hasReminder(String channelKey, DateTime start) =>
       _reminders.any((r) => r.channelKey == channelKey && r.start == start);
@@ -210,6 +217,25 @@ class UserStore extends ChangeNotifier {
 
   void setSoftwareDecode(String channelKey, bool on) {
     on ? _softwareDecode.add(channelKey) : _softwareDecode.remove(channelKey);
+    _changed();
+  }
+
+  bool _nativePlayer = true;
+  bool _matchFrameRate = true;
+
+  bool get nativePlayer => _nativePlayer;
+
+  void setNativePlayer(bool on) {
+    if (on == _nativePlayer) return;
+    _nativePlayer = on;
+    _changed();
+  }
+
+  bool get matchFrameRate => _matchFrameRate;
+
+  void setMatchFrameRate(bool on) {
+    if (on == _matchFrameRate) return;
+    _matchFrameRate = on;
     _changed();
   }
 
@@ -265,6 +291,11 @@ class UserStore extends ChangeNotifier {
 
   WatchProgress? progressOf(String key) => _progress[key];
 
+  Iterable<String> get resumable => [
+    for (final e in _progress.entries)
+      if (e.value.resumable) e.key,
+  ];
+
   /// Da riprendere, il più recente per primo; per le serie solo l'ultimo
   /// episodio guardato, o il successivo se è finito. Le registrazioni si
   /// riprendono dal loro elenco.
@@ -315,18 +346,23 @@ class UserStore extends ChangeNotifier {
       'startLast': _startOnLastChannel,
       'autoRefresh': _autoRefresh.name,
       'swdec': _softwareDecode.toList(),
+      'tvNative': _nativePlayer,
+      'tvRate': _matchFrameRate,
       'audioLang': _audioLanguage.name,
       'subLang': _subtitleLanguage.name,
       'release': _release,
       'releaseSeen': _announcedRelease,
       'releaseAt': _releaseCheckedAt?.millisecondsSinceEpoch,
+      'version': _lastVersion,
     },
     'reminders': [for (final r in _reminders) r.toJson()],
   };
 
   /// Sostituisce tutti i dati con quelli di un backup e li salva.
   Future<void> restore(Map<String, dynamic> j) async {
+    final version = _lastVersion;
     _read(j);
+    _lastVersion = version;
     notifyListeners();
     await flush();
   }
@@ -382,6 +418,7 @@ class UserStore extends ChangeNotifier {
           final int ms => DateTime.fromMillisecondsSinceEpoch(ms),
           _ => null,
         };
+        _lastVersion = prefs['version'] as String? ?? '';
         _reminders
           ..clear()
           ..addAll([
@@ -392,6 +429,8 @@ class UserStore extends ChangeNotifier {
                     const Duration(minutes: 10))
                   r,
           ]);
+        _nativePlayer = prefs['tvNative'] != false;
+        _matchFrameRate = prefs['tvRate'] != false;
         _softwareDecode
           ..clear()
           ..addAll([

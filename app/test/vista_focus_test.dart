@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -201,6 +201,26 @@ void main() {
     await tester.pumpAndSettle();
     expect(_focusedKey(), 'r0-i49');
     _expectRingInside(tester, _ringRect(tester));
+  });
+
+  testWidgets('a fine e a inizio riga il fuoco non salta in un\'altra', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_page(rows: 3, count: 12));
+    await tester.pumpAndSettle();
+    // La seconda riga resta scorsa a metà: ha card fuori schermo ai due lati.
+    await _hold(tester, LogicalKeyboardKey.arrowDown, 1);
+    await _hold(tester, LogicalKeyboardKey.arrowRight, 4);
+    await tester.pumpAndSettle();
+    await _hold(tester, LogicalKeyboardKey.arrowUp, 1);
+    await tester.pumpAndSettle();
+    expect(_focusedKey(), 'r0-i0');
+    await _hold(tester, LogicalKeyboardKey.arrowLeft, 3);
+    await tester.pumpAndSettle();
+    expect(_focusedKey(), 'r0-i0');
+    await _hold(tester, LogicalKeyboardKey.arrowRight, 30);
+    await tester.pumpAndSettle();
+    expect(_focusedKey(), 'r0-i11');
   });
 
   testWidgets('giù e su tenuti premuti 5 s: a fine corsa tutto a riposo', (

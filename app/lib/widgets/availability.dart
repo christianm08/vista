@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../screens/shell.dart' show showToast;
 
@@ -102,7 +102,7 @@ class AvailabilitySection extends StatelessWidget {
             if (iptv case final i?)
               _OfferChip(
                 leading: Icon(
-                  Icons.playlist_play_rounded,
+                  VistaIcons.playlistPlay,
                   size: VistaSize.iconSmall,
                   color: colors.onTonal,
                 ),
@@ -137,7 +137,7 @@ class AvailabilitySection extends StatelessWidget {
             if (availability.link.isNotEmpty)
               VistaChip(
                 label: 'Tutte le opzioni',
-                icon: Icons.open_in_new_rounded,
+                icon: VistaIcons.openInNew,
                 selected: false,
                 onSelected: () => openLink(availability.link),
               ),

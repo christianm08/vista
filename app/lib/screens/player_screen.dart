@@ -1,11 +1,11 @@
 import 'dart:async';
 
-import 'shell.dart' show showToast;
+import 'shell.dart' show EmptyState, showToast;
 
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:vista_resolver/vista_resolver.dart';
@@ -22,10 +22,13 @@ import '../player/live_options.dart';
 import '../player/live_recording.dart';
 import '../player/options_panel.dart';
 import '../player/platform_player.dart';
+import '../player/player_stats.dart';
+import '../player/sleep_timer.dart';
 import '../player/stream_picker.dart';
 import '../player/video.dart';
 import 'multiview_screen.dart';
 import '../widgets/player_chrome.dart';
+import '../widgets/vista_controls.dart';
 import '../theme.dart';
 
 /// Riproduzione dal vivo a schermo intero con cambio flusso automatico.
@@ -60,12 +63,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
   /// Nuovi tentativi sullo stesso flusso prima di passare al successivo.
   static const _maxRetries = 2;
 
-  final _player = Player(
+  late final _player = vistaPlayer(
+    AppScope.of(context).user,
+    live: true,
     configuration: const PlayerConfiguration(
       logLevel: kDebugMode ? MPVLogLevel.warn : MPVLogLevel.error,
     ),
   );
-  late final _video = vistaVideoController(_player);
+  bool _stats = false;
   final _subs = <StreamSubscription<dynamic>>[];
   final _rootFocus = FocusNode(debugLabel: 'player');
   final _listFocus = FocusNode(debugLabel: 'canale corrente nell\'elenco');
@@ -73,6 +78,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   /// Primo pulsante della barra (preferiti): Giù col telecomando ci arriva.
   final _firstChip = FocusNode(debugLabel: 'primo pulsante della barra');
+  final _retryFocus = FocusNode(debugLabel: 'riprova');
   bool _chipsFocused = false;
 
   /// Canali fra cui si fa zapping: quelli da cui si è partiti, oppure tutti
@@ -89,7 +95,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
   bool _banner = true;
   bool _list = false;
   bool _playing = false;
-  String? _message;
+
+  /// Nessun flusso funziona: titolo e spiegazione. Al posto della barra.
+  (String, String)? _message;
   int? _height;
   int? _userSeen;
   DateTime _now = DateTime.now();
@@ -258,6 +266,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _rootFocus.dispose();
     _listFocus.dispose();
     _firstChip.dispose();
+    _retryFocus.dispose();
     _listScroll.dispose();
     super.dispose();
   }
@@ -356,6 +365,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   void _open() {
     _retryTimer?.cancel();
+    if (_retryFocus.hasFocus) _rootFocus.requestFocus();
     setState(() {
       _message = null;
       _height = null;
@@ -409,11 +419,23 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _open();
     } else {
       _player.stop();
-      setState(
-        () => _message = _picker.auto
-            ? 'Nessun flusso di ${_channel.name} funziona in questo momento.'
-            : 'Questo flusso non funziona ($why). Prova "Auto" o un altro flusso.',
-      );
+      _bannerTimer?.cancel();
+      setState(() {
+        _banner = false;
+        _message = _picker.auto
+            ? (
+                '${_channel.name} non risponde',
+                _picker.streams.length > 1
+                    ? 'Nessuno dei suoi flussi funziona in questo momento.'
+                    : 'Il canale non funziona in questo momento.',
+              )
+            : (
+                'Questo flusso non funziona',
+                'Motivo: $why. Scegli "Automatico" o un altro flusso.',
+              );
+      });
+      // Dall'elenco o dal menu ci arriva quando si chiudono.
+      if (!_list && !_options) _focusRoot();
     }
   }
 
@@ -452,6 +474,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   // --- pannelli ----------------------------------------------------------------
 
   void _showBanner() {
+    if (_message != null) return;
     setState(() {
       _banner = true;
       _now = DateTime.now();
@@ -463,7 +486,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         _showBanner();
         return;
       }
-      if (mounted && _message == null) {
+      if (mounted) {
         setState(() => _banner = false);
         if (!_list) _focusRoot();
       }
@@ -503,7 +526,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
   /// (es. la barra che si nasconde) non devono rubarlo al Multiview.
   void _focusRoot() {
     if (!mounted) return;
-    if (ModalRoute.of(context)?.isCurrent ?? true) _rootFocus.requestFocus();
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    _rootFocus.requestFocus();
+    // Col messaggio d'errore il fuoco va a "Riprova", appena compare.
+    if (_message == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _message != null && _rootFocus.hasPrimaryFocus) {
+        _retryFocus.requestFocus();
+      }
+    });
   }
 
   void _closeList() {
@@ -576,13 +607,25 @@ class _PlayerScreenState extends State<PlayerScreen> {
       () => Navigator.of(context).push<Channel>(
         MaterialPageRoute(
           builder: (_) =>
-              MultiviewScreen(channels: _channels, initial: [_channel]),
+              MultiviewScreen(channels: _allChannels, initial: [_channel]),
         ),
       ),
     );
     if (!mounted) return;
-    final i = picked == null ? -1 : _channels.indexOf(picked);
-    _tuneChannel(i >= 0 ? i : _channelIndex);
+    var i = _channelIndex;
+    if (picked != null) {
+      i = _channels.indexWhere((c) => c.key == picked.key);
+      if (i < 0) {
+        final all = _allChannels;
+        i = all.indexWhere((c) => c.key == picked.key);
+        if (i < 0) {
+          i = _channelIndex;
+        } else {
+          _channels = all;
+        }
+      }
+    }
+    _tuneChannel(i);
     Future.delayed(VistaMotion.sharedElement, _focusRoot);
   }
 
@@ -607,6 +650,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     onPrevious: _goPrevious,
     onMultiview: _openMultiview,
     onToggleFavorite: _toggleFavorite,
+    onStats: () => setState(() => _stats = !_stats),
+    sleep: SleepTimer.option(context, onClose: _closeOptions),
   );
 
   // --- tasti -------------------------------------------------------------------
@@ -663,6 +708,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
       if (k == LogicalKeyboardKey.arrowLeft ||
           k == LogicalKeyboardKey.arrowRight ||
           k == LogicalKeyboardKey.info) {
+        // Col messaggio d'errore si va da un suo pulsante all'altro.
+        if (_message != null) return KeyEventResult.ignored;
         _showBanner();
         return KeyEventResult.handled;
       }
@@ -709,7 +756,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   Widget _page(BuildContext context) {
     return PopScope(
-      canPop: !_list && !_options && (!_banner || _message != null),
+      canPop: !_list && !_options && !_banner,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return _exitVideo();
         if (_options) {
@@ -746,15 +793,41 @@ class _PlayerScreenState extends State<PlayerScreen> {
               // Nel riquadro PiP o nella finestra mini: solo il video (un
               // doppio clic sulla finestra mini torna alla finestra normale).
               builder: (context, pip, stack) => pip
-                  ? PipView(video: formattedVideo(_video, _user.picture))
+                  ? PipView(
+                      video: VistaVideo(player: _player, format: _user.picture),
+                    )
                   : stack!,
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  formattedVideo(_video, _user.picture),
+                  VistaVideo(player: _player, format: _user.picture),
+                  if (_stats) PlayerStats(player: _player),
                   if (!_playing && _message == null)
-                    const Center(child: CircularProgressIndicator()),
-                  if (_message != null) _buildMessage(),
+                    PlayerLoading(raised: _banner),
+                  if (_message case (final title, final message))
+                    // In un gruppo suo: le frecce vanno da un pulsante all'altro
+                    // e non sul player, che è grande quanto lo schermo.
+                    FocusScope(
+                      child: EmptyState.error(
+                        title: title,
+                        message: message,
+                        focusNode: _retryFocus,
+                        onAction: () => _tuneChannel(_channelIndex),
+                        others: [
+                          if (_picker.streams.length > 1)
+                            VistaButton.tonal(
+                              label: 'Altri flussi',
+                              icon: VistaIcons.tune,
+                              onPressed: _openOptions,
+                            ),
+                          VistaButton.tonal(
+                            label: 'Altri canali',
+                            icon: VistaIcons.liveTv,
+                            onPressed: _openList,
+                          ),
+                        ],
+                      ),
+                    ),
                   if (!_number.isEmpty)
                     TypedChannelNumber(
                       typed: _number.typed,
@@ -771,50 +844,57 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       ),
                     ),
                   AnimatedOpacity(
-                    opacity: _banner ? 1 : 0,
+                    // Col messaggio restano solo Indietro e schermo intero.
+                    opacity: _banner || _message != null ? 1 : 0,
                     duration: MediaQuery.disableAnimationsOf(context)
                         ? VistaMotion.reducedFade
                         : VistaMotion.overlayFade,
-                    child: IgnorePointer(
-                      ignoring: !_banner,
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          LiveBanner(
-                            channel: _channel,
-                            guide: _guide.value,
-                            now: _now,
-                            picker: _picker,
-                            height: _height,
-                            favorite: _favorite,
-                            previous: _previous,
-                            firstChip: _firstChip,
-                            onChipsFocused: (v) => _chipsFocused = v,
-                            onLeaveChips: () {
-                              _rootFocus.requestFocus();
-                              _showBanner();
-                            },
-                            onToggleFavorite: () {
-                              _toggleFavorite();
-                              _showBanner();
-                            },
-                            onOptions: _openOptions,
-                            onMultiview: _openMultiview,
-                            onPrevious: _goPrevious,
-                            onAutoStream: () => _pickStream(_picker.reset),
-                            onPickStream: (i) =>
-                                _pickStream(() => _picker.select(i)),
-                          ),
-                          if (!Device.isTv)
+                    // Nascosta non si tocca e non prende il fuoco: dall'elenco
+                    // dei canali le frecce finivano sui suoi pulsanti.
+                    child: ExcludeFocus(
+                      excluding: !_banner && _message == null,
+                      child: IgnorePointer(
+                        ignoring: !_banner && _message == null,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            if (_message == null)
+                              LiveBanner(
+                                channel: _channel,
+                                guide: _guide.value,
+                                now: _now,
+                                picker: _picker,
+                                height: _height,
+                                favorite: _favorite,
+                                previous: _previous,
+                                firstChip: _firstChip,
+                                onChipsFocused: (v) => _chipsFocused = v,
+                                onLeaveChips: () {
+                                  _rootFocus.requestFocus();
+                                  _showBanner();
+                                },
+                                onToggleFavorite: () {
+                                  _toggleFavorite();
+                                  _showBanner();
+                                },
+                                onOptions: _openOptions,
+                                onMultiview: _openMultiview,
+                                onPrevious: _goPrevious,
+                                onAutoStream: () => _pickStream(_picker.reset),
+                                onPickStream: (i) =>
+                                    _pickStream(() => _picker.select(i)),
+                              ),
+                            if (!Device.isTv)
+                              const Align(
+                                alignment: Alignment.topLeft,
+                                child: PlayerBackButton(),
+                              ),
                             const Align(
-                              alignment: Alignment.topLeft,
-                              child: PlayerBackButton(),
+                              alignment: Alignment.topRight,
+                              child: FullScreenButton(),
                             ),
-                          const Align(
-                            alignment: Alignment.topRight,
-                            child: FullScreenButton(),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -854,7 +934,4 @@ class _PlayerScreenState extends State<PlayerScreen> {
       ),
     );
   }
-
-  Widget _buildMessage() =>
-      PlayerMessage(_message!, onRetry: () => _tuneChannel(_channelIndex));
 }

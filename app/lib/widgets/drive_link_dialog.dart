@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../data/drive_backup.dart';
@@ -69,7 +69,7 @@ class _DriveLinkDialogState extends State<DriveLinkDialog> {
             if (_error.isNotEmpty)
               Text(_error)
             else if (code == null)
-              const Center(child: CircularProgressIndicator())
+              const Center(child: VistaSpinner())
             else ...[
               Text('Dal telefono o dal PC apri', style: secondary),
               const SizedBox(height: VistaSpace.s4),

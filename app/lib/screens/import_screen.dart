@@ -1,5 +1,5 @@
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
 import '../app_scope.dart';
@@ -8,9 +8,18 @@ import '../theme.dart';
 import '../widgets/tv_text_field.dart';
 import '../widgets/vista_controls.dart';
 import '../widgets/vista_focus.dart';
+import '../widgets/vista_list.dart';
+import '../widgets/vista_mark.dart';
+import '../widgets/vista_page.dart';
 import 'shell.dart' show VistaLoading;
 
-enum _Mode { m3u, xtream }
+enum _Mode {
+  m3u('Lista M3U'),
+  xtream('Xtream');
+
+  const _Mode(this.label);
+  final String label;
+}
 
 /// Primo avvio: l'utente porta la propria fonte, una lista M3U (indirizzo o
 /// file) oppure un account Xtream. La fonte caricata arriva alla home da
@@ -40,6 +49,7 @@ class _ImportScreenState extends State<ImportScreen> {
   final _pass = TextEditingController();
   final _agent = TextEditingController();
   _Mode _mode = _Mode.m3u;
+  bool _advanced = false;
   String? _busy; // testo dell'operazione in corso
   late String? _error = widget.initialError;
 
@@ -112,128 +122,148 @@ class _ImportScreenState extends State<ImportScreen> {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
+    final layout = VistaLayout.of(context);
     final busy = _busy != null;
-    final hint = t.bodySmall?.copyWith(color: VistaColors.textSecondary);
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(VistaSpace.s24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: VistaSize.formWidth),
-              child: VistaPanel(
-                radius: VistaRadius.panel,
-                padding: const EdgeInsets.all(VistaSpace.s32),
-                child: FocusTraversalGroup(
-                  policy: VistaTraversalPolicy(),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+    final secondary = t.bodyMedium?.copyWith(color: VistaColors.textSecondary);
+    final form = FocusTraversalGroup(
+      policy: VistaTraversalPolicy(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (widget.adding)
+            const VistaPageHeader(
+              'Aggiungi una fonte',
+              subtitle:
+                  'I canali presenti in più fonti diventano uno solo: se una '
+                  'si blocca, il player usa l\'altra.',
+            )
+          else ...[
+            Row(
+              children: [
+                const VistaMark(size: VistaSize.railMark),
+                const SizedBox(width: VistaSpace.s12),
+                Text('Vista', style: t.titleLarge),
+              ],
+            ),
+            const SizedBox(height: VistaSpace.s24),
+            Text('Aggiungi la tua fonte', style: t.headlineMedium),
+            const SizedBox(height: VistaSpace.s8),
+            Text(
+              'Vista è un player: non include canali né liste. Usa solo '
+              'fonti che hai il diritto di guardare, come i canali in '
+              'chiaro.',
+              style: secondary,
+            ),
+          ],
+          const SizedBox(height: VistaSpace.s24),
+          VistaPanel(
+            radius: VistaRadius.panel,
+            padding: EdgeInsets.all(
+              layout.compact ? VistaSpace.s16 : VistaSpace.s24,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                VistaButtonGroup(
+                  values: _Mode.values,
+                  selected: _mode,
+                  label: (m) => m.label,
+                  expand: true,
+                  autofocus: true,
+                  onSelected: (m) => setState(() {
+                    _mode = m;
+                    _error = null;
+                  }),
+                ),
+                const SizedBox(height: VistaSpace.s16),
+                ...switch (_mode) {
+                  _Mode.m3u => _m3uFields(busy),
+                  _Mode.xtream => _xtreamFields(busy),
+                },
+                const SizedBox(height: VistaSpace.s8),
+                VistaListTile(
+                  icon: VistaIcons.tune,
+                  title: 'Opzioni avanzate',
+                  trailing: AnimatedRotation(
+                    turns: _advanced ? 0.5 : 0,
+                    duration: VistaMotion.focusRingFade,
+                    child: const Icon(
+                      VistaIcons.expandMore,
+                      color: VistaColors.textSecondary,
+                    ),
+                  ),
+                  onTap: () => setState(() => _advanced = !_advanced),
+                ),
+                if (_advanced) ...[
+                  const SizedBox(height: VistaSpace.s8),
+                  TvTextField(
+                    controller: _agent,
+                    enabled: !busy,
+                    hint: 'User-agent',
+                  ),
+                  const SizedBox(height: VistaSpace.s8),
+                  Text(
+                    'Lascialo vuoto, a meno che il fornitore non ne chieda '
+                    'uno preciso.',
+                    style: t.bodySmall?.copyWith(
+                      color: VistaColors.textSecondary,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: VistaSpace.s16),
+                if (_error != null) ...[
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (widget.adding)
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: VistaButton.tonal(
-                            label: 'Indietro',
-                            icon: Icons.arrow_back_rounded,
-                            onPressed: () => Navigator.of(context).maybePop(),
+                      const Icon(
+                        VistaIcons.error,
+                        size: VistaSize.iconSmall,
+                        color: VistaColors.error,
+                      ),
+                      const SizedBox(width: VistaSpace.s8),
+                      Expanded(
+                        child: Text(
+                          _error!,
+                          style: t.bodyMedium?.copyWith(
+                            color: VistaColors.error,
                           ),
                         ),
-                      if (widget.adding) const SizedBox(height: VistaSpace.s16),
-                      Text('Vista', style: t.displaySmall),
-                      const SizedBox(height: VistaSpace.s8),
-                      Text(
-                        widget.adding
-                            ? 'Aggiungi un\'altra fonte'
-                            : 'Aggiungi la tua fonte',
-                        style: t.titleLarge,
                       ),
-                      const SizedBox(height: VistaSpace.s12),
-                      Text(
-                        'Vista è un player: non include canali né liste. '
-                        'Usa solo fonti che hai il diritto di guardare, '
-                        'come i canali in chiaro.',
-                        style: t.bodyMedium?.copyWith(
-                          color: VistaColors.textSecondary,
-                        ),
-                      ),
-                      const SizedBox(height: VistaSpace.s24),
-                      Wrap(
-                        spacing: VistaSpace.s8,
-                        runSpacing: VistaSpace.s8,
-                        children: [
-                          _modeChip('Lista M3U', _Mode.m3u, autofocus: true),
-                          _modeChip('Xtream', _Mode.xtream),
-                        ],
-                      ),
-                      const SizedBox(height: VistaSpace.s16),
-                      if (_mode == _Mode.m3u)
-                        ..._m3uForm(busy)
-                      else
-                        ..._xtreamForm(busy),
-                      const SizedBox(height: VistaSpace.s16),
-                      TvTextField(
-                        controller: _agent,
-                        enabled: !busy,
-                        hint: 'User-agent (facoltativo)',
-                      ),
-                      const SizedBox(height: VistaSpace.s8),
-                      Text(
-                        widget.adding
-                            ? 'I canali presenti in più fonti diventano uno '
-                                  'solo: se una si blocca, il player usa l\'altra.'
-                            : 'Lascialo vuoto, a meno che il fornitore non ne '
-                                  'chieda uno preciso.',
-                        style: hint,
-                      ),
-                      if (busy) ...[
-                        const SizedBox(height: VistaSpace.s24),
-                        VistaLoading(label: _busy!),
-                      ],
-                      if (_error != null) ...[
-                        const SizedBox(height: VistaSpace.s16),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Icon(
-                              Icons.error_outline_rounded,
-                              size: VistaSize.iconSmall,
-                              color: VistaColors.error,
-                            ),
-                            const SizedBox(width: VistaSpace.s8),
-                            Expanded(
-                              child: Text(
-                                _error!,
-                                style: t.bodyMedium?.copyWith(
-                                  color: VistaColors.error,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
                     ],
                   ),
-                ),
-              ),
+                  const SizedBox(height: VistaSpace.s16),
+                ],
+                if (busy)
+                  VistaLoading(label: _busy!)
+                else if (_mode == _Mode.m3u) ...[
+                  VistaButton.primary(
+                    label: 'Carica da indirizzo',
+                    onPressed: _fromUrl,
+                  ),
+                  const SizedBox(height: VistaSpace.s8),
+                  VistaButton.tonal(
+                    label: 'Scegli un file .m3u',
+                    icon: VistaIcons.folderOpen,
+                    onPressed: _fromFile,
+                  ),
+                ] else
+                  VistaButton.primary(label: 'Accedi', onPressed: _login),
+              ],
             ),
           ),
-        ),
+        ],
+      ),
+    );
+    return VistaPage(
+      maxWidth: VistaSize.formWidth,
+      builder: (context, page) => Align(
+        alignment: widget.adding ? Alignment.topCenter : Alignment.center,
+        child: SingleChildScrollView(padding: page, child: form),
       ),
     );
   }
 
-  Widget _modeChip(String label, _Mode mode, {bool autofocus = false}) =>
-      VistaChip(
-        label: label,
-        autofocus: autofocus,
-        selected: _mode == mode,
-        onSelected: () => setState(() {
-          _mode = mode;
-          _error = null;
-        }),
-      );
-
-  List<Widget> _m3uForm(bool busy) => [
+  List<Widget> _m3uFields(bool busy) => [
     TvTextField(
       controller: _url,
       enabled: !busy,
@@ -242,20 +272,9 @@ class _ImportScreenState extends State<ImportScreen> {
       textInputAction: TextInputAction.go,
       onSubmitted: (_) => _fromUrl(),
     ),
-    const SizedBox(height: VistaSpace.s16),
-    VistaButton.primary(
-      label: 'Carica da indirizzo',
-      onPressed: busy ? null : _fromUrl,
-    ),
-    const SizedBox(height: VistaSpace.s8),
-    VistaButton.tonal(
-      label: 'Scegli un file .m3u',
-      icon: Icons.folder_open_rounded,
-      onPressed: busy ? null : _fromFile,
-    ),
   ];
 
-  List<Widget> _xtreamForm(bool busy) => [
+  List<Widget> _xtreamFields(bool busy) => [
     TvTextField(
       controller: _server,
       enabled: !busy,
@@ -287,7 +306,5 @@ class _ImportScreenState extends State<ImportScreen> {
       style: Theme.of(context).textTheme.bodySmall
           ?.copyWith(color: VistaColors.textSecondary),
     ),
-    const SizedBox(height: VistaSpace.s16),
-    VistaButton.primary(label: 'Accedi', onPressed: busy ? null : _login),
   ];
 }

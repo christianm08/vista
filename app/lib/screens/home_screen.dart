@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
 import '../app_scope.dart';
@@ -51,15 +51,12 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // Calcoli costosi sulle liste grandi, rifatti solo al cambio di catalogo.
   Catalog? _memoFor;
-  List<Movie>? _moviesFor;
-  List<Series>? _seriesFor;
   List<Movie> _recentMovies = const [];
   List<Series> _recentSeries = const [];
   List<(String, List<Movie>)> _movieGroups = const [];
   List<Channel> _channels = const [];
   Map<String, Channel> _channelsByKey = const {};
-  Map<String, Movie> _moviesById = const {};
-  Map<String, Series> _seriesById = const {};
+  VodIndex? _vod;
   bool _unlocked = true;
 
   @override
@@ -88,43 +85,14 @@ class _HomeScreenState extends State<HomeScreen> {
   void _memo(Catalog c) {
     if (identical(_memoFor, c)) return;
     _memoFor = c;
-    _channels = [
-      for (final ch in c.live.channels)
-        if (!ch.hidden) ch,
-    ];
-    _channelsByKey = {for (final ch in _channels) ch.key: ch};
-    if (identical(_moviesFor, c.movies) && identical(_seriesFor, c.series)) {
-      return;
-    }
-    _moviesFor = c.movies;
-    _seriesFor = c.series;
-    _moviesById = {for (final m in c.movies) m.id: m};
-    _seriesById = {for (final s in c.series) s.id: s};
-    // "Aggiunti di recente": per data se la fonte la dà, altrimenti gli
-    // ultimi della lista (i pannelli aggiungono in fondo).
-    final movies = c.movies.any((m) => m.added != null)
-        ? ([...c.movies]..sort(
-            (a, b) =>
-                (b.added ?? DateTime(0)).compareTo(a.added ?? DateTime(0)),
-          ))
-        : c.movies.reversed.toList();
-    _recentMovies = movies.take(24).toList();
-    final series = c.series.any((s) => s.added != null)
-        ? ([...c.series]..sort(
-            (a, b) =>
-                (b.added ?? DateTime(0)).compareTo(a.added ?? DateTime(0)),
-          ))
-        : c.series.reversed.toList();
-    _recentSeries = series.take(24).toList();
-    final byGroup = <String, List<Movie>>{};
-    for (final m in c.movies) {
-      (byGroup[m.group] ??= []).add(m);
-    }
-    final groups = byGroup.entries.where((e) => e.value.length >= 6).toList()
-      ..sort((a, b) => b.value.length.compareTo(a.value.length));
-    _movieGroups = [
-      for (final e in groups.take(4)) (e.key, e.value.take(24).toList()),
-    ];
+    final channels = ChannelIndex.of(c.live.channels);
+    _channels = channels.visible;
+    _channelsByKey = channels.visibleByKey;
+    final vod = VodIndex.of(c);
+    _vod = vod;
+    _recentMovies = vod.recentMovies;
+    _recentSeries = vod.recentSeries;
+    _movieGroups = vod.movieGroups;
   }
 
   /// Il fuoco arriva su un contenuto: l'anteprima lo segue quando si ferma
@@ -215,16 +183,14 @@ class _HomeScreenState extends State<HomeScreen> {
       for (final k in user.recentChannels)
         if (byKey[k] != null) byKey[k]!,
     ];
-    final moviesById = _moviesById;
-    final seriesById = _seriesById;
     final myList = <Object>[
       for (final k in user.favorites)
-        if (k.startsWith('mv:') && moviesById[k.substring(3)] != null)
-          moviesById[k.substring(3)]!
-        else if (k.startsWith('sr:') && seriesById[k.substring(3)] != null)
-          seriesById[k.substring(3)]!
-        else if (k.startsWith('tm:') && user.savedTitle(k) != null)
-          user.savedTitle(k)!,
+        ?switch (k) {
+          _ when k.startsWith('mv:') => _vod?.movieById(k.substring(3)),
+          _ when k.startsWith('sr:') => _vod?.seriesById(k.substring(3)),
+          _ when k.startsWith('tm:') => user.savedTitle(k),
+          _ => null,
+        },
     ];
     final all = app.library!.catalog;
     final resume = [
@@ -378,7 +344,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     if (rows.isEmpty) {
       return const EmptyState(
-        icon: Icons.inbox_outlined,
+        icon: VistaIcons.inbox,
         title: 'Ancora niente da mostrare',
         message: 'Apri TV in diretta, Film o Serie per iniziare.',
       );
@@ -460,14 +426,12 @@ class _HomeScreenState extends State<HomeScreen> {
 
   static String _rating(String list, TmdbTitle? t) => list.isNotEmpty
       ? '$list/10'
-      : (t != null && t.rating > 0
-            ? '${t.rating.toStringAsFixed(1).replaceAll('.', ',')}/10'
-            : '');
+      : (t != null && t.rating > 0 ? '${decimal(t.rating)}/10' : '');
 
   VistaPreviewData _resumePreview(WatchProgress p) {
-    final series = p.seriesId == null ? null : _seriesById[p.seriesId];
+    final series = _vod?.seriesById(p.seriesId);
     final movie = p.key.startsWith('mv:')
-        ? _moviesById[p.key.substring(3)]
+        ? _vod?.movieById(p.key.substring(3))
         : null;
     final left = p.isNext
         ? 'Prossimo episodio'
@@ -790,13 +754,13 @@ class _PhoneHero extends StatelessWidget {
         const VistaMark(size: VistaSize.railMark),
         const Spacer(),
         VistaIconButton(
-          icon: Icons.search_rounded,
+          icon: VistaIcons.search,
           tooltip: 'Cerca',
           onPressed: () => shell.go(Destination.search),
         ),
         const SizedBox(width: VistaSpace.s8),
         VistaIconButton(
-          icon: Icons.settings_rounded,
+          icon: VistaIcons.settings,
           tooltip: 'Impostazioni',
           onPressed: () => shell.go(Destination.settings),
         ),
@@ -879,7 +843,7 @@ class _PhoneHero extends StatelessWidget {
                     Expanded(
                       child: VistaButton.primary(
                         label: f.playLabel,
-                        icon: Icons.play_arrow_rounded,
+                        icon: VistaIcons.playArrow,
                         onPressed: f.onPlay,
                       ),
                     ),
@@ -887,9 +851,10 @@ class _PhoneHero extends StatelessWidget {
                       const SizedBox(width: VistaSpace.s12),
                       VistaButton.tonal(
                         label: 'Lista',
+                        selected: f.saved,
                         icon: f.saved
-                            ? Icons.bookmark_rounded
-                            : Icons.bookmark_add_rounded,
+                            ? VistaIcons.bookmark
+                            : VistaIcons.bookmarkAdd,
                         onPressed: f.onList,
                       ),
                     ],
@@ -911,8 +876,6 @@ void toggleMyList(BuildContext context, String key, String title) {
   showToast(
     context,
     user.isFavorite(key)
-        // ? '$title aggiunto alla tua lista'
-        // : '$title tolto dalla tua lista',
         ? '$title aggiunto alla mia lista'
         : '$title tolto dalla mia lista',
   );

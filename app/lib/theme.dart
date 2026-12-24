@@ -1,13 +1,16 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import 'data/image_cache.dart';
+import 'icons.dart';
 import 'tokens.dart';
 
+export 'icons.dart';
 export 'tokens.dart';
 
 /// Che dispositivo è: decide forma della navigazione e dimensioni.
@@ -17,8 +20,18 @@ abstract final class Device {
   /// Android TV / Google TV (telecomando, niente touch).
   static bool isTv = false;
 
-  static bool get isDesktop =>
-      !kIsWeb && (Platform.isWindows || Platform.isMacOS || Platform.isLinux);
+  static int memoryMb = 0;
+
+  static int get imageMemory =>
+      switch (memoryMb) {
+        0 => 192,
+        < 1300 => 40,
+        < 2300 => 64,
+        < 3400 => 96,
+        < 4600 => 128,
+        _ => 192,
+      } <<
+      20;
 
   /// Telefono Android: lato corto sotto i 600 dp (tablet e TV esclusi).
   static bool isPhoneSize(Size size) =>
@@ -30,6 +43,8 @@ abstract final class Device {
     if (kIsWeb || !Platform.isAndroid) return;
     try {
       isTv = await _channel.invokeMethod<bool>('isTv') ?? false;
+      final info = await _channel.invokeMapMethod<String, Object?>('hardware');
+      memoryMb = info?['memory'] as int? ?? 0;
     } on PlatformException {
       isTv = false;
     } on MissingPluginException {
@@ -40,12 +55,21 @@ abstract final class Device {
 
 /// Misure che dipendono da dispositivo e larghezza della finestra.
 class VistaLayout {
-  VistaLayout._(this.width, this.height);
+  VistaLayout._(this.width, this.height, this._textScaler, this._statusBar);
 
   factory VistaLayout.of(BuildContext context) {
     final s = MediaQuery.sizeOf(context);
-    return VistaLayout._(s.width, s.height);
+    return VistaLayout._(
+      s.width,
+      s.height,
+      MediaQuery.textScalerOf(context),
+      // Non cambia quando si apre la tastiera, a differenza di `padding`.
+      MediaQuery.viewPaddingOf(context).top,
+    );
   }
+
+  final TextScaler _textScaler;
+  final double _statusBar;
 
   final double width;
   final double height;
@@ -75,6 +99,21 @@ class VistaLayout {
 
   /// Margine laterale del contenuto.
   double get gutter => compact ? VistaSpace.s16 : VistaSpace.s32;
+
+  /// Dal bordo alto al titolo di una pagina: sotto la barra di stato sul
+  /// telefono, dentro l'area sicura sulla TV.
+  double get pageTop =>
+      compact ? _statusBar + VistaSpace.s8 : math.max(safe.top, VistaSpace.s32);
+
+  /// Margini di una pagina aperta sopra le sezioni, senza barra laterale
+  /// accanto. Con [maxWidth] il contenuto è una colonna al centro.
+  EdgeInsets page({double maxWidth = double.infinity}) {
+    final side = math.max(
+      compact ? VistaSpace.s16 : VistaSpace.s48,
+      (width - maxWidth) / 2,
+    );
+    return EdgeInsets.fromLTRB(side, pageTop, side, VistaSpace.s48);
+  }
 
   /// Spazio tra le card di una riga.
   double get rowSpacing => compact ? VistaSpace.s12 : VistaSpace.s16;
@@ -119,12 +158,16 @@ class VistaLayout {
 
   VistaTypeScale get type => compact ? VistaType.compact : VistaType.wide;
 
-  /// Altezza del testo sotto una card: titolo e metadati.
+  /// Altezza del testo sotto una card: titolo e metadati, alla grandezza
+  /// scelta nel sistema.
   double get cardTextHeight =>
       cardTextGap +
-      type.cardTitle.lineHeight +
+      _lineHeight(type.cardTitle) +
       VistaSpace.s4 +
-      type.meta.lineHeight;
+      _lineHeight(type.meta);
+
+  double _lineHeight(VistaTextSpec s) =>
+      (s.lineHeight * _textScaler.scale(s.size) / s.size).ceilToDouble();
 }
 
 /// Su TV l'interfaccia si disegna su una tela larga [width] punti, come una
@@ -180,34 +223,38 @@ class VistaScrollBehavior extends MaterialScrollBehavior {
 
 /// Titolo di una riga o sezione.
 class SectionTitle extends StatelessWidget {
-  const SectionTitle(this.text, {super.key, this.trailing});
+  const SectionTitle(this.text, {super.key});
   final String text;
-  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
-            text,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: t.titleLarge,
-          ),
-        ),
-        ?trailing,
-      ],
+    return Text(
+      text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: Theme.of(context).textTheme.titleLarge,
     );
   }
 }
 
 /// Metadati su una riga separati da "·" (anno · genere · durata).
 String metaLine(Iterable<String?> parts) =>
-    parts.where((p) => p != null && p.trim().isNotEmpty).join('  ·  ');
+    parts.where((p) => p != null && p.trim().isNotEmpty).join(metaSeparator);
+
+const metaSeparator = '  ·  ';
 
 String plural(int n, String one, String many) => n == 1 ? '1 $one' : '$n $many';
+
+/// Numero coi decimali all'italiana: "7,5".
+String decimal(num v, [int digits = 1]) =>
+    v.toStringAsFixed(digits).replaceAll('.', ',');
+
+/// Spazio occupato: "840 KB", "12,3 MB", "7,5 GB".
+String fileSize(int bytes) => switch (bytes / 1024) {
+  final kb when kb < 1024 => '${kb.round()} KB',
+  final kb when kb < 1024 * 1024 => '${decimal(kb / 1024)} MB',
+  final kb => '${decimal(kb / (1024 * 1024))} GB',
+};
 
 /// Durata leggibile: "1 h 45 min", "45 min".
 String formatDuration(Duration d) {
@@ -223,29 +270,21 @@ String formatDuration(Duration d) {
 /// Le immagini restano anche su disco ([CachedNetImage]): tornando su una
 /// schermata non si riscaricano. [placeholder] si vede durante il
 /// caricamento; [fallback] (se c'è) quando l'immagine manca o non si carica.
-/// [soft] le decodifica minuscole e le allarga: un "blur" che non costa niente
-/// alla scheda grafica.
 class NetImage extends StatelessWidget {
   const NetImage(
     this.url, {
     super.key,
-    this.fit = BoxFit.cover,
     this.alignment = Alignment.center,
     this.cacheWidth,
     this.placeholder,
     this.fallback,
-    this.opacity = 1,
-    this.soft = false,
   });
 
   final String url;
-  final BoxFit fit;
   final Alignment alignment;
   final int? cacheWidth;
   final Widget? placeholder;
   final Widget? fallback;
-  final double opacity;
-  final bool soft;
 
   @override
   Widget build(BuildContext context) {
@@ -257,15 +296,14 @@ class NetImage extends StatelessWidget {
     }
     return Image(
       image: ResizeImage.resizeIfNeeded(
-        soft ? 24 : cacheWidth,
+        cacheWidth,
         null,
-        CachedNetImage(url),
+        CachedNetImage.sized(url, cacheWidth),
       ),
-      fit: fit,
+      fit: BoxFit.cover,
       alignment: alignment,
       gaplessPlayback: true,
-      filterQuality: soft ? FilterQuality.medium : FilterQuality.low,
-      opacity: opacity == 1 ? null : AlwaysStoppedAnimation(opacity),
+      filterQuality: FilterQuality.low,
       errorBuilder: (_, _, _) => missing,
       frameBuilder: (_, child, frame, sync) =>
           sync || frame != null ? child : ph,
@@ -309,6 +347,18 @@ TextTheme vistaTextTheme(VistaTypeScale s) {
 }
 
 /// Tema per il formato wide (TV, PC, tablet) o telefono ([compact]).
+/// Bordo di un campo a fuoco: l'anello bianco per telecomando e tastiera; sul
+/// telefono, dove si vede già il cursore, un filo.
+BorderSide vistaFieldFocus({required bool compact}) => compact
+    ? const BorderSide(
+        color: VistaColors.textSecondary,
+        width: VistaFocus.fieldLine,
+      )
+    : const BorderSide(
+        color: VistaColors.focusRing,
+        width: VistaFocus.ringWidth,
+      );
+
 ThemeData buildVistaTheme({bool compact = false}) {
   final scale = compact ? VistaType.compact : VistaType.wide;
   final text = vistaTextTheme(scale);
@@ -321,8 +371,8 @@ ThemeData buildVistaTheme({bool compact = false}) {
     onPrimaryContainer: VistaColors.text,
     secondary: VistaColors.text,
     onSecondary: VistaColors.background,
-    secondaryContainer: VistaColors.surfaceHigh,
-    onSecondaryContainer: VistaColors.text,
+    secondaryContainer: VistaColors.selected,
+    onSecondaryContainer: VistaColors.onSelected,
     tertiary: VistaColors.text,
     onTertiary: VistaColors.background,
     error: VistaColors.error,
@@ -344,19 +394,6 @@ ThemeData buildVistaTheme({bool compact = false}) {
     scrim: VistaColors.background,
   );
 
-  // // Per i pulsanti Material usati ancora "nudi" dalle schermate non migrate:
-  // // anello bianco col fuoco, senza cambiare le misure. VistaButton lo spegne
-  // // e disegna il suo.
-  WidgetStateProperty<BorderSide?> focusSide([
-    BorderSide rest = BorderSide.none,
-  ]) => WidgetStateProperty.resolveWith(
-    (s) => s.contains(WidgetState.focused)
-        ? const BorderSide(
-            color: VistaColors.focusRing,
-            width: VistaFocus.ringWidth,
-          )
-        : rest,
-  );
   final overlay = WidgetStateProperty.resolveWith<Color?>(
     (s) => s.contains(WidgetState.pressed)
         ? VistaColors.pressOverlay
@@ -364,10 +401,9 @@ ThemeData buildVistaTheme({bool compact = false}) {
         ? VistaColors.hoverOverlay
         : VistaColors.transparent,
   );
-  const stadium = StadiumBorder();
-  const buttonPadding = EdgeInsets.symmetric(horizontal: VistaSpace.s24);
   final buttonSize = Size(VistaSize.minTouch, buttonHeight);
-  final chipRadius = BorderRadius.circular(VistaRadius.chip);
+  final itemRadius = BorderRadius.circular(VistaRadius.item);
+  final fieldRadius = BorderRadius.circular(VistaRadius.card);
 
   return ThemeData(
     brightness: Brightness.dark,
@@ -379,6 +415,8 @@ ThemeData buildVistaTheme({bool compact = false}) {
     iconTheme: const IconThemeData(
       color: VistaColors.text,
       size: VistaSize.icon,
+      weight: VistaSize.iconWeight,
+      opticalSize: VistaSize.icon,
     ),
     splashFactory: InkRipple.splashFactory,
     splashColor: VistaColors.pressOverlay,
@@ -400,8 +438,12 @@ ThemeData buildVistaTheme({bool compact = false}) {
       linearTrackColor: VistaColors.outline,
       circularTrackColor: VistaColors.transparent,
     ),
+    // Expressive: a pillola a riposo, più squadrato mentre lo si preme e
+    // quando è acceso. Forma, rientri e testo li dà la misura "medium".
     filledButtonTheme: FilledButtonThemeData(
+      variant: StyleVariant.material3Expressive,
       style: ButtonStyle(
+        sizeVariant: ButtonSizeVariant.medium,
         backgroundColor: WidgetStateProperty.resolveWith(
           (s) => s.contains(WidgetState.disabled)
               ? VistaColors.surfaceHigh
@@ -414,12 +456,6 @@ ThemeData buildVistaTheme({bool compact = false}) {
         ),
         overlayColor: overlay,
         minimumSize: WidgetStatePropertyAll(buttonSize),
-        padding: WidgetStatePropertyAll(buttonPadding),
-        shape: const WidgetStatePropertyAll(stadium),
-        side: focusSide(),
-        elevation: const WidgetStatePropertyAll(0),
-        textStyle: WidgetStatePropertyAll(text.titleMedium),
-        iconSize: const WidgetStatePropertyAll(VistaSize.icon),
       ),
     ),
     chipTheme: ChipThemeData(
@@ -431,7 +467,9 @@ ThemeData buildVistaTheme({bool compact = false}) {
         color: VistaColors.background,
       ),
       side: BorderSide.none,
-      shape: RoundedRectangleBorder(borderRadius: chipRadius),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(VistaRadius.chip),
+      ),
       showCheckmark: false,
       padding: const EdgeInsets.symmetric(horizontal: VistaSpace.s8),
       iconTheme: const IconThemeData(
@@ -444,13 +482,14 @@ ThemeData buildVistaTheme({bool compact = false}) {
       backgroundColor: VistaColors.surface,
       surfaceTintColor: VistaColors.transparent,
       elevation: 0,
-      indicatorColor: VistaColors.surfaceSelected,
-      indicatorShape: stadium,
+      indicatorColor: VistaColors.selected,
       iconTheme: WidgetStateProperty.resolveWith(
         (s) => IconThemeData(
           size: VistaSize.icon,
+          weight: VistaSize.iconWeight,
+          opticalSize: VistaSize.icon,
           color: s.contains(WidgetState.selected)
-              ? VistaColors.text
+              ? VistaColors.onSelected
               : VistaColors.textSecondary,
         ),
       ),
@@ -464,34 +503,38 @@ ThemeData buildVistaTheme({bool compact = false}) {
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: VistaColors.surface,
+      fillColor: VistaColors.surfaceSelected,
       hintStyle: text.bodyLarge?.copyWith(color: VistaColors.textSecondary),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(VistaRadius.card),
+        borderRadius: fieldRadius,
         borderSide: BorderSide.none,
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(VistaRadius.card),
+        borderRadius: fieldRadius,
         borderSide: BorderSide.none,
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(VistaRadius.card),
-        borderSide: const BorderSide(
-          color: VistaColors.focusRing,
-          width: VistaFocus.ringWidth,
-        ),
+        borderRadius: fieldRadius,
+        borderSide: vistaFieldFocus(compact: compact),
       ),
     ),
     listTileTheme: ListTileThemeData(
       textColor: VistaColors.text,
       iconColor: VistaColors.textSecondary,
-      selectedColor: VistaColors.text,
-      selectedTileColor: VistaColors.surfaceSelected,
-      shape: RoundedRectangleBorder(borderRadius: chipRadius),
+      selectedColor: VistaColors.onSelected,
+      selectedTileColor: VistaColors.selected,
+      shape: RoundedRectangleBorder(borderRadius: itemRadius),
       titleTextStyle: text.bodyLarge,
       subtitleTextStyle: text.bodySmall,
     ),
     switchTheme: SwitchThemeData(
+      // Si tocca tutta la riga: l'interruttore non la deve allargare.
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      thumbIcon: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected)
+            ? const Icon(VistaIcons.check, color: VistaColors.text)
+            : const Icon(VistaIcons.close, color: VistaColors.background),
+      ),
       thumbColor: WidgetStateProperty.resolveWith(
         (s) => s.contains(WidgetState.selected)
             ? VistaColors.background
@@ -502,7 +545,11 @@ ThemeData buildVistaTheme({bool compact = false}) {
             ? VistaColors.text
             : VistaColors.surfaceHigh,
       ),
-      trackOutlineColor: const WidgetStatePropertyAll(VistaColors.outline),
+      trackOutlineColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected)
+            ? VistaColors.transparent
+            : VistaColors.outline,
+      ),
     ),
     sliderTheme: const SliderThemeData(
       activeTrackColor: VistaColors.accent,
@@ -531,13 +578,13 @@ ThemeData buildVistaTheme({bool compact = false}) {
     popupMenuTheme: PopupMenuThemeData(
       color: VistaColors.surfaceHigh,
       surfaceTintColor: VistaColors.transparent,
-      shape: RoundedRectangleBorder(borderRadius: chipRadius),
+      shape: RoundedRectangleBorder(borderRadius: fieldRadius),
       textStyle: text.labelLarge,
     ),
     tooltipTheme: TooltipThemeData(
       decoration: BoxDecoration(
         color: VistaColors.surfaceHigh,
-        borderRadius: chipRadius,
+        borderRadius: itemRadius,
       ),
       textStyle: text.labelLarge,
     ),
@@ -545,7 +592,7 @@ ThemeData buildVistaTheme({bool compact = false}) {
       behavior: SnackBarBehavior.floating,
       backgroundColor: VistaColors.surfaceHigh,
       contentTextStyle: text.labelLarge,
-      shape: RoundedRectangleBorder(borderRadius: chipRadius),
+      shape: RoundedRectangleBorder(borderRadius: fieldRadius),
     ),
     scrollbarTheme: const ScrollbarThemeData(
       thumbColor: WidgetStatePropertyAll(VistaColors.outline),

@@ -1,6 +1,7 @@
 import 'dart:async';
+import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
@@ -16,23 +17,30 @@ enum VistaFocusKind {
   /// Pulsanti: scala 1,04, anello staccato, ombra.
   button,
 
-  /// Celle della guida, chip, voci di menu: niente scala né ombra; anello
-  /// vicino e superficie un gradino più chiara.
+  /// Celle della guida e chip: niente scala né ombra; anello vicino e
+  /// superficie un gradino più chiara.
   flat,
+
+  /// Voci di elenchi, menu e pannelli, a contatto fra loro: come [flat], ma
+  /// l'anello sta dentro la voce (fuori lo coprirebbe quella dopo).
+  item,
 }
 
 extension on VistaFocusKind {
   double get scale => switch (this) {
     VistaFocusKind.card => VistaFocus.cardScale,
     VistaFocusKind.button => VistaFocus.buttonScale,
-    VistaFocusKind.flat => 1.0,
+    VistaFocusKind.flat || VistaFocusKind.item => 1.0,
   };
 
-  double get gap => this == VistaFocusKind.flat
-      ? VistaFocus.ringGapTight
-      : VistaFocus.ringGap;
+  double get gap => switch (this) {
+    VistaFocusKind.card || VistaFocusKind.button => VistaFocus.ringGap,
+    VistaFocusKind.flat => VistaFocus.ringGapTight,
+    VistaFocusKind.item => VistaFocus.ringInside,
+  };
 
-  bool get shadow => this != VistaFocusKind.flat;
+  bool get shadow =>
+      this == VistaFocusKind.card || this == VistaFocusKind.button;
 }
 
 /// Regola di navigazione col telecomando: sposta solo il fuoco.
@@ -48,7 +56,32 @@ class VistaTraversalPolicy extends ReadingOrderTraversalPolicy {
   bool inDirection(FocusNode currentNode, TraversalDirection direction) {
     final scope = currentNode.nearestScope;
     if (scope != null) invalidateScopeData(scope);
+    if (scope != null && _atRowEnd(currentNode, scope, direction)) return false;
     return super.inDirection(currentNode, direction);
+  }
+
+  /// In fondo a una riga che scorre, destra e sinistra non portano altrove:
+  /// Flutter sceglierebbe una card fuori schermo di un'altra riga.
+  static bool _atRowEnd(
+    FocusNode node,
+    FocusScopeNode scope,
+    TraversalDirection direction,
+  ) {
+    final right = direction == TraversalDirection.right;
+    if (!right && direction != TraversalDirection.left) return false;
+    final context = node.context;
+    if (context == null ||
+        Scrollable.maybeOf(context)?.position.axis != Axis.horizontal) {
+      return false;
+    }
+    final from = node.rect;
+    return !scope.traversalDescendants.any((n) {
+      if (n == node) return false;
+      final r = n.rect;
+      return r.top < from.bottom &&
+          r.bottom > from.top &&
+          (right ? r.center.dx >= from.right : r.center.dx <= from.left);
+    });
   }
 
   static void _focusOnly(
@@ -121,11 +154,13 @@ SpringSimulation _spring(double from, double to, double velocity) =>
       snapToEnd: true,
     );
 
-/// Aspetto del fuoco: scala a molla, anello disegnato fuori dal box, ombra.
+/// Aspetto del fuoco: scala a molla, anello disegnato fuori dal box, ombra,
+/// e forma che cambia (Material 3 Expressive) quando la voce è a fuoco,
+/// premuta o scelta.
 ///
-/// Dipende da un solo stato, [active]. Ogni cambio riparte dal valore e dalla
+/// Dipende solo dallo stato attuale. Ogni cambio riparte dal valore e dalla
 /// velocità correnti verso il nuovo obiettivo: niente sequenze né ritardi.
-/// Anima solo trasformazioni e colori: il layout non si muove mai.
+/// Anima solo trasformazioni, forme e colori: il layout non si muove mai.
 class VistaFocusEffect extends StatefulWidget {
   const VistaFocusEffect({
     super.key,
@@ -133,6 +168,9 @@ class VistaFocusEffect extends StatefulWidget {
     required this.child,
     this.kind = VistaFocusKind.card,
     this.radius = VistaRadius.card,
+    this.corners,
+    this.activeRadius,
+    this.pressed = false,
     this.elevated = true,
     this.fill,
     this.activeFill,
@@ -143,6 +181,15 @@ class VistaFocusEffect extends StatefulWidget {
   final VistaFocusKind kind;
   final double radius;
 
+  /// Angoli a riposo, se non sono tutti uguali (voci di un gruppo).
+  final BorderRadius? corners;
+
+  /// Raggio a fuoco e mentre si preme; null: la forma non cambia.
+  final double? activeRadius;
+
+  /// Si sta premendo: velo sopra il contenuto e forma attiva.
+  final bool pressed;
+
   /// Ombra (sì col fuoco, no col solo passaggio del mouse).
   final bool elevated;
 
@@ -150,6 +197,12 @@ class VistaFocusEffect extends StatefulWidget {
   final Color? fill;
   final Color? activeFill;
   final Widget child;
+
+  /// La forma di adesso.
+  BorderRadius get shape => switch (activeRadius) {
+    final r? when active || pressed => BorderRadius.circular(r),
+    _ => corners ?? BorderRadius.circular(radius),
+  };
 
   @override
   State<VistaFocusEffect> createState() => VistaFocusEffectState();
@@ -166,6 +219,18 @@ class VistaFocusEffectState extends State<VistaFocusEffect>
     duration: VistaMotion.focusRingFade,
     value: 0,
   );
+  late final AnimationController _press = AnimationController(
+    vsync: this,
+    duration: VistaMotion.pressHold,
+    value: 0,
+  );
+
+  /// Passaggio dalla forma [_from] a quella attuale, da 0 a 1.
+  late final AnimationController _shape = AnimationController.unbounded(
+    vsync: this,
+    value: 1,
+  );
+  late BorderRadius _from = widget.shape;
   bool _reduce = false;
 
   /// Avanzamento della scala: 0 a riposo, 1 a fuoco (solo per i test).
@@ -201,7 +266,19 @@ class VistaFocusEffectState extends State<VistaFocusEffect>
   @override
   void didUpdateWidget(VistaFocusEffect oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.active != widget.active) _go();
+    final old = oldWidget;
+    if (old.shape != widget.shape) {
+      _from = BorderRadius.lerp(_from, old.shape, _shape.value.clamp(0, 1))!;
+      _shape.value = _reduce ? 1 : 0;
+      if (!_reduce) _shape.animateWith(_spring(0, 1, 0));
+    }
+    if (old.pressed != widget.pressed) {
+      _press.animateTo(
+        widget.pressed ? 1 : 0,
+        curve: VistaMotion.focusRingCurve,
+      );
+    }
+    if (old.active != widget.active) _go();
   }
 
   void _go() {
@@ -223,116 +300,161 @@ class VistaFocusEffectState extends State<VistaFocusEffect>
   void dispose() {
     _scale.dispose();
     _ring.dispose();
+    _press.dispose();
+    _shape.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final w = widget;
-    Widget content = RepaintBoundary(child: w.child);
-    if (w.fill != null || w.activeFill != null) {
-      final rest = w.fill ?? VistaColors.transparent;
-      final on = w.activeFill ?? rest;
-      content = AnimatedBuilder(
-        animation: _ring,
-        builder: (_, c) => DecoratedBox(
-          decoration: BoxDecoration(
-            color: Color.lerp(rest, on, _ring.value),
-            borderRadius: BorderRadius.circular(w.radius),
-          ),
-          child: c,
-        ),
-        child: content,
-      );
-    }
     return AnimatedBuilder(
-      animation: Listenable.merge([_scale, _ring]),
+      animation: Listenable.merge([_scale, _ring, _press, _shape]),
       builder: (context, c) {
         final s = scale;
+        final shape = _Shape(_from, w.shape, _shape.value);
+        final rest = w.fill ?? VistaColors.transparent;
         return Transform.scale(
           scale: s,
           child: CustomPaint(
-            painter: w.kind.shadow && w.elevated
-                ? _ShadowPainter(w.radius, _ring.value)
-                : null,
+            painter: _SurfacePainter(
+              shape: shape,
+              fill: Color.lerp(
+                rest,
+                w.activeFill ?? rest,
+                math.max(_ring.value, _press.value),
+              )!,
+              shadow: w.kind.shadow && w.elevated ? _ring.value : 0,
+            ),
             foregroundPainter: _RingPainter(
-              radius: w.radius,
+              shape: shape,
               gap: w.kind.gap,
               opacity: _ring.value,
+              press: _press.value,
               scale: s,
             ),
             child: c,
           ),
         );
       },
-      child: content,
+      child: RepaintBoundary(child: w.child),
     );
   }
 }
 
-/// Anello di fuoco fuori dal box. Diviso per la scala corrente, così sullo
-/// schermo resta sempre di 3 px e staccato sempre dello stesso spazio.
+/// Forma in corso, fra due raggi. Ogni raggio si limita a metà del lato corto
+/// prima di mescolarli: da "pillola" (999) a 12 l'angolo si muove subito,
+/// invece di restare tondo e poi scattare.
+@immutable
+class _Shape {
+  const _Shape(this.from, this.to, this.t);
+  final BorderRadius from;
+  final BorderRadius to;
+  final double t;
+
+  RRect of(Size size, [double inflate = 0]) {
+    final max = Radius.circular(size.shortestSide / 2);
+    BorderRadius fit(BorderRadius r) => BorderRadius.only(
+      topLeft: _min(r.topLeft, max),
+      topRight: _min(r.topRight, max),
+      bottomLeft: _min(r.bottomLeft, max),
+      bottomRight: _min(r.bottomRight, max),
+    );
+    final r = BorderRadius.lerp(fit(from), fit(to), t)!;
+    Radius out(Radius c) => Radius.circular(math.max(0, c.x + inflate));
+    return RRect.fromRectAndCorners(
+      (Offset.zero & size).inflate(inflate),
+      topLeft: out(r.topLeft),
+      topRight: out(r.topRight),
+      bottomLeft: out(r.bottomLeft),
+      bottomRight: out(r.bottomRight),
+    );
+  }
+
+  static Radius _min(Radius a, Radius b) => a.x < b.x ? a : b;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _Shape && other.from == from && other.to == to && other.t == t;
+
+  @override
+  int get hashCode => Object.hash(from, to, t);
+}
+
+/// Anello di fuoco e velo della pressione. Lo spessore è diviso per la scala
+/// corrente, così sullo schermo l'anello resta sempre di 3 px e staccato
+/// sempre dello stesso spazio.
 class _RingPainter extends CustomPainter {
   _RingPainter({
-    required this.radius,
+    required this.shape,
     required this.gap,
     required this.opacity,
+    required this.press,
     required this.scale,
   });
 
-  final double radius;
+  final _Shape shape;
   final double gap;
   final double opacity;
+  final double press;
   final double scale;
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (press > 0) {
+      const veil = VistaColors.pressOverlay;
+      canvas.drawRRect(
+        shape.of(size),
+        Paint()..color = veil.withValues(alpha: veil.a * press),
+      );
+    }
     if (opacity <= 0) return;
     final width = VistaFocus.ringWidth / scale;
-    final offset = gap / scale + width / 2;
-    final rect = (Offset.zero & size).inflate(offset);
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = width
-      ..color = VistaColors.focusRing.withValues(alpha: opacity);
     canvas.drawRRect(
-      RRect.fromRectAndRadius(rect, Radius.circular(radius + offset)),
-      paint,
+      shape.of(size, gap / scale + width / 2),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = width
+        ..color = VistaColors.focusRing.withValues(alpha: opacity),
     );
   }
 
   @override
   bool shouldRepaint(_RingPainter old) =>
       old.opacity != opacity ||
+      old.press != press ||
       old.scale != scale ||
-      old.radius != radius ||
+      old.shape != shape ||
       old.gap != gap;
 }
 
-/// L'unica ombra dell'app, sotto l'elemento a fuoco.
-class _ShadowPainter extends CustomPainter {
-  _ShadowPainter(this.radius, this.opacity);
-  final double radius;
-  final double opacity;
+/// Fondo della voce e, sotto l'elemento a fuoco, l'unica ombra dell'app.
+class _SurfacePainter extends CustomPainter {
+  _SurfacePainter({
+    required this.shape,
+    required this.fill,
+    required this.shadow,
+  });
+  final _Shape shape;
+  final Color fill;
+  final double shadow;
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (opacity <= 0) return;
-    const s = VistaFocus.shadow;
-    final paint = s.toPaint()
-      ..color = s.color.withValues(alpha: s.color.a * opacity);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        (Offset.zero & size).shift(s.offset),
-        Radius.circular(radius),
-      ),
-      paint,
-    );
+    final rect = shape.of(size);
+    if (shadow > 0) {
+      const s = VistaFocus.shadow;
+      canvas.drawRRect(
+        rect.shift(s.offset),
+        s.toPaint()..color = s.color.withValues(alpha: s.color.a * shadow),
+      );
+    }
+    if (fill.a > 0) canvas.drawRRect(rect, Paint()..color = fill);
   }
 
   @override
-  bool shouldRepaint(_ShadowPainter old) =>
-      old.opacity != opacity || old.radius != radius;
+  bool shouldRepaint(_SurfacePainter old) =>
+      old.shadow != shadow || old.fill != fill || old.shape != shape;
 }
 
 class _MenuIntent extends Intent {
@@ -358,6 +480,8 @@ class VistaFocusable extends StatefulWidget {
     this.autofocus = false,
     this.kind = VistaFocusKind.card,
     this.radius = VistaRadius.card,
+    this.corners,
+    this.activeRadius,
     this.fill,
     this.activeFill,
     this.semanticLabel,
@@ -371,6 +495,10 @@ class VistaFocusable extends StatefulWidget {
   final bool autofocus;
   final VistaFocusKind kind;
   final double radius;
+
+  /// Vedi [VistaFocusEffect.corners] e [VistaFocusEffect.activeRadius].
+  final BorderRadius? corners;
+  final double? activeRadius;
   final Color? fill;
   final Color? activeFill;
   final String? semanticLabel;
@@ -400,6 +528,20 @@ void _countKeyboardFocus(int delta) {
 class _VistaFocusableState extends State<VistaFocusable> {
   bool _focused = false;
   bool _hovered = false;
+  bool _pressed = false;
+  Timer? _release;
+
+  void _setPressed(bool v) {
+    _release?.cancel();
+    if (mounted && v != _pressed) setState(() => _pressed = v);
+  }
+
+  /// Col telecomando OK non ha un "rilascio": la voce resta premuta un attimo.
+  void _activate() {
+    _setPressed(true);
+    _release = Timer(VistaMotion.pressHold, () => _setPressed(false));
+    widget.onTap?.call();
+  }
 
   void _setFocused(bool v) {
     if (v == _focused) return;
@@ -410,6 +552,7 @@ class _VistaFocusableState extends State<VistaFocusable> {
   @override
   void dispose() {
     if (_focused) _countKeyboardFocus(-1);
+    _release?.cancel();
     super.dispose();
   }
 
@@ -439,7 +582,7 @@ class _VistaFocusableState extends State<VistaFocusable> {
         actions: {
           ActivateIntent: CallbackAction<ActivateIntent>(
             onInvoke: (_) {
-              w.onTap?.call();
+              _activate();
               return null;
             },
           ),
@@ -454,6 +597,9 @@ class _VistaFocusableState extends State<VistaFocusable> {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: w.onTap,
+          onTapDown: enabled ? (_) => _setPressed(true) : null,
+          onTapUp: enabled ? (_) => _setPressed(false) : null,
+          onTapCancel: enabled ? () => _setPressed(false) : null,
           onLongPress: w.onLongPress,
           onSecondaryTap: w.onLongPress,
           child: ValueListenableBuilder<bool>(
@@ -461,8 +607,11 @@ class _VistaFocusableState extends State<VistaFocusable> {
             builder: (_, shown, child) => VistaFocusEffect(
               active: _focused || (_hovered && !shown),
               elevated: _focused,
+              pressed: _pressed,
               kind: w.kind,
               radius: w.radius,
+              corners: w.corners,
+              activeRadius: w.activeRadius,
               fill: w.fill,
               activeFill: w.activeFill,
               child: child!,
@@ -482,13 +631,9 @@ class VistaStatesFocusEffect extends StatefulWidget {
     super.key,
     required this.states,
     required this.child,
-    this.kind = VistaFocusKind.button,
-    this.radius = VistaRadius.full,
   });
 
   final WidgetStatesController states;
-  final VistaFocusKind kind;
-  final double radius;
   final Widget child;
 
   @override
@@ -564,7 +709,14 @@ class _VistaStatesFocusEffectState extends State<VistaStatesFocusEffect> {
   @override
   Widget build(BuildContext context) {
     final focused = _focused;
-    final hovered = widget.states.value.contains(WidgetState.hovered);
+    final states = widget.states.value;
+    final hovered = states.contains(WidgetState.hovered);
+    // Le stesse forme del pulsante (vedi filledButtonTheme).
+    final radius = states.contains(WidgetState.pressed)
+        ? VistaRadius.item
+        : states.contains(WidgetState.selected)
+        ? VistaRadius.card
+        : VistaRadius.full;
     // Come per le card: se qualcosa ha il fuoco, il mouse non disegna un
     // secondo anello.
     return ValueListenableBuilder<bool>(
@@ -572,8 +724,8 @@ class _VistaStatesFocusEffectState extends State<VistaStatesFocusEffect> {
       builder: (_, shown, child) => VistaFocusEffect(
         active: focused || (hovered && !shown),
         elevated: focused,
-        kind: widget.kind,
-        radius: widget.radius,
+        kind: VistaFocusKind.button,
+        radius: radius,
         child: child!,
       ),
       child: widget.child,

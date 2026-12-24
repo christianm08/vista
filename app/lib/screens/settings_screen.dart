@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../app_scope.dart';
 import '../data/backup.dart';
@@ -17,6 +17,7 @@ import '../widgets/epg_guide.dart' show hhmm;
 import '../widgets/list_titles.dart';
 import '../widgets/vista_focus.dart';
 import '../widgets/vista_list.dart';
+import '../widgets/vista_page.dart';
 import '../widgets/tv_text_field.dart';
 import '../widgets/update_dialog.dart';
 import '../widgets/vista_controls.dart';
@@ -336,20 +337,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _pickLanguage({required bool audio}) async {
     final user = AppScope.of(context).user;
     final current = audio ? user.audioLanguage : user.subtitleLanguage;
-    final picked = await showDialog<TrackLanguage>(
-      context: context,
-      builder: (ctx) => SimpleDialog(
-        title: Text(audio ? 'Lingua dell\'audio' : 'Lingua dei sottotitoli'),
-        children: [
-          for (final l in TrackLanguage.values)
-            VistaChoice(
-              autofocus: l == current,
-              selected: l == current,
-              onTap: () => Navigator.pop(ctx, l),
-              child: Text(l.label),
-            ),
-        ],
-      ),
+    final picked = await showVistaChoice(
+      context,
+      title: audio ? 'Lingua dell\'audio' : 'Lingua dei sottotitoli',
+      values: TrackLanguage.values,
+      current: current,
+      label: (l) => l.label,
     );
     if (picked == null) return;
     audio ? user.setAudioLanguage(picked) : user.setSubtitleLanguage(picked);
@@ -357,19 +350,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _pickAutoRefresh() async {
     final user = AppScope.of(context).user;
-    final picked = await showDialog<AutoRefresh>(
-      context: context,
-      builder: (ctx) => SimpleDialog(
-        title: const Text('Aggiornamento automatico'),
-        children: [
-          for (final a in AutoRefresh.values)
-            VistaChoice(
-              selected: a == user.autoRefresh,
-              onTap: () => Navigator.pop(ctx, a),
-              child: Text(a.label),
-            ),
-        ],
-      ),
+    final picked = await showVistaChoice(
+      context,
+      title: 'Aggiornamento automatico',
+      values: AutoRefresh.values,
+      current: user.autoRefresh,
+      label: (a) => a.label,
     );
     if (picked != null) user.setAutoRefresh(picked);
   }
@@ -665,21 +651,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final lib = app.library;
     final c = lib?.catalog;
     final g = layout.gutter;
-
-    final top = layout.compact
-        ? MediaQuery.paddingOf(context).top + VistaSpace.s8
-        : (layout.safe.top > VistaSpace.s32 ? layout.safe.top : VistaSpace.s32);
     return FocusTraversalGroup(
       policy: VistaTraversalPolicy(),
       child: ListView(
         padding: EdgeInsets.fromLTRB(
           g,
-          top,
+          layout.pageTop,
           g + layout.safe.right,
           VistaSpace.s32 + layout.safe.bottom,
         ),
         children: [
-          Text('Impostazioni', style: t.headlineSmall),
           Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(
@@ -688,311 +669,361 @@ class _SettingsScreenState extends State<SettingsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const _Header('Fonti'),
-                  for (final (i, src) in (lib?.sources ?? const []).indexed)
-                    FutureBuilder(
-                      future: app.store.account(src),
-                      builder: (context, account) => _Tile(
-                        icon: src is XtreamSource
-                            ? Icons.dns_rounded
-                            : Icons.playlist_play_rounded,
-                        title: src.displayName,
-                        subtitle: [
-                          src is XtreamSource ? 'Account Xtream' : 'Lista M3U',
-                          if (src.name.isNotEmpty) src.label,
-                          if (account.data?.expiresAt case final at?)
-                            expiryNotice(at, DateTime.now()) ??
-                                'scade il ${at.day}/${at.month}/${at.year}',
-                          if (account.data?.maxConnections case final n?
-                              when n > 0)
-                            plural(
-                              n,
-                              'connessione alla volta',
-                              'connessioni insieme',
-                            ),
-                          if (src.userAgent.isNotEmpty)
-                            'user-agent personalizzato',
-                        ].join(' · '),
-                        autofocus: i == 0,
-                        onTap: () => _sourceActions(src),
-                      ),
-                    ),
-                  _Tile(
-                    icon: Icons.refresh_rounded,
-                    title: _refreshing
-                        ? 'Aggiornamento in corso…'
-                        : 'Aggiorna tutte le fonti',
-                    subtitle: c == null
-                        ? ''
-                        : '${c.live.channels.length} canali · ${c.movies.length} film · '
-                              '${c.series.length} serie',
-                    onTap: _refreshing ? null : _refreshAll,
-                  ),
-                  _Tile(
-                    icon: Icons.add_rounded,
-                    title: 'Aggiungi una lista o un account',
-                    subtitle:
-                        'I canali presenti in più fonti diventano uno solo: '
-                        'una fa da riserva all\'altra.',
-                    onTap: _addSource,
-                  ),
-                  ListenableBuilder(
-                    listenable: app.user,
-                    builder: (context, _) => _Tile(
-                      icon: Icons.update_rounded,
-                      title: 'Aggiornamento automatico',
-                      subtitle: app.user.autoRefresh == AutoRefresh.off
-                          ? 'Le liste si aggiornano solo a mano.'
-                          : '${app.user.autoRefresh.label} (le liste da file '
-                                'si aggiornano scegliendo di nuovo il file).',
-                      onTap: _pickAutoRefresh,
-                    ),
-                  ),
-                  const _Header('Servizi di streaming'),
-                  ListenableBuilder(
-                    listenable: Listenable.merge([app.tmdb.client, app.user]),
-                    builder: (context, _) => _Tile(
-                      icon: Icons.subscriptions_rounded,
-                      title: 'I miei servizi',
-                      subtitle: !app.tmdb.ready
-                          ? 'Collega TMDB e scegli Netflix, Prime Video, Disney+, RaiPlay…'
-                          : (app.user.services.isEmpty
-                                ? 'Nessun servizio scelto.'
-                                : '${app.user.services.length} servizi scelti · TMDB collegato'),
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => const ServicesScreen(),
+                  // Sul telefono si arriva qui dalla Home.
+                  layout.compact
+                      ? VistaPageHeader(
+                          'Impostazioni',
+                          onBack: () =>
+                              ShellController.of(context).go(Destination.home),
+                        )
+                      : Text('Impostazioni', style: t.headlineSmall),
+                  VistaListGroup(
+                    title: 'Fonti',
+                    children: [
+                      for (final (i, src) in (lib?.sources ?? const []).indexed)
+                        FutureBuilder(
+                          future: app.store.account(src),
+                          builder: (context, account) => _Tile(
+                            icon: src is XtreamSource
+                                ? VistaIcons.dns
+                                : VistaIcons.playlistPlay,
+                            title: src.displayName,
+                            subtitle: [
+                              src is XtreamSource
+                                  ? 'Account Xtream'
+                                  : 'Lista M3U',
+                              if (src.name.isNotEmpty) src.label,
+                              if (account.data?.expiresAt case final at?)
+                                expiryNotice(at, DateTime.now()) ??
+                                    'scade il ${at.day}/${at.month}/${at.year}',
+                              if (account.data?.maxConnections case final n?
+                                  when n > 0)
+                                plural(
+                                  n,
+                                  'connessione alla volta',
+                                  'connessioni insieme',
+                                ),
+                              if (src.userAgent.isNotEmpty)
+                                'user-agent personalizzato',
+                            ].join(' · '),
+                            autofocus: i == 0,
+                            onTap: () => _sourceActions(src),
+                          ),
                         ),
+                      _Tile(
+                        icon: VistaIcons.refresh,
+                        title: _refreshing
+                            ? 'Aggiornamento in corso…'
+                            : 'Aggiorna tutte le fonti',
+                        subtitle: c == null
+                            ? ''
+                            : '${plural(c.live.channels.length, 'canale', 'canali')} · ${c.movies.length} film · '
+                                  '${c.series.length} serie',
+                        onTap: _refreshing ? null : _refreshAll,
                       ),
-                    ),
-                  ),
-                  const _Header('Riproduzione'),
-                  for (final audio in [true, false])
-                    ListenableBuilder(
-                      listenable: app.user,
-                      builder: (context, _) => _Tile(
-                        icon: audio
-                            ? Icons.record_voice_over_outlined
-                            : Icons.subtitles_outlined,
-                        title: audio
-                            ? 'Lingua dell\'audio'
-                            : 'Lingua dei sottotitoli',
+                      _Tile(
+                        icon: VistaIcons.add,
+                        title: 'Aggiungi una lista o un account',
                         subtitle:
-                            '${(audio ? app.user.audioLanguage : app.user.subtitleLanguage).label}. '
-                            'Vale quando il video ne ha più di una.',
-                        onTap: () => _pickLanguage(audio: audio),
+                            'I canali presenti in più fonti diventano uno solo: '
+                            'una fa da riserva all\'altra.',
+                        onTap: _addSource,
                       ),
-                    ),
-                  const _Header('TV in diretta'),
-                  _Tile(
-                    icon: Icons.tune_rounded,
-                    title: 'Gestisci canali',
-                    subtitle:
-                        'Rinomina, cambia logo, unisci o nascondi i canali.',
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => ChannelSettingsScreen(store: app.store),
-                      ),
-                    ),
-                  ),
-                  ListenableBuilder(
-                    listenable: app.user,
-                    builder: (context, _) => _Tile(
-                      icon: Icons.play_circle_outline_rounded,
-                      title: 'All\'avvio apri l\'ultimo canale',
-                      subtitle: app.user.startOnLastChannel
-                          ? 'Vista riparte dal canale che stavi guardando.'
-                          : 'Vista si apre sulla Home.',
-                      trailing: ExcludeFocus(
-                        child: Switch(
-                          value: app.user.startOnLastChannel,
-                          onChanged: app.user.setStartOnLastChannel,
+                      ListenableBuilder(
+                        listenable: app.user,
+                        builder: (context, _) => _Tile(
+                          icon: VistaIcons.update,
+                          title: 'Aggiornamento automatico',
+                          subtitle: app.user.autoRefresh == AutoRefresh.off
+                              ? 'Le liste si aggiornano solo a mano.'
+                              : '${app.user.autoRefresh.label} (le liste da file '
+                                    'si aggiornano scegliendo di nuovo il file).',
+                          onTap: _pickAutoRefresh,
                         ),
                       ),
-                      onTap: () => app.user.setStartOnLastChannel(
-                        !app.user.startOnLastChannel,
-                      ),
-                    ),
+                    ],
                   ),
-                  ValueListenableBuilder<String>(
-                    valueListenable: app.epg.status,
-                    builder: (context, status, _) => _Tile(
-                      icon: Icons.calendar_view_week_rounded,
-                      title: _epgRefreshing
-                          ? 'Aggiornamento guida…'
-                          : 'Aggiorna guida TV',
-                      subtitle: status.isEmpty
-                          ? 'Guida dalla fonte e da epg.lat.'
-                          : status,
-                      onTap: _epgRefreshing ? null : _refreshEpg,
-                    ),
-                  ),
-                  ValueListenableBuilder<Uri?>(
-                    valueListenable: app.epg.customUri,
-                    builder: (context, uri, _) => _Tile(
-                      icon: Icons.link_rounded,
-                      title: 'Link della guida TV',
-                      subtitle: uri == null
-                          ? 'Aggiungi una tua guida XMLTV, oltre a epg.lat e a quella della lista.'
-                          : 'La tua guida da ${uri.host} ha la precedenza.',
-                      onTap: _editGuideLink,
-                    ),
-                  ),
-                  ValueListenableBuilder<Duration>(
-                    valueListenable: app.epg.shift,
-                    builder: (context, shift, _) => _Tile(
-                      icon: Icons.schedule_rounded,
-                      title: 'Orari della guida',
-                      subtitle: shift == Duration.zero
-                          ? 'Nessuna correzione. Usala se i programmi sono in anticipo o in ritardo.'
-                          : 'Spostati di ${shiftLabel(shift)}.',
-                      onTap: _editGuideShift,
-                    ),
-                  ),
-                  _Tile(
-                    icon: Icons.fiber_manual_record_outlined,
-                    title: 'Registrazioni',
-                    subtitle: 'Programmate e salvate: guardale o cancellale.',
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => const RecordingsScreen(),
-                      ),
-                    ),
-                  ),
-                  _Tile(
-                    icon: Icons.history_rounded,
-                    title: 'Svuota canali recenti',
-                    subtitle: 'Cancella l\'elenco "Visti di recente".',
-                    onTap: _clearRecent,
-                  ),
-                  const _Header('Backup e manutenzione'),
-                  _Tile(
-                    icon: Icons.save_alt_rounded,
-                    title: 'Salva un backup',
-                    subtitle:
-                        'Preferiti, avanzamento, canali e preferenze in un file '
-                        '(senza password né chiavi).',
-                    onTap: _saveBackup,
-                  ),
-                  _Tile(
-                    icon: Icons.settings_backup_restore_rounded,
-                    title: 'Ripristina un backup',
-                    subtitle:
-                        'Da un file salvato con Vista, anche su un altro '
-                        'dispositivo.',
-                    onTap: _restoreBackup,
-                  ),
-                  if (_drive.available)
-                    ListenableBuilder(
-                      listenable: _drive,
-                      builder: (context, _) => _Tile(
-                        icon: Icons.cloud_upload_outlined,
-                        title: _drive.connected
-                            ? 'Backup su Google Drive'
-                            : 'Collega Google Drive',
-                        subtitle: !_drive.connected
-                            ? _drive.error.isNotEmpty
-                                  ? _drive.error
-                                  : 'Un backup al giorno, da solo, in una cartella '
-                                        'che vede solo Vista. Senza password né '
-                                        'indirizzi delle liste.'
-                            : [
-                                if (_drive.error.isNotEmpty) _drive.error,
-                                _drive.savedAt == null
-                                    ? 'Ancora nessun backup.'
-                                    : 'Ultimo: ${_when(_drive.savedAt!)}.',
-                              ].join(' '),
-                        onTap: _drive.connected ? _driveActions : _connectDrive,
-                      ),
-                    ),
-                  FutureBuilder<int>(
-                    future: _cacheSize,
-                    builder: (context, size) => _Tile(
-                      icon: Icons.cleaning_services_outlined,
-                      title: _cleaning ? 'Pulizia in corso…' : 'Svuota cache',
-                      subtitle: size.hasData
-                          ? 'Locandine, loghi e guide TV: '
-                                '${CacheCleaner.format(size.data!)}.'
-                          : 'Locandine, loghi e guide TV salvati.',
-                      onTap: _cleaning ? null : _clearCache,
-                    ),
-                  ),
-                  const _Header('Controllo genitori'),
-                  ListenableBuilder(
-                    listenable: app.parental,
-                    builder: (context, _) => Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _Tile(
-                          icon: Icons.lock_outline_rounded,
-                          title: app.parental.enabled
-                              ? 'Cambia o togli il PIN'
-                              : 'Imposta un PIN',
-                          subtitle: app.parental.enabled
-                              ? '${app.parental.lockedChannels.length} canali e '
-                                    '${app.parental.lockedGroups.length} categorie '
-                                    'protetti. Si richiede ogni volta che '
-                                    'torni in Vista.'
-                              : 'Proteggi canali, film, serie e impostazioni.',
-                          onTap: _editPin,
-                        ),
-                        if (app.parental.enabled)
-                          for (final movies in [true, false])
-                            if (movies
-                                ? c?.movies.isNotEmpty ?? false
-                                : c?.series.isNotEmpty ?? false)
-                              _Tile(
-                                icon: movies
-                                    ? Icons.movie_outlined
-                                    : Icons.video_library_outlined,
-                                title: movies
-                                    ? 'Film protetti'
-                                    : 'Serie protette',
-                                subtitle: _lockedCount(app.parental, movies),
-                                onTap: () => _editCatalogLocks(movies: movies),
-                              ),
-                        if (app.parental.enabled)
-                          _Tile(
-                            icon: Icons.settings_outlined,
-                            title: 'Proteggi le impostazioni',
-                            subtitle: app.parental.locksSettings
-                                ? 'Per entrare nelle impostazioni serve il PIN.'
-                                : 'Le impostazioni sono aperte a tutti.',
-                            trailing: ExcludeFocus(
-                              child: Switch(
-                                value: app.parental.locksSettings,
-                                onChanged: (v) =>
-                                    app.parental.setSettingsLocked(v),
-                              ),
-                            ),
-                            onTap: () => app.parental.setSettingsLocked(
-                              !app.parental.locksSettings,
+                  VistaListGroup(
+                    title: 'Servizi di streaming',
+                    children: [
+                      ListenableBuilder(
+                        listenable: Listenable.merge([
+                          app.tmdb.client,
+                          app.user,
+                        ]),
+                        builder: (context, _) => _Tile(
+                          icon: VistaIcons.subscriptions,
+                          title: 'I miei servizi',
+                          subtitle: !app.tmdb.ready
+                              ? 'Collega TMDB e scegli Netflix, Prime Video, Disney+, RaiPlay…'
+                              : (app.user.services.isEmpty
+                                    ? 'Nessun servizio scelto.'
+                                    : '${plural(app.user.services.length, 'servizio scelto', 'servizi scelti')} · TMDB collegato'),
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => const ServicesScreen(),
                             ),
                           ),
-                      ],
-                    ),
+                        ),
+                      ),
+                    ],
                   ),
-                  const _Header('Informazioni'),
-                  if (isNewer(app.user.release, appVersion))
-                    _Tile(
-                      icon: Icons.system_update_alt_rounded,
-                      title: 'È uscita Vista ${app.user.release}',
-                      subtitle: 'Leggi le novità e aggiorna.',
-                      onTap: () => UpdateDialog.show(context, app.user),
-                    ),
-                  const _Tile(
-                    icon: Icons.info_outline_rounded,
-                    title: 'Vista $appVersion',
-                    subtitle:
-                        'Vista è un lettore: non fornisce né include canali, film o liste. '
-                        'Usa solo contenuti che hai il diritto di guardare.',
+                  VistaListGroup(
+                    title: 'Riproduzione',
+                    children: [
+                      for (final audio in [true, false])
+                        ListenableBuilder(
+                          listenable: app.user,
+                          builder: (context, _) => _Tile(
+                            icon: audio
+                                ? VistaIcons.recordVoiceOver
+                                : VistaIcons.subtitles,
+                            title: audio
+                                ? 'Lingua dell\'audio'
+                                : 'Lingua dei sottotitoli',
+                            subtitle:
+                                '${(audio ? app.user.audioLanguage : app.user.subtitleLanguage).label}. '
+                                'Vale quando il video ne ha più di una.',
+                            onTap: () => _pickLanguage(audio: audio),
+                          ),
+                        ),
+                    ],
                   ),
-                  const _Tile(
-                    icon: Icons.image_outlined,
-                    title: 'Loghi dei canali',
-                    subtitle:
-                        'Dalla lista o da tv-logos (github.com/tv-logo/tv-logos), '
-                        'licenza CC BY-NC-SA 4.0.',
+                  VistaListGroup(
+                    title: 'TV in diretta',
+                    children: [
+                      _Tile(
+                        icon: VistaIcons.tune,
+                        title: 'Gestisci canali',
+                        subtitle: 'Rinomina, cambia logo, unisci o nascondi i canali.',
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) =>
+                                ChannelSettingsScreen(store: app.store),
+                          ),
+                        ),
+                      ),
+                      ListenableBuilder(
+                        listenable: app.user,
+                        builder: (context, _) => _Tile(
+                          icon: VistaIcons.playCircle,
+                          title: 'All\'avvio apri l\'ultimo canale',
+                          subtitle: app.user.startOnLastChannel
+                              ? 'Vista riparte dal canale che stavi guardando.'
+                              : 'Vista si apre sulla Home.',
+                          trailing: ExcludeFocus(
+                            child: Switch(
+                              value: app.user.startOnLastChannel,
+                              onChanged: app.user.setStartOnLastChannel,
+                            ),
+                          ),
+                          onTap: () => app.user.setStartOnLastChannel(
+                            !app.user.startOnLastChannel,
+                          ),
+                        ),
+                      ),
+                      ValueListenableBuilder<String>(
+                        valueListenable: app.epg.status,
+                        builder: (context, status, _) => _Tile(
+                          icon: VistaIcons.calendarViewWeek,
+                          title: _epgRefreshing
+                              ? 'Aggiornamento guida…'
+                              : 'Aggiorna guida TV',
+                          subtitle: status.isEmpty
+                              ? 'Guida dalla fonte e da epg.lat.'
+                              : status,
+                          onTap: _epgRefreshing ? null : _refreshEpg,
+                        ),
+                      ),
+                      ValueListenableBuilder<Uri?>(
+                        valueListenable: app.epg.customUri,
+                        builder: (context, uri, _) => _Tile(
+                          icon: VistaIcons.link,
+                          title: 'Link della guida TV',
+                          subtitle: uri == null
+                              ? 'Aggiungi una tua guida XMLTV, oltre a epg.lat e a quella della lista.'
+                              : 'La tua guida da ${uri.host} ha la precedenza.',
+                          onTap: _editGuideLink,
+                        ),
+                      ),
+                      ValueListenableBuilder<Duration>(
+                        valueListenable: app.epg.shift,
+                        builder: (context, shift, _) => _Tile(
+                          icon: VistaIcons.schedule,
+                          title: 'Orari della guida',
+                          subtitle: shift == Duration.zero
+                              ? 'Nessuna correzione. Usala se i programmi sono in anticipo o in ritardo.'
+                              : 'Spostati di ${shiftLabel(shift)}.',
+                          onTap: _editGuideShift,
+                        ),
+                      ),
+                      _Tile(
+                        icon: VistaIcons.radioButtonChecked,
+                        title: 'Registrazioni',
+                        subtitle:
+                            'Programmate e salvate: guardale o cancellale.',
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => const RecordingsScreen(),
+                          ),
+                        ),
+                      ),
+                      _Tile(
+                        icon: VistaIcons.history,
+                        title: 'Svuota canali recenti',
+                        subtitle: 'Cancella l\'elenco "Visti di recente".',
+                        onTap: _clearRecent,
+                      ),
+                    ],
+                  ),
+                  VistaListGroup(
+                    title: 'Backup e manutenzione',
+                    children: [
+                      _Tile(
+                        icon: VistaIcons.download,
+                        title: 'Salva un backup',
+                        subtitle:
+                            'Preferiti, avanzamento, canali e preferenze in un file '
+                            '(senza password né chiavi).',
+                        onTap: _saveBackup,
+                      ),
+                      _Tile(
+                        icon: VistaIcons.settingsBackupRestore,
+                        title: 'Ripristina un backup',
+                        subtitle:
+                            'Da un file salvato con Vista, anche su un altro '
+                            'dispositivo.',
+                        onTap: _restoreBackup,
+                      ),
+                      if (_drive.available)
+                        ListenableBuilder(
+                          listenable: _drive,
+                          builder: (context, _) => _Tile(
+                            icon: VistaIcons.cloudUpload,
+                            title: _drive.connected
+                                ? 'Backup su Google Drive'
+                                : 'Collega Google Drive',
+                            subtitle: !_drive.connected
+                                ? _drive.error.isNotEmpty
+                                      ? _drive.error
+                                      : 'Un backup al giorno, da solo, in una cartella '
+                                            'che vede solo Vista. Senza password né '
+                                            'indirizzi delle liste.'
+                                : [
+                                    if (_drive.error.isNotEmpty) _drive.error,
+                                    _drive.savedAt == null
+                                        ? 'Ancora nessun backup.'
+                                        : 'Ultimo: ${_when(_drive.savedAt!)}.',
+                                  ].join(' '),
+                            onTap: _drive.connected
+                                ? _driveActions
+                                : _connectDrive,
+                          ),
+                        ),
+                      FutureBuilder<int>(
+                        future: _cacheSize,
+                        builder: (context, size) => _Tile(
+                          icon: VistaIcons.cleaningServices,
+                          title: _cleaning
+                              ? 'Pulizia in corso…'
+                              : 'Svuota cache',
+                          subtitle: size.hasData
+                              ? 'Locandine, loghi e guide TV: '
+                                    '${fileSize(size.data!)}.'
+                              : 'Locandine, loghi e guide TV salvati.',
+                          onTap: _cleaning ? null : _clearCache,
+                        ),
+                      ),
+                    ],
+                  ),
+                  VistaListGroup(
+                    title: 'Controllo genitori',
+                    children: [
+                      ListenableBuilder(
+                        listenable: app.parental,
+                        builder: (context, _) => VistaListGroup(
+                          children: [
+                            _Tile(
+                              icon: VistaIcons.lock,
+                              title: app.parental.enabled
+                                  ? 'Cambia o togli il PIN'
+                                  : 'Imposta un PIN',
+                              subtitle: app.parental.enabled
+                                  ? 'Protetti: '
+                                        '${plural(app.parental.lockedChannels.length, 'canale', 'canali')} e '
+                                        '${plural(app.parental.lockedGroups.length, 'categoria', 'categorie')}. '
+                                        'Si richiede ogni volta che torni in '
+                                        'Vista.'
+                                  : 'Proteggi canali, film, serie e impostazioni.',
+                              onTap: _editPin,
+                            ),
+                            if (app.parental.enabled)
+                              for (final movies in [true, false])
+                                if (movies
+                                    ? c?.movies.isNotEmpty ?? false
+                                    : c?.series.isNotEmpty ?? false)
+                                  _Tile(
+                                    icon: movies
+                                        ? VistaIcons.movie
+                                        : VistaIcons.videoLibrary,
+                                    title: movies
+                                        ? 'Film protetti'
+                                        : 'Serie protette',
+                                    subtitle: _lockedCount(
+                                      app.parental,
+                                      movies,
+                                    ),
+                                    onTap: () =>
+                                        _editCatalogLocks(movies: movies),
+                                  ),
+                            if (app.parental.enabled)
+                              _Tile(
+                                icon: VistaIcons.settings,
+                                title: 'Proteggi le impostazioni',
+                                subtitle: app.parental.locksSettings
+                                    ? 'Per entrare nelle impostazioni serve il PIN.'
+                                    : 'Le impostazioni sono aperte a tutti.',
+                                trailing: ExcludeFocus(
+                                  child: Switch(
+                                    value: app.parental.locksSettings,
+                                    onChanged: (v) =>
+                                        app.parental.setSettingsLocked(v),
+                                  ),
+                                ),
+                                onTap: () => app.parental.setSettingsLocked(
+                                  !app.parental.locksSettings,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  VistaListGroup(
+                    title: 'Informazioni',
+                    children: [
+                      if (isNewer(app.user.release, appVersion))
+                        _Tile(
+                          icon: VistaIcons.systemUpdateAlt,
+                          title: 'È uscita Vista ${app.user.release}',
+                          subtitle: 'Leggi le novità e aggiorna.',
+                          onTap: () => UpdateDialog.show(context, app.user),
+                        ),
+                      const _Tile(
+                        icon: VistaIcons.info,
+                        title: 'Vista $appVersion',
+                        subtitle:
+                            'Vista è un lettore: non fornisce né include canali, film o liste. '
+                            'Usa solo contenuti che hai il diritto di guardare.',
+                      ),
+                      const _Tile(
+                        icon: VistaIcons.image,
+                        title: 'Loghi dei canali',
+                        subtitle:
+                            'Dalla lista o da tv-logos (github.com/tv-logo/tv-logos), '
+                            'licenza CC BY-NC-SA 4.0.',
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -1014,12 +1045,11 @@ String _lockedCount(ParentalStore parental, bool movies) {
       : '${plural(n, 'categoria nascosta', 'categorie nascoste')} senza PIN.';
 }
 
-/// `+1 h`, `−2 h`, `nessuna correzione`.
+/// `+1 h`, `−2 h`, `Nessuna correzione`.
 String shiftLabel(Duration d) {
   final h = d.inHours;
-  if (h == 0) return 'nessuna correzione';
+  if (h == 0) return 'Nessuna correzione';
   return '${h > 0 ? '+' : '−'}${h.abs()} h';
 }
 
-typedef _Header = VistaListHeader;
 typedef _Tile = VistaListTile;

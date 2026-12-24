@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
 import '../app_scope.dart';
@@ -22,6 +22,13 @@ enum _Sort {
 
   const _Sort(this.label);
   final String label;
+
+  VodOrder get order => switch (this) {
+    recent => VodOrder.recent,
+    title => VodOrder.title,
+    year => VodOrder.year,
+    rating => VodOrder.rating,
+  };
 }
 
 const _all = '\u0000tutti';
@@ -30,45 +37,24 @@ const _inProgress = '\u0000incorso';
 
 /// Elemento comune di film e serie per la griglia.
 class _Item {
-  _Item.movie(Movie m)
-    : key = UserKey.movie(m.id),
-      title = m.title,
-      poster = m.poster,
-      group = m.group,
-      year = m.year,
-      rating = m.rating,
-      added = m.added,
-      order = 0,
-      movie = m,
-      series = null;
-  _Item.series(Series s)
-    : key = UserKey.series(s.id),
-      title = s.title,
-      poster = s.poster,
-      group = s.group,
-      year = s.year,
-      rating = s.rating,
-      added = s.added,
-      order = 0,
-      movie = null,
-      series = s;
+  _Item.movie(Movie this.movie) : order = 0, series = null;
+  _Item.series(Series this.series) : order = 0, movie = null;
 
-  final String key;
-  final String title;
-  final String poster;
-  final String group;
-  final int? year;
-  final String rating;
-  final DateTime? added;
+  String get key =>
+      movie != null ? UserKey.movie(movie!.id) : UserKey.series(series!.id);
+  String get title => movie?.title ?? series!.title;
+  String get poster => movie?.poster ?? series!.poster;
+  String get group => movie?.group ?? series!.group;
+  int? get year => movie != null ? movie!.year : series!.year;
+  String get rating => movie?.rating ?? series!.rating;
+  int get addedAt => movie?.addedAt ?? series!.addedAt;
 
-  /// Titolo in minuscolo per l'ordine alfabetico, calcolato una volta sola.
-  late final String sortTitle = title.toLowerCase();
+  String get sortTitle => title.toLowerCase();
   int order; // posizione nella fonte, per "aggiunti di recente" senza data
   final Movie? movie;
   final Series? series;
 
-  late final double ratingValue =
-      double.tryParse(rating.replaceAll(',', '.')) ?? 0;
+  double get ratingValue => double.tryParse(rating.replaceAll(',', '.')) ?? 0;
 }
 
 /// Film o serie: categorie (a lato su TV/PC, in alto su telefono),
@@ -86,6 +72,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
   _Sort _sort = _Sort.recent;
 
   Object? _memoFor;
+  VodIndex? _vod;
   List<_Item> _items = const [];
   List<(String, int)> _groups = const [];
 
@@ -107,6 +94,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
     final list = _movies ? c.movies : c.series;
     if (identical(_memoFor, list)) return;
     _memoFor = list;
+    _vod = VodIndex.of(c);
     _shownFor = null;
     _items = _movies
         ? [for (final m in c.movies) _Item.movie(m)]
@@ -135,16 +123,21 @@ class _CatalogScreenState extends State<CatalogScreen> {
     // catalogo, categoria o ordine.
     final userBased = _group == _myList || _group == _inProgress;
     if (!userBased && _shownFor == (_group, _sort)) return _shown;
+    final vod = _vod;
+    if (!userBased && vod != null) {
+      final order = _movies
+          ? vod.movieOrder(_sort.order)
+          : vod.seriesOrder(_sort.order);
+      _shownFor = (_group, _sort);
+      return _shown = [
+        for (final i in order)
+          if (_group == _all || _items[i].group == _group) _items[i],
+      ];
+    }
     final list = switch (_group) {
       _all => [..._items],
-      _myList => [
-        for (final i in _items)
-          if (user.isFavorite(i.key)) i,
-      ],
-      _inProgress => [
-        for (final i in _items)
-          if (user.progressOf(i.key)?.resumable ?? false) i,
-      ],
+      _myList => [for (final i in _having(user.favorites)) _items[i]],
+      _inProgress => [for (final i in _having(user.resumable)) _items[i]],
       _ => [
         for (final i in _items)
           if (i.group == _group) i,
@@ -153,7 +146,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
     switch (_sort) {
       case _Sort.recent:
         list.sort((a, b) {
-          final c = (b.added ?? DateTime(0)).compareTo(a.added ?? DateTime(0));
+          final c = b.addedAt.compareTo(a.addedAt);
           return c != 0 ? c : b.order.compareTo(a.order);
         });
       case _Sort.title:
@@ -170,11 +163,20 @@ class _CatalogScreenState extends State<CatalogScreen> {
     return list;
   }
 
+  List<int> _having(Iterable<String> keys) {
+    final vod = _vod;
+    if (vod == null) return const [];
+    final kind = _movies ? 'mv:' : 'sr:';
+    return [
+      for (final k in keys)
+        if (k.startsWith(kind))
+          ...(_movies ? vod.moviesAt : vod.seriesAt)(k.substring(kind.length)),
+    ]..sort();
+  }
+
   List<(String, int)> _allGroups(UserStore user) {
-    final fav = _items.where((i) => user.isFavorite(i.key)).length;
-    final prog = _movies
-        ? _items.where((i) => user.progressOf(i.key)?.resumable ?? false).length
-        : 0;
+    final fav = _having(user.favorites).length;
+    final prog = _movies ? _having(user.resumable).length : 0;
     return [
       (_all, _items.length),
       if (fav > 0) (_myList, fav),
@@ -193,10 +195,10 @@ class _CatalogScreenState extends State<CatalogScreen> {
       : _names[g] ?? _special[g] ?? cleanGroupName(g);
 
   IconData? _icon(String g) => switch (g) {
-    _all => Icons.apps_rounded,
-    _myList => Icons.bookmark_rounded,
-    _inProgress => Icons.timelapse_rounded,
-    _ => _locked.contains(g) ? Icons.lock_outline_rounded : null,
+    _all => VistaIcons.apps,
+    _myList => VistaIcons.bookmark,
+    _inProgress => VistaIcons.timelapse,
+    _ => _locked.contains(g) ? VistaIcons.lock : null,
   };
 
   /// Un nodo per categoria: dalla griglia, a sinistra si torna su quella
@@ -233,19 +235,12 @@ class _CatalogScreenState extends State<CatalogScreen> {
   }
 
   Future<void> _pickSort() async {
-    final s = await showDialog<_Sort>(
-      context: context,
-      builder: (ctx) => SimpleDialog(
-        title: const Text('Ordina per'),
-        children: [
-          for (final o in _Sort.values)
-            VistaChoice(
-              selected: o == _sort,
-              onTap: () => Navigator.pop(ctx, o),
-              child: Text(o.label),
-            ),
-        ],
-      ),
+    final s = await showVistaChoice(
+      context,
+      title: 'Ordina per',
+      values: _Sort.values,
+      current: _sort,
+      label: (o) => o.label,
     );
     if (s != null && mounted) setState(() => _sort = s);
   }
@@ -287,9 +282,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
   ) {
     final t = Theme.of(context).textTheme;
     final g = layout.gutter;
-    final top = layout.safe.top > VistaSpace.s32
-        ? layout.safe.top
-        : VistaSpace.s32;
+    final top = layout.pageTop;
     // Attorno alle voci, spazio per l'anello di fuoco.
     const ring = VistaFocus.ringGap + VistaFocus.ringWidth;
     return FocusTraversalGroup(
@@ -352,27 +345,35 @@ class _CatalogScreenState extends State<CatalogScreen> {
                   children: [
                     // La categoria è il titolo della pagina; il conteggio
                     // è un metadato, attenuato.
-                    Flexible(
-                      child: Text(
-                        _label(_group),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: t.headlineSmall,
+                    Expanded(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.baseline,
+                        textBaseline: TextBaseline.alphabetic,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              _label(_group),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: t.headlineSmall,
+                            ),
+                          ),
+                          const SizedBox(width: VistaSpace.s12),
+                          Text(
+                            plural(items.length, 'titolo', 'titoli'),
+                            style: t.labelLarge?.copyWith(
+                              color: VistaColors.textSecondary,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(width: VistaSpace.s12),
-                    Text(
-                      // items.length == 1 ? '1 titolo' : '${items.length} titoli',
-                      plural(items.length, 'titolo', 'titoli'),
-                      style: t.labelLarge?.copyWith(
-                        color: VistaColors.textSecondary,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                    const Spacer(),
                     const SizedBox(width: VistaSpace.s16),
                     VistaButton.tonal(
-                      icon: Icons.sort_rounded,
+                      icon: VistaIcons.sort,
                       label: _sort.label,
                       onPressed: _pickSort,
                     ),
@@ -421,7 +422,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                 children: [
                   Expanded(child: Text(_title, style: t.headlineSmall)),
                   VistaIconButton(
-                    icon: Icons.sort_rounded,
+                    icon: VistaIcons.sort,
                     tooltip: 'Ordina: ${_sort.label}',
                     onPressed: _pickSort,
                   ),
@@ -473,12 +474,8 @@ class _CatalogScreenState extends State<CatalogScreen> {
           header,
           Expanded(
             child: EmptyState(
-              icon: mine
-                  ? Icons.bookmark_outline_rounded
-                  : Icons.movie_outlined,
+              icon: mine ? VistaIcons.bookmark : VistaIcons.movie,
               title: mine
-                  // ? 'La tua lista è vuota'
-                  // : 'Niente in questa categoria',
                   ? 'La mia lista è vuota'
                   : 'Nessun titolo in questa categoria',
               message: mine
@@ -548,7 +545,7 @@ class _Category extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
-    final fg = selected ? VistaColors.text : VistaColors.textBody;
+    final fg = selected ? VistaColors.onSelected : VistaColors.textBody;
     return VistaScrollManaged(
       child: Focus(
         canRequestFocus: false,
@@ -570,10 +567,12 @@ class _Category extends StatelessWidget {
           selected: selected,
           child: VistaFocusable(
             focusNode: focusNode,
-            kind: VistaFocusKind.flat,
-            radius: VistaRadius.chip,
-            fill: selected ? VistaColors.surfaceHigh : VistaColors.transparent,
-            activeFill: VistaColors.surfaceSelected,
+            kind: VistaFocusKind.item,
+            radius: VistaRadius.item,
+            fill: selected ? VistaColors.selected : VistaColors.transparent,
+            activeFill: selected
+                ? VistaColors.selected
+                : VistaColors.surfaceSelected,
             onTap: onTap,
             child: SizedBox(
               height: VistaSize.minTouch,
@@ -582,7 +581,12 @@ class _Category extends StatelessWidget {
                 child: Row(
                   children: [
                     if (icon != null) ...[
-                      Icon(icon, size: VistaSize.iconSmall, color: fg),
+                      Icon(
+                        icon,
+                        size: VistaSize.iconSmall,
+                        color: fg,
+                        fill: selected ? 1 : 0,
+                      ),
                       const SizedBox(width: VistaSpace.s12),
                     ],
                     Expanded(
@@ -600,7 +604,9 @@ class _Category extends StatelessWidget {
                     Text(
                       '$count',
                       style: t.labelMedium?.copyWith(
-                        color: VistaColors.textSecondary,
+                        color: selected
+                            ? VistaColors.onSelected
+                            : VistaColors.textSecondary,
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),

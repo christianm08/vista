@@ -1,11 +1,13 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
-import 'package:media_kit_video/media_kit_video.dart';
 
 import '../data/user_store.dart';
 import '../theme.dart';
 import '../widgets/vista_focus.dart';
 import '../widgets/vista_controls.dart';
+import '../widgets/vista_list.dart';
+import 'hls.dart';
+import 'side_panel.dart';
 
 /// Una voce del menu del player.
 class PlayerOption {
@@ -15,25 +17,41 @@ class PlayerOption {
     this.detail = '',
     this.selected = false,
     this.icon,
+    this.on = false,
+    this.opens = false,
   });
 
   final String label;
   final String detail;
-  final bool selected;
 
-  /// Con un'icona la voce è un'azione (es. Multiview), senza è una scelta.
+  /// La scelta attuale, in un gruppo [PlayerOptionSection.choice].
+  final bool selected;
   final IconData? icon;
+
+  /// L'azione è un interruttore acceso: icona piena.
+  final bool on;
+
+  /// Apre un'altra finestra con delle scelte.
+  final bool opens;
   final VoidCallback onTap;
 }
 
+/// Un gruppo di voci. Con [icon] è una scelta fra alternative (qualità, audio…):
+/// nel menu è una voce sola, col valore attuale, che apre l'elenco.
 class PlayerOptionSection {
-  const PlayerOptionSection(this.title, this.options);
+  const PlayerOptionSection(this.title, this.options) : icon = null;
+  const PlayerOptionSection.choice(
+    this.title,
+    this.options, {
+    required IconData this.icon,
+  });
   final String title;
   final List<PlayerOption> options;
+  final IconData? icon;
 }
 
 /// Menu interno del player: pannello a destra sopra il video, navigabile
-/// col telecomando. All'apertura il focus va sulla prima voce selezionata.
+/// col telecomando. All'apertura il focus va sulla prima voce.
 class PlayerOptionsPanel extends StatefulWidget {
   const PlayerOptionsPanel({
     super.key,
@@ -62,135 +80,115 @@ class _PlayerOptionsPanelState extends State<PlayerOptionsPanel> {
     if (widget.open && !old.open) _opens++;
   }
 
+  /// Le scelte di seguito stanno in un gruppo solo, senza titolo: una voce
+  /// ciascuna. Quelle con un'alternativa sola non compaiono.
+  List<(String, List<PlayerOption>)> _groups(List<PlayerOptionSection> all) {
+    final out = <(String, List<PlayerOption>)>[];
+    var choices = false;
+    for (final s in all) {
+      final icon = s.icon;
+      if (s.options.length < (icon == null ? 1 : 2)) continue;
+      if (icon == null) {
+        out.add((s.title, s.options));
+      } else {
+        final row = _choice(s, icon);
+        choices ? out.last.$2.add(row) : out.add(('', [row]));
+      }
+      choices = icon != null;
+    }
+    return out;
+  }
+
+  PlayerOption _choice(PlayerOptionSection s, IconData icon) {
+    final now = s.options.indexWhere((o) => o.selected);
+    return PlayerOption(
+      icon: icon,
+      opens: true,
+      label: s.title,
+      detail: now < 0 ? 'Scegli' : s.options[now].label,
+      onTap: () async {
+        final i = await showVistaChoice<int>(
+          context,
+          title: s.title,
+          values: [for (var i = 0; i < s.options.length; i++) i],
+          current: now,
+          label: (i) => s.options[i].label,
+          detail: s.options.any((o) => o.detail.isNotEmpty)
+              ? (i) => s.options[i].detail
+              : null,
+        );
+        if (i != null) s.options[i].onTap();
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final open = widget.open;
     final title = widget.title;
     final onClose = widget.onClose;
     if (open) _shown = widget.sections;
-    final sections = _shown;
+    final groups = _groups(_shown);
     final t = Theme.of(context).textTheme;
-    final layout = VistaLayout.of(context);
-    final width = layout.narrow
-        ? layout.width
-        : VistaSize.playerOptions + layout.safe.right;
-    final duration = MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : VistaMotion.overlayFade;
-    var focusGiven = false;
-    return IgnorePointer(
-      ignoring: !open,
-      child: ExcludeFocus(
-        excluding: !open,
-        child: Stack(
+    return PlayerSidePanel(
+      open: open,
+      width: VistaSize.playerOptions,
+      onClose: onClose,
+      onHidden: () {
+        if (!widget.open && mounted) setState(() => _shown = const []);
+      },
+      // Uno scope nuovo a ogni apertura: l'autofocus funziona
+      // anche se il player aveva già il focus.
+      child: FocusScope(
+        key: ValueKey(_opens),
+        child: ListView(
+          padding: const EdgeInsets.all(VistaSpace.s16),
           children: [
-            // Tocco fuori dal pannello: chiude. Nessun velo sul video.
-            Positioned.fill(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: onClose,
+            Padding(
+              padding: const EdgeInsets.only(left: VistaSpace.s8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: t.headlineSmall,
+                    ),
+                  ),
+                  VistaIconButton(
+                    icon: VistaIcons.close,
+                    tooltip: 'Chiudi',
+                    onPressed: onClose,
+                  ),
+                ],
               ),
             ),
-            AnimatedPositioned(
-              duration: duration,
-              onEnd: () {
-                if (!widget.open && mounted) {
-                  setState(() => _shown = const []);
-                }
-              },
-              curve: open ? VistaMotion.enter : VistaMotion.exit,
-              right: open ? 0 : -width,
-              top: 0,
-              bottom: 0,
-              width: width,
-              child: ColoredBox(
-                color: VistaColors.surface,
-                child: SafeArea(
-                  left: false,
-                  // Uno scope nuovo a ogni apertura: l'autofocus funziona
-                  // anche se il player aveva già il focus.
-                  child: FocusScope(
-                    key: ValueKey(_opens),
-                    child: ListView(
-                      padding: EdgeInsets.fromLTRB(
-                        VistaSpace.s16,
-                        VistaSpace.s24 + layout.safe.top,
-                        VistaSpace.s16 + layout.safe.right,
-                        VistaSpace.s24 + layout.safe.bottom,
-                      ),
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.only(left: VistaSpace.s8),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: t.headlineSmall,
-                                ),
-                              ),
-                              VistaIconButton(
-                                icon: Icons.close_rounded,
-                                tooltip: 'Chiudi',
-                                onPressed: onClose,
-                              ),
-                            ],
-                          ),
-                        ),
-                        for (final s in sections)
-                          if (s.options.isNotEmpty) ...[
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(
-                                VistaSpace.s8,
-                                VistaSpace.s24,
-                                VistaSpace.s8,
-                                VistaSpace.s8,
-                              ),
-                              child: Text(
-                                s.title.toUpperCase(),
-                                style: t.labelSmall?.copyWith(
-                                  color: VistaColors.textSecondary,
-                                ),
-                              ),
-                            ),
-                            for (final o in s.options)
-                              Padding(
-                                // Più largo di quanto sporge l'anello.
-                                padding: const EdgeInsets.only(
-                                  bottom: VistaSpace.s8,
-                                ),
-                                child: VistaFocusable(
-                                  autofocus:
-                                      open &&
-                                          !focusGiven &&
-                                          (o.selected || o.icon != null)
-                                      ? (focusGiven = true)
-                                      : false,
-                                  kind: VistaFocusKind.flat,
-                                  radius: VistaRadius.chip,
-                                  fill: o.selected
-                                      ? VistaColors.surfaceHigh
-                                      : VistaColors.surface,
-                                  activeFill: VistaColors.surfaceSelected,
-                                  onTap: o.onTap,
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: VistaSpace.s12,
-                                      vertical: VistaSpace.s8,
-                                    ),
-                                    child: _OptionRow(o),
-                                  ),
-                                ),
-                              ),
-                          ],
-                      ],
+            for (final (g, (title, options)) in groups.indexed) ...[
+              if (title.isEmpty)
+                const SizedBox(height: VistaSpace.s16)
+              else
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    VistaSpace.s8,
+                    VistaSpace.s24,
+                    VistaSpace.s8,
+                    VistaSpace.s8,
+                  ),
+                  child: Text(
+                    title,
+                    style: t.labelLarge?.copyWith(
+                      color: VistaColors.textSecondary,
                     ),
                   ),
                 ),
+              VistaListGroup(
+                children: [
+                  for (final (i, o) in options.indexed)
+                    _OptionRow(o, autofocus: open && g == 0 && i == 0),
+                ],
               ),
-            ),
+            ],
           ],
         ),
       ),
@@ -198,51 +196,68 @@ class _PlayerOptionsPanelState extends State<PlayerOptionsPanel> {
   }
 }
 
-/// Voce del menu: icona (azione) o spunta (scelta), nome e dettaglio.
+/// Voce del menu: icona, nome e dettaglio (per le scelte, il valore attuale).
 class _OptionRow extends StatelessWidget {
-  const _OptionRow(this.o);
+  const _OptionRow(this.o, {required this.autofocus});
   final PlayerOption o;
+  final bool autofocus;
 
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
-    final icon = o.icon ?? (o.selected ? Icons.check_rounded : null);
-    return Row(
-      children: [
-        // Le scelte non selezionate tengono lo stesso rientro.
-        SizedBox(
-          width: VistaSize.icon,
-          child: icon == null
-              ? null
-              : Icon(icon, size: VistaSize.iconSmall, color: VistaColors.text),
-        ),
-        const SizedBox(width: VistaSpace.s12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    return VistaFocusable(
+      autofocus: autofocus,
+      kind: VistaFocusKind.item,
+      corners: VistaListSegment.cornersOf(context, outer: VistaRadius.item),
+      activeRadius: VistaRadius.item,
+      fill: VistaColors.surfaceHigh,
+      activeFill: VistaColors.surfaceSelected,
+      onTap: o.onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: VistaSize.minTouch),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: VistaSpace.s12,
+            vertical: VistaSpace.s8,
+          ),
+          child: Row(
             children: [
-              Text(
-                o.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: t.labelLarge?.copyWith(
-                  color: VistaColors.text,
-                  fontWeight: o.selected ? VistaType.strong : null,
+              if (o.icon case final icon?) ...[
+                Icon(icon, size: VistaSize.icon, fill: o.on ? 1 : 0),
+                const SizedBox(width: VistaSpace.s12),
+              ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      o.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: t.labelLarge,
+                    ),
+                    if (o.detail.isNotEmpty)
+                      Text(
+                        o.detail,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: t.bodySmall?.copyWith(
+                          color: VistaColors.textSecondary,
+                        ),
+                      ),
+                  ],
                 ),
               ),
-              if (o.detail.isNotEmpty)
-                Text(
-                  o.detail,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: t.bodySmall?.copyWith(
-                    color: VistaColors.textSecondary,
-                  ),
+              if (o.opens)
+                const Icon(
+                  VistaIcons.chevronRight,
+                  size: VistaSize.iconSmall,
+                  color: VistaColors.textSecondary,
                 ),
             ],
           ),
         ),
-      ],
+      ),
     );
   }
 }
@@ -272,13 +287,16 @@ String _lang(String? l) {
 }
 
 /// Sezioni "Qualità video", "Audio" e "Sottotitoli" dalle tracce del flusso.
-/// Le sezioni con una sola scelta reale non compaiono.
+/// Le sezioni con una sola scelta reale non compaiono. [onReopen] riapre il
+/// flusso da dove si è: serve per cambiare qualità con mpv.
 List<PlayerOptionSection> trackSections(
   Player player,
   Tracks tracks,
   Track current, {
   required VoidCallback onPicked,
+  required VoidCallback onReopen,
 }) {
+  final mpv = MpvPlayer.of(player);
   final video = [
     for (final v in tracks.video)
       if (v.id != 'no' && v.id != 'auto') v,
@@ -299,31 +317,54 @@ List<PlayerOptionSection> trackSections(
   }
 
   return [
-    if (video.length > 1)
-      PlayerOptionSection('Qualità video', [
-        PlayerOption(
-          label: 'Automatica',
-          detail: 'Si adatta alla connessione',
-          selected: current.video.id == 'auto',
-          onTap: () => pick(() => player.setVideoTrack(VideoTrack.auto())),
-        ),
-        for (final (i, v) in video.indexed)
+    if (mpv != null && mpv.qualities.length > 1)
+      PlayerOptionSection.choice(
+        icon: VistaIcons.highQuality,
+        'Qualità video',
+        [
+          for (final v in [null, ...mpv.qualities])
+            PlayerOption(
+              label: v == null ? 'Automatica' : '${v.height}p',
+              detail: v == null
+                  ? 'La migliore per questo schermo'
+                  : '${decimal(v.bandwidth / 1000000)} Mbit/s',
+              selected: v == (mpv.picked == null ? null : mpv.opened),
+              onTap: () => pick(() {
+                mpv.picked = v?.height;
+                onReopen();
+              }),
+            ),
+        ],
+      )
+    else if (video.length > 1)
+      PlayerOptionSection.choice(
+        icon: VistaIcons.highQuality,
+        'Qualità video',
+        [
           PlayerOption(
-            label: v.h != null && v.h! > 0
-                ? '${v.h}p'
-                : (v.title ?? 'Video ${i + 1}'),
-            detail: [
-              if (v.w != null && v.h != null) '${v.w}×${v.h}',
-              if (v.bitrate != null && v.bitrate! > 0)
-                '${(v.bitrate! / 1000000).toStringAsFixed(1)} Mbit/s',
-              if (v.codec != null) v.codec!.toUpperCase(),
-            ].join(' · '),
-            selected: current.video.id == v.id,
-            onTap: () => pick(() => player.setVideoTrack(v)),
+            label: 'Automatica',
+            detail: 'Si adatta alla connessione',
+            selected: current.video.id == 'auto',
+            onTap: () => pick(() => player.setVideoTrack(VideoTrack.auto())),
           ),
-      ]),
+          for (final (i, v) in video.indexed)
+            PlayerOption(
+              label: v.h != null && v.h! > 0
+                  ? '${v.h}p'
+                  : (v.title ?? 'Video ${i + 1}'),
+              detail: [
+                if (v.w != null && v.h != null) '${v.w}×${v.h}',
+                if (v.bitrate != null && v.bitrate! > 0)
+                  '${decimal(v.bitrate! / 1000000)} Mbit/s',
+                if (v.codec != null) v.codec!.toUpperCase(),
+              ].join(' · '),
+              selected: current.video.id == v.id,
+              onTap: () => pick(() => player.setVideoTrack(v)),
+            ),
+        ],
+      ),
     if (audio.length > 1)
-      PlayerOptionSection('Audio', [
+      PlayerOptionSection.choice(icon: VistaIcons.recordVoiceOver, 'Audio', [
         for (final (i, a) in audio.indexed)
           PlayerOption(
             label: [_lang(a.language), a.title ?? '']
@@ -338,7 +379,7 @@ List<PlayerOptionSection> trackSections(
             onTap: () => pick(() => player.setAudioTrack(a)),
           ),
       ]),
-    PlayerOptionSection('Sottotitoli', [
+    PlayerOptionSection.choice(icon: VistaIcons.subtitles, 'Sottotitoli', [
       PlayerOption(
         label: 'Disattivati',
         selected: current.subtitle.id == 'no' || (subs.isEmpty),
@@ -365,7 +406,7 @@ extension on String {
 PlayerOptionSection pictureSection(
   UserStore user, {
   required VoidCallback onPicked,
-}) => PlayerOptionSection('Immagine', [
+}) => PlayerOptionSection.choice(icon: VistaIcons.aspectRatio, 'Immagine', [
   for (final p in PictureFormat.values)
     PlayerOption(
       label: p.label,
@@ -377,20 +418,3 @@ PlayerOptionSection pictureSection(
       },
     ),
 ]);
-
-/// Il video nel formato scelto.
-Widget formattedVideo(VideoController controller, PictureFormat format) =>
-    Video(
-      controller: controller,
-      controls: NoVideoControls,
-      fit: switch (format) {
-        PictureFormat.zoom => BoxFit.cover,
-        PictureFormat.stretch => BoxFit.fill,
-        _ => BoxFit.contain,
-      },
-      aspectRatio: switch (format) {
-        PictureFormat.wide => 16 / 9,
-        PictureFormat.classic => 4 / 3,
-        _ => null,
-      },
-    );

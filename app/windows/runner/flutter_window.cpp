@@ -154,6 +154,22 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  // Prima di chiudersi Vista salva le ultime modifiche (didRequestAppExit in
+  // lib/main.dart). Flutter lo chiede da solo soltanto se il processo non ha
+  // altre finestre, e Windows ne aggiunge di nascoste. Se Dart non risponde,
+  // al secondo tentativo si chiude comunque.
+  if (message == WM_CLOSE && flutter_controller_ && !closing_) {
+    closing_ = true;
+    static constexpr char kAsk[] =
+        R"({"method":"System.requestAppExit","args":null})";
+    flutter_controller_->engine()->messenger()->Send(
+        "flutter/platform", reinterpret_cast<const uint8_t*>(kAsk),
+        sizeof(kAsk) - 1, [hwnd](const uint8_t*, size_t) {
+          ::PostMessage(hwnd, WM_CLOSE, 0, 0);
+        });
+    return 0;
+  }
+
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =

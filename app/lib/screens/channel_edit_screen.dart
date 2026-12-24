@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
 import '../data/channel_logos.dart';
@@ -12,6 +14,8 @@ import '../widgets/list_titles.dart';
 import '../widgets/tv_text_field.dart';
 import '../widgets/vista_controls.dart';
 import '../widgets/vista_focus.dart';
+import '../widgets/vista_list.dart';
+import '../widgets/vista_page.dart';
 import 'channel_admin_common.dart';
 import 'channel_pickers.dart';
 import 'shell.dart' show EmptyState, showToast;
@@ -42,7 +46,20 @@ class _ChannelEditScreenState extends State<ChannelEditScreen> {
   );
   final _logoUrl = TextEditingController();
   late String _query = _logoSearch.text;
+  Timer? _debounce;
   bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _logoSearch.addListener(() {
+      if (_logoSearch.text.trim() == _query) return;
+      _debounce?.cancel();
+      _debounce = Timer(VistaMotion.searchDebounce, () {
+        if (mounted) setState(() => _query = _logoSearch.text.trim());
+      });
+    });
+  }
 
   SourceStore get _store => widget.store;
 
@@ -55,6 +72,7 @@ class _ChannelEditScreenState extends State<ChannelEditScreen> {
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _name.dispose();
     _logoSearch.dispose();
     _logoUrl.dispose();
@@ -122,10 +140,11 @@ class _ChannelEditScreenState extends State<ChannelEditScreen> {
     id.isEmpty ? "Torna l'abbinamento automatico." : 'Guida aggiornata.',
   );
 
-  Future<void> _pickEpg(EpgGuide guide, String current) async {
+  Future<void> _pickEpg(String current) async {
+    final channels = AppScope.of(context).epg.channels();
     final picked = await Navigator.of(context).push<String>(
       MaterialPageRoute(
-        builder: (_) => EpgPickerScreen(guide: guide, current: current),
+        builder: (_) => EpgPickerScreen(channels: channels, current: current),
       ),
     );
     if (picked != null) _setEpg(picked);
@@ -152,13 +171,17 @@ class _ChannelEditScreenState extends State<ChannelEditScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       body: SafeArea(
-        child: ValueListenableBuilder(
-          valueListenable: _store.library,
-          builder: (context, _, _) {
+        bottom: false,
+        child: ListenableBuilder(
+          listenable: Listenable.merge([
+            _store.library,
+            AppScope.of(context).epg.guide,
+          ]),
+          builder: (context, _) {
             final c = _channel;
             if (c == null) {
               return EmptyState(
-                icon: Icons.link_off_rounded,
+                icon: VistaIcons.linkOff,
                 title: 'Questo canale non c\'è più',
                 message: 'Forse è stato unito a un altro.',
                 action: 'Indietro',
@@ -169,31 +192,35 @@ class _ChannelEditScreenState extends State<ChannelEditScreen> {
             return Stack(
               children: [
                 ListView(
-                  padding: adminPagePadding(context),
+                  padding: VistaLayout.of(context)
+                      .page(maxWidth: VistaSize.settingsList),
                   children: [
-                    _header(c),
-                    _section('Visibilità', _visibilitySection(c)),
-                    if (AppScope.of(context).parental.enabled)
-                      _section('PIN', _lockSection(c)),
-                    _section('Numero e categoria', _placeSection(c)),
+                    VistaPageHeader(
+                      c.name,
+                      leading: ChannelLogo(
+                        channel: c,
+                        size: VistaSize.channelHeaderLogo,
+                      ),
+                      subtitle: metaLine([
+                        if (c.renamed) 'nella lista è "${displayName(c.key)}"',
+                        plural(c.streams.length, 'flusso', 'flussi'),
+                      ]),
+                    ),
+                    const SizedBox(height: VistaSpace.s24),
+                    VistaListGroup(children: _settings(c)),
                     _section('Nome', _nameSection(c)),
                     _section('Icona', _logoSection(c)),
-                    _section('Guida TV', _epgSection(c)),
-                    _section('Raggruppa', _mergeSection(c)),
+                    VistaListGroup(
+                      title: 'Canali doppi',
+                      children: _mergeSection(c),
+                    ),
                   ],
                 ),
                 if (_busy)
                   const Positioned(
                     top: VistaSpace.s16,
                     right: VistaSpace.s16,
-                    child: SizedBox(
-                      width: VistaSize.spinner,
-                      height: VistaSize.spinner,
-                      child: CircularProgressIndicator(
-                        strokeWidth: VistaSize.spinnerStroke,
-                        color: VistaColors.accent,
-                      ),
-                    ),
+                    child: VistaSpinner(contained: true),
                   ),
               ],
             );
@@ -203,52 +230,20 @@ class _ChannelEditScreenState extends State<ChannelEditScreen> {
     );
   }
 
-  Widget _header(Channel c) {
-    final t = Theme.of(context).textTheme;
-    return Row(
-      children: [
-        adminBack(context),
-        ChannelLogo(channel: c, size: VistaSize.channelHeaderLogo),
-        const SizedBox(width: VistaSpace.s24),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(c.name, style: t.headlineMedium),
-              Text(
-                [
-                  if (c.renamed) 'nome originale "${displayName(c.key)}"',
-                  c.streams.length == 1
-                      ? '1 flusso'
-                      : '${c.streams.length} flussi',
-                  cleanGroupName(c.group),
-                ].join(' · '),
-                style: t.bodyMedium?.copyWith(color: VistaColors.textSecondary),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _section(String title, List<Widget> children) {
-    final t = Theme.of(context).textTheme;
-    return Padding(
-      padding: const EdgeInsets.only(top: VistaSpace.s32),
-      child: VistaPanel(
-        padding: const EdgeInsets.all(VistaSpace.s24),
+  Widget _section(String title, List<Widget> children) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      VistaListHeader(title),
+      VistaPanel(
+        radius: VistaRadius.card,
+        padding: const EdgeInsets.all(VistaSpace.s16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(title, style: t.titleLarge),
-            const SizedBox(height: VistaSpace.s16),
-            ...children,
-          ],
+          children: children,
         ),
       ),
-    );
-  }
+    ],
+  );
 
   Widget _note(String text) => Text(
     text,
@@ -256,52 +251,90 @@ class _ChannelEditScreenState extends State<ChannelEditScreen> {
         ?.copyWith(color: VistaColors.textSecondary),
   );
 
-  List<Widget> _visibilitySection(Channel c) => c.groupHidden
-      ? [
-          _note(
-            'Nascosto perché è nascosta la categoria '
-            '"${cleanGroupName(c.group)}".',
-          ),
-          const SizedBox(height: VistaSpace.s16),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: VistaButton.primary(
-              autofocus: true,
-              label: 'Mostra la categoria',
-              onPressed: _busy
-                  ? null
-                  : () => _save(
-                      (p) => p.setGroupHidden(c.group, false),
-                      'Categoria "${cleanGroupName(c.group)}" di nuovo visibile.',
-                    ),
-            ),
-          ),
-        ]
-      : [
-          _note(
-            c.hidden
-                // ? 'Nascosto: non compare in Live né nella guida.'
-                // : 'Visibile in Live e nella guida.',
-                ? 'Nascosto: non compare nella TV in diretta né nella Guida TV.'
-                : 'Visibile nella TV in diretta e nella Guida TV.',
-          ),
-          const SizedBox(height: VistaSpace.s16),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: VistaButton.primary(
-              autofocus: true,
-              label: c.hidden ? 'Mostra il canale' : 'Nascondi il canale',
-              onPressed: _busy
-                  ? null
-                  : () => _save(
-                      (p) => p.setHidden(widget.channelKey, !c.hidden),
-                      c.hidden
-                          ? 'Canale di nuovo visibile.'
-                          : 'Canale nascosto.',
-                    ),
-            ),
-          ),
-        ];
+  /// Interruttori e scelte del canale, una riga ciascuno.
+  List<Widget> _settings(Channel c) {
+    final group = c.group.isEmpty ? 'Senza categoria' : cleanGroupName(c.group);
+    final parental = AppScope.of(context).parental;
+    final locked = parental.lockedChannels.contains(c.key);
+    final guide = AppScope.of(context).epg.guide.value;
+    final id = guide.matchedId(c);
+    final on = guide.nowOn(c);
+    Widget toggle(bool value, VoidCallback onTap) => ExcludeFocus(
+      child: Switch(value: value, onChanged: _busy ? null : (_) => onTap()),
+    );
+    void show() => _save(
+      (p) => c.groupHidden
+          ? p.setGroupHidden(c.group, false)
+          : p.setHidden(widget.channelKey, !c.hidden),
+      c.groupHidden
+          ? 'Categoria "$group" di nuovo visibile.'
+          : (c.hidden ? 'Canale di nuovo visibile.' : 'Canale nascosto.'),
+    );
+    return [
+      VistaListTile(
+        autofocus: true,
+        icon: c.hidden ? VistaIcons.visibilityOff : VistaIcons.visibility,
+        title: c.groupHidden ? 'Mostra la categoria "$group"' : 'Visibile',
+        subtitle: c.groupHidden
+            ? 'Il canale è nascosto perché lo è tutta la categoria.'
+            : c.hidden
+            ? 'Non compare nella TV in diretta né nella guida.'
+            : 'Compare nella TV in diretta e nella guida.',
+        trailing: toggle(!c.hidden, show),
+        onTap: _busy ? null : show,
+      ),
+      if (parental.enabled)
+        parental.lockedGroups.contains(c.group)
+            ? VistaListTile(
+                icon: VistaIcons.lock,
+                title: 'Protetto dal PIN',
+                subtitle: 'È protetta tutta la categoria "$group".',
+              )
+            : VistaListTile(
+                icon: locked ? VistaIcons.lock : VistaIcons.lockOpen,
+                title: 'Protetto dal PIN',
+                subtitle: locked
+                    ? 'Per guardarlo serve il PIN.'
+                    : 'Chiunque può guardarlo.',
+                trailing: toggle(locked, () => _toggleLock(c)),
+                onTap: () => _toggleLock(c),
+              ),
+      VistaListTile(
+        icon: VistaIcons.pin,
+        title: 'Numero ${c.number}',
+        subtitle: c.renumbered ? 'Scelto da te.' : 'Quello della lista.',
+        onTap: _busy ? null : () => _changeNumber(c),
+      ),
+      VistaListTile(
+        icon: VistaIcons.driveFileMove,
+        title: 'Categoria',
+        subtitle: group,
+        onTap: _busy ? null : () => _changeGroup(c),
+      ),
+      VistaListTile(
+        icon: VistaIcons.calendarViewWeek,
+        title: 'Guida TV',
+        subtitle: guide.isEmpty
+            ? 'Nessuna guida caricata.'
+            : id.isEmpty
+            ? 'Nessun canale della guida abbinato.'
+            : metaLine([
+                '${guide.channels[id] ?? id}'
+                    '${c.epgId.isEmpty ? '' : ' (scelto da te)'}',
+                if (on != null) 'ora: ${on.title}',
+              ]),
+        onTap: _busy || guide.isEmpty ? null : () => _pickEpg(id),
+      ),
+      if (c.epgId.isNotEmpty)
+        VistaListTile(
+          icon: VistaIcons.sync,
+          title: 'Torna alla guida automatica',
+          subtitle: 'Vista abbina il canale alla guida dal nome.',
+          chevron: false,
+          onTap: _busy ? null : () => _setEpg(''),
+        ),
+    ];
+  }
 
   Future<void> _toggleLock(Channel c) async {
     final parental = AppScope.of(context).parental;
@@ -352,55 +385,6 @@ class _ChannelEditScreenState extends State<ChannelEditScreen> {
     );
   }
 
-  List<Widget> _lockSection(Channel c) {
-    final parental = AppScope.of(context).parental;
-    final own = parental.lockedChannels.contains(c.key);
-    final byGroup = parental.lockedGroups.contains(c.group);
-    return [
-      _note(
-        byGroup
-            ? 'Protetto perché è protetta la categoria '
-                  '"${cleanGroupName(c.group)}".'
-            : (own ? 'Per guardarlo serve il PIN.' : 'Chiunque può guardarlo.'),
-      ),
-      if (!byGroup) ...[
-        const SizedBox(height: VistaSpace.s16),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: VistaButton.tonal(
-            icon: own ? Icons.lock_open_rounded : Icons.lock_outline_rounded,
-            label: own ? 'Togli il PIN' : 'Proteggi col PIN',
-            onPressed: () => _toggleLock(c),
-          ),
-        ),
-      ],
-    ];
-  }
-
-  List<Widget> _placeSection(Channel c) => [
-    _note(
-      'Canale ${c.number}${c.renumbered ? ' (numero scelto da te)' : ''} · '
-      'categoria "${c.group.isEmpty ? 'Senza categoria' : cleanGroupName(c.group)}"',
-    ),
-    const SizedBox(height: VistaSpace.s16),
-    Wrap(
-      spacing: VistaSpace.s12,
-      runSpacing: VistaSpace.s12,
-      children: [
-        VistaButton.tonal(
-          icon: Icons.pin_outlined,
-          label: 'Cambia numero',
-          onPressed: _busy ? null : () => _changeNumber(c),
-        ),
-        VistaButton.tonal(
-          icon: Icons.drive_file_move_outline,
-          label: 'Sposta in categoria',
-          onPressed: _busy ? null : () => _changeGroup(c),
-        ),
-      ],
-    ),
-  ];
-
   List<Widget> _nameSection(Channel c) => [
     TvTextField(
       controller: _name,
@@ -435,19 +419,9 @@ class _ChannelEditScreenState extends State<ChannelEditScreen> {
         'oppure un link a un\'immagine.',
       ),
       const SizedBox(height: VistaSpace.s16),
-      TvTextField(
+      TvTextField.search(
         controller: _logoSearch,
         hint: 'Cerca fra i loghi, es. Rai 1',
-        textInputAction: TextInputAction.search,
-        onSubmitted: (v) => setState(() => _query = v),
-      ),
-      const SizedBox(height: VistaSpace.s12),
-      Align(
-        alignment: Alignment.centerLeft,
-        child: VistaButton.tonal(
-          label: 'Cerca',
-          onPressed: () => setState(() => _query = _logoSearch.text),
-        ),
       ),
       const SizedBox(height: VistaSpace.s16),
       if (ChannelLogos.tvLogos.index.isEmpty)
@@ -468,9 +442,11 @@ class _ChannelEditScreenState extends State<ChannelEditScreen> {
                 child: VistaFocusable(
                   radius: VistaRadius.card,
                   fill: c.customLogo == url
-                      ? VistaColors.surfaceSelected
+                      ? VistaColors.selected
                       : VistaColors.surfaceHigh,
-                  activeFill: VistaColors.surfaceSelected,
+                  activeFill: c.customLogo == url
+                      ? VistaColors.selected
+                      : VistaColors.surfaceSelected,
                   semanticLabel: 'Usa questo logo',
                   onTap: () => _setLogo(url),
                   child: Padding(
@@ -479,7 +455,7 @@ class _ChannelEditScreenState extends State<ChannelEditScreen> {
                       image: ResizeImage(CachedNetImage(url), width: 192),
                       fit: BoxFit.contain,
                       errorBuilder: (_, _, _) =>
-                          const Icon(Icons.broken_image_outlined),
+                          const Icon(VistaIcons.brokenImage),
                     ),
                   ),
                 ),
@@ -513,78 +489,22 @@ class _ChannelEditScreenState extends State<ChannelEditScreen> {
     ];
   }
 
-  List<Widget> _epgSection(Channel c) {
-    final guide = AppScope.of(context).epg.guide.value;
-    final id = guide.matchedId(c);
-    final on = guide.nowOn(c);
-    final how = c.epgId.isEmpty ? 'automatico' : 'scelto da te';
-    return [
-      _note(
-        guide.isEmpty
-            ? 'Nessuna guida caricata.'
-            : id.isEmpty
-            ? 'Nessun canale della guida abbinato ($how).'
-            : metaLine([
-                'Abbinato a ${guide.channels[id] ?? id} ($how)',
-                if (on != null) 'ora: ${on.title}',
-              ]),
+  List<Widget> _mergeSection(Channel c) => [
+    VistaListTile(
+      icon: VistaIcons.add,
+      title: 'Unisci un altro canale a questo',
+      subtitle:
+          'I suoi flussi diventano alternative, ordinate per qualità. '
+          'Ora qui: ${c.sourceNames.join(' · ')}.',
+      onTap: _busy ? null : _addChannel,
+    ),
+    for (final k in _store.prefs.mergedInto(c.key))
+      VistaListTile(
+        icon: VistaIcons.linkOff,
+        title: 'Separa ${displayName(k)}',
+        subtitle: 'Unito a mano: torna un canale a sé.',
+        chevron: false,
+        onTap: _busy ? null : () => _split(c, k),
       ),
-      const SizedBox(height: VistaSpace.s16),
-      Wrap(
-        spacing: VistaSpace.s12,
-        runSpacing: VistaSpace.s12,
-        children: [
-          VistaButton.tonal(
-            label: 'Scegli il canale della guida',
-            onPressed: _busy || guide.isEmpty
-                ? null
-                : () => _pickEpg(guide, id),
-          ),
-          if (c.epgId.isNotEmpty)
-            VistaButton.tonal(
-              label: 'Abbinamento automatico',
-              onPressed: _busy ? null : () => _setEpg(''),
-            ),
-        ],
-      ),
-    ];
-  }
-
-  List<Widget> _mergeSection(Channel c) {
-    final t = Theme.of(context).textTheme;
-    final merged = _store.prefs.mergedInto(c.key);
-    return [
-      _note(
-        'Unisci qui i canali doppi: i loro flussi diventano alternative di '
-        'questo canale, ordinate per qualità.',
-      ),
-      const SizedBox(height: VistaSpace.s8),
-      _note('Voci della lista: ${c.sourceNames.join(' · ')}'),
-      const SizedBox(height: VistaSpace.s16),
-      Align(
-        alignment: Alignment.centerLeft,
-        child: VistaButton.primary(
-          label: 'Unisci un altro canale a questo',
-          onPressed: _busy ? null : _addChannel,
-        ),
-      ),
-      for (final k in merged) ...[
-        const SizedBox(height: VistaSpace.s12),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Unito a mano: ${displayName(k)}',
-                style: t.bodyMedium,
-              ),
-            ),
-            VistaButton.tonal(
-              label: 'Separa',
-              onPressed: _busy ? null : () => _split(c, k),
-            ),
-          ],
-        ),
-      ],
-    ];
-  }
+  ];
 }

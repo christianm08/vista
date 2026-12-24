@@ -41,7 +41,7 @@ void main() {
     expect(s.pickStream(streams)?.url, 'hd');
     expect(
       RecordQuality.medium.estimate(const Duration(hours: 2)),
-      'circa 3.2 GB',
+      'circa 3,2 GB',
     );
   });
 

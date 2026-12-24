@@ -34,6 +34,13 @@ final _noiseWords = RegExp(
 final _separators = RegExp(r'[|_]');
 final _spaces = RegExp(r'\s+');
 final _combiningMarks = RegExp('[̀-ͯ]');
+final _tagged = RegExp(
+  r'[\[(|_\-–—]|4k|uhd|2160p|fhd|1080|hd|720p|sd|576|480p|backup|alt|26[45]|hevc|\d{2,3}\s?fps|^\s*it',
+  caseSensitive: false,
+);
+final _aliased = RegExp(
+  r'rai (?:uno|due|tre)|canale\s*5|italia\s*1|rete\s*4|la\s*7|tv\s*8|news\s*24|tg\s*24',
+);
 
 /// Alias applicati al nome già in minuscolo e senza accenti.
 final List<(RegExp, String)> aliases = [
@@ -54,6 +61,14 @@ final List<(RegExp, String)> aliases = [
 /// toglie `(backup)`/`alt`/`HEVC`/`H265`/`HDR`/`50fps`, passa a minuscolo
 /// senza accenti e applica gli [aliases].
 NormalizedName normalizeName(String name) {
+  if (!_tagged.hasMatch(name)) {
+    final plain = removeAccents(name)
+        .toLowerCase()
+        .replaceAll(_spaces, ' ')
+        .trim();
+    if (!_aliased.hasMatch(plain)) return NormalizedName(plain, Quality.auto);
+  }
+
   var n = name.replaceFirst(_countryPrefix, '');
 
   var q = Quality.auto;

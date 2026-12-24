@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
 import '../app_scope.dart';
@@ -48,18 +48,19 @@ Widget tmdbPosterCard(
     autofocus: autofocus,
     label: inIptv ? 'IPTV' : '',
     saved: app.user.isFavorite(t.key),
-    meta: tmdbMeta(t),
+    meta: tmdbMeta(t, short: VistaLayout.of(context).compact),
     onTap: () => Nav.openTmdb(context, t),
     onLongPress: () => toggleSavedTitle(context, t),
     onFocusChange: onFocusChange,
   );
 }
 
-/// Anno · tipo · voto di un titolo TMDB.
-String tmdbMeta(TmdbTitle t) => metaLine([
+/// Anno · tipo · voto di un titolo TMDB. Sotto le locandine piccole
+/// ([short]) il voto non ci sta: resterebbe tagliato a metà.
+String tmdbMeta(TmdbTitle t, {bool short = false}) => metaLine([
   if (t.year != null) '${t.year}',
   t.type == MediaType.tv ? 'Serie' : 'Film',
-  if (t.rating > 0) '${t.rating.toStringAsFixed(1).replaceAll('.', ',')}/10',
+  if (t.rating > 0 && !short) '${decimal(t.rating)}/10',
 ]);
 
 /// Riga di titoli TMDB caricata in modo asincrono, coi componenti nuovi
@@ -160,7 +161,7 @@ class _VistaSeeAll extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.arrow_forward_rounded),
+                const Icon(VistaIcons.arrowForward),
                 const SizedBox(height: VistaSpace.s8),
                 Text('Vedi tutto', style: t.titleSmall),
               ],

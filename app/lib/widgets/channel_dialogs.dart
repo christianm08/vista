@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
 import '../app_scope.dart';
@@ -110,9 +110,9 @@ Future<String?> pickGroup(
 }) async {
   final names = groupLabels(groups);
   final entries = <(String, String, IconData?, bool)>[
-    ('Nuova categoria…', '\u0000nuova', Icons.add_rounded, false),
+    ('Nuova categoria…', '\u0000nuova', VistaIcons.add, false),
     if (canReset)
-      ('Torna alla categoria della lista', '', Icons.undo_rounded, false),
+      ('Torna alla categoria della lista', '', VistaIcons.undo, false),
     for (final g in groups)
       (g.isEmpty ? 'Senza categoria' : names[g]!, g, null, g == current),
   ];

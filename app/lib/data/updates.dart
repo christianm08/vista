@@ -6,7 +6,7 @@ import 'package:http/http.dart' as http;
 import 'user_store.dart';
 
 /// La versione di Vista (la stessa di pubspec.yaml: lo controlla un test).
-const appVersion = '2.8.0';
+const appVersion = '3.0.0';
 
 const releasesPage = 'https://github.com/christianm08/vista/releases/latest';
 const latestRelease =

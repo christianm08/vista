@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../theme.dart';
 import 'vista_focus.dart';
@@ -88,7 +88,8 @@ class VistaLabel extends StatelessWidget {
   }
 }
 
-/// Immagine mancante: superficie piena e il titolo in basso a sinistra.
+/// Immagine mancante: superficie piena e il titolo in basso a sinistra, o
+/// un'icona se il titolo è già scritto sotto.
 class VistaArtFallback extends StatelessWidget {
   const VistaArtFallback(this.title, {super.key, this.showTitle = true});
   final String title;
@@ -112,7 +113,11 @@ class VistaArtFallback extends StatelessWidget {
                 ),
               ),
             )
-          : null,
+          : const Icon(
+              VistaIcons.movie,
+              size: VistaSize.iconLarge,
+              color: VistaColors.textSecondary,
+            ),
     );
   }
 }
@@ -200,7 +205,6 @@ class VistaPosterCard extends StatelessWidget {
     this.showText = true,
     this.onLongPress,
     this.onFocusChange,
-    this.focusNode,
     this.autofocus = false,
     this.heroTag,
   });
@@ -224,7 +228,6 @@ class VistaPosterCard extends StatelessWidget {
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
   final ValueChanged<bool>? onFocusChange;
-  final FocusNode? focusNode;
   final bool autofocus;
 
   static const aspect = 2 / 3;
@@ -241,7 +244,6 @@ class VistaPosterCard extends StatelessWidget {
         onTap: onTap,
         onLongPress: onLongPress,
         onFocusChange: onFocusChange,
-        focusNode: focusNode,
         autofocus: autofocus,
         semanticLabel: title,
         child: _withHero(
@@ -268,7 +270,8 @@ class VistaPosterCard extends StatelessWidget {
                     top: VistaSpace.s8,
                     right: VistaSpace.s8,
                     child: Icon(
-                      Icons.bookmark_rounded,
+                      VistaIcons.bookmark,
+                      fill: 1,
                       size: VistaSize.iconSmall,
                       color: VistaColors.text,
                     ),
@@ -319,7 +322,6 @@ class VistaWideCard extends StatelessWidget {
     this.center,
     this.onLongPress,
     this.onFocusChange,
-    this.focusNode,
     this.autofocus = false,
   });
 
@@ -337,7 +339,6 @@ class VistaWideCard extends StatelessWidget {
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
   final ValueChanged<bool>? onFocusChange;
-  final FocusNode? focusNode;
   final bool autofocus;
 
   static const aspect = 16 / 9;
@@ -356,7 +357,6 @@ class VistaWideCard extends StatelessWidget {
             onTap: onTap,
             onLongPress: onLongPress,
             onFocusChange: onFocusChange,
-            focusNode: focusNode,
             autofocus: autofocus,
             semanticLabel: title,
             child: ClipRRect(

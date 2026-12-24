@@ -1,5 +1,6 @@
 package app.vista.vista
 
+import android.app.ActivityManager
 import android.app.PictureInPictureParams
 import android.app.UiModeManager
 import android.content.ActivityNotFoundException
@@ -13,6 +14,7 @@ import android.os.StatFs
 import android.util.Rational
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.TransparencyMode
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
@@ -23,18 +25,59 @@ class MainActivity : FlutterActivity() {
     /** Il player è aperto: premendo Home si passa al Picture-in-Picture. */
     private var autoPip = false
 
+    private var tvPlayers: TvPlayers? = null
+
+    private fun isTv(): Boolean {
+        val ui = getSystemService(Context.UI_MODE_SERVICE) as UiModeManager
+        return ui.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION ||
+            packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+    }
+
+    override fun getTransparencyMode(): TransparencyMode =
+        if (isTv()) TransparencyMode.transparent else super.getTransparencyMode()
+
+    override fun onStop() {
+        super.onStop()
+        tvPlayers?.sleep()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        tvPlayers?.wake()
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        tvPlayers?.release()
+        tvPlayers = null
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val ch = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "vista/device")
         channel = ch
+        if (isTv()) {
+            tvPlayers = TvPlayers(
+                this,
+                MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "vista/tv_player"),
+            )
+        }
         ch.setMethodCallHandler { call, result ->
             when (call.method) {
                 // Dice a Flutter se gira su una TV: interfaccia da telecomando.
                 "isTv" -> {
-                    val ui = getSystemService(Context.UI_MODE_SERVICE) as UiModeManager
-                    val tv = ui.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION ||
-                        packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
-                    result.success(tv)
+                    result.success(isTv())
+                }
+                "hardware" -> {
+                    val info = ActivityManager.MemoryInfo()
+                    (getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager)
+                        .getMemoryInfo(info)
+                    result.success(
+                        mapOf(
+                            "memory" to (info.totalMem shr 20).toInt(),
+                            "abi" to (Build.SUPPORTED_ABIS.firstOrNull() ?: ""),
+                        )
+                    )
                 }
                 // Apre la prima app installata dell'elenco (sulla TV
                 // l'ingresso Leanback). Restituisce false se nessuna c'è.

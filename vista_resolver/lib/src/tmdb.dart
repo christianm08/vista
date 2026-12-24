@@ -31,8 +31,6 @@ class TmdbTitle {
     this.backdropPath = '',
     this.date = '',
     this.rating = 0,
-    this.voteCount = 0,
-    this.genreIds = const [],
     this.popularity = 0,
   });
 
@@ -47,8 +45,6 @@ class TmdbTitle {
   /// `aaaa-mm-gg` (uscita del film o prima messa in onda della serie).
   final String date;
   final double rating;
-  final int voteCount;
-  final List<int> genreIds;
   final double popularity;
 
   int? get year => date.length >= 4 ? int.tryParse(date.substring(0, 4)) : null;
@@ -79,8 +75,6 @@ class TmdbTitle {
       backdropPath: _str(j['backdrop_path']),
       date: _str(j[movie ? 'release_date' : 'first_air_date']),
       rating: _double(j['vote_average']),
-      voteCount: _int(j['vote_count']) ?? 0,
-      genreIds: [for (final g in (j['genre_ids'] as List? ?? const [])) if (g is int) g],
       popularity: _double(j['popularity']),
     );
   }
@@ -140,8 +134,6 @@ class Availability {
 
   static const empty = Availability();
 
-  bool get isEmpty => offers.values.every((l) => l.isEmpty);
-
   /// Ogni servizio una volta sola, col modo migliore (incluso prima di
   /// gratis, noleggio, acquisto).
   /// Le varianti ("… with Ads", "… Amazon Channel") spariscono se c'è già il
@@ -162,12 +154,6 @@ class Availability {
     }
     return out;
   }
-
-  /// Servizi su cui si guarda con un abbonamento o gratis.
-  Set<int> get streamingIds => {
-        for (final k in [OfferKind.flatrate, OfferKind.free, OfferKind.ads])
-          for (final p in offers[k] ?? const <WatchProvider>[]) p.id,
-      };
 
   static Availability fromJson(Object? j, String region) {
     if (j is! Map) return empty;
@@ -196,34 +182,21 @@ class CastMember {
 }
 
 class TmdbSeason {
-  const TmdbSeason({
-    required this.number,
-    required this.name,
-    this.episodeCount = 0,
-    this.posterPath = '',
-    this.airDate = '',
-  });
+  const TmdbSeason({required this.number, required this.name});
   final int number;
   final String name;
-  final int episodeCount;
-  final String posterPath;
-  final String airDate;
 }
 
 class TmdbEpisode {
   const TmdbEpisode({
-    required this.season,
     required this.number,
     required this.name,
-    this.overview = '',
     this.stillPath = '',
     this.runtime,
     this.airDate = '',
   });
-  final int season;
   final int number;
   final String name;
-  final String overview;
   final String stillPath;
   final Duration? runtime;
   final String airDate;
@@ -243,7 +216,6 @@ class TmdbDetails {
     this.trailerKey = '',
     this.seasons = const [],
     this.availability = Availability.empty,
-    this.status = '',
   });
 
   final TmdbTitle title;
@@ -260,7 +232,6 @@ class TmdbDetails {
   final String trailerKey;
   final List<TmdbSeason> seasons;
   final Availability availability;
-  final String status;
 
   String get imdbUrl => imdbId.isEmpty ? '' : 'https://www.imdb.com/title/$imdbId/';
 }
@@ -279,14 +250,12 @@ class TmdbClient {
   TmdbClient(
     this.credential,
     this._get, {
-    this.language = 'it-IT',
     this.region = 'IT',
     String base = 'https://api.themoviedb.org',
   }) : _base = base.endsWith('/') ? base.substring(0, base.length - 1) : base;
 
   final String credential;
   final HttpGet _get;
-  final String language;
   final String region;
   final String _base;
 
@@ -295,7 +264,7 @@ class TmdbClient {
   Uri uri(String path, [Map<String, String> query = const {}]) => Uri.parse('$_base/3$path').replace(
         queryParameters: {
           if (!_bearer) 'api_key': credential,
-          'language': language,
+          'language': 'it-IT',
           ...query,
         },
       );
@@ -404,10 +373,8 @@ class TmdbClient {
       for (final e in (j['episodes'] as List? ?? const []))
         if (e is Map)
           TmdbEpisode(
-            season: number,
             number: _int(e['episode_number']) ?? 0,
             name: _str(e['name']),
-            overview: _str(e['overview']),
             stillPath: _str(e['still_path']),
             runtime: (_int(e['runtime']) ?? 0) > 0 ? Duration(minutes: _int(e['runtime'])!) : null,
             airDate: _str(e['air_date']),
@@ -475,30 +442,28 @@ TmdbDetails parseTmdbDetails(Map j, MediaType type, {String region = 'IT'}) {
     seasons: [
       for (final s in (j['seasons'] as List? ?? const []))
         if (s is Map && (_int(s['season_number']) ?? 0) > 0)
-          TmdbSeason(
-            number: _int(s['season_number'])!,
-            name: _str(s['name']),
-            episodeCount: _int(s['episode_count']) ?? 0,
-            posterPath: _str(s['poster_path']),
-            airDate: _str(s['air_date']),
-          ),
+          TmdbSeason(number: _int(s['season_number'])!, name: _str(s['name'])),
     ],
     availability: Availability.fromJson(j['watch/providers'], region),
-    status: _str(j['status']),
   );
 }
 
 // --- abbinamento con la lista IPTV --------------------------------------------
+
+final _tagsAndYear = RegExp(r'\[[^\]]*\]|\((?:19|20)\d{2}\)');
+final _notPlain = RegExp(r'[^a-z0-9 ]');
+final _blanks = RegExp(r'\s+');
+final _article = RegExp(r'^(the|il|lo|la|i|gli|le|l|un|uno|una)\s+');
 
 /// Chiave per confrontare i titoli: minuscole, senza accenti, punteggiatura
 /// né articoli iniziali ("Il", "The"…).
 String titleMatchKey(String title) {
   var s = removeAccents(title).toLowerCase();
   // Etichette tra parentesi ([4K], [ITA]) e anno tra parentesi.
-  s = s.replaceAll(RegExp(r'\[[^\]]*\]|\((?:19|20)\d{2}\)'), ' ');
+  s = s.replaceAll(_tagsAndYear, ' ');
   s = s.replaceAll('&', ' e ');
-  s = s.replaceAll(RegExp(r'[^a-z0-9 ]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
-  s = s.replaceFirst(RegExp(r'^(the|il|lo|la|i|gli|le|l|un|uno|una)\s+'), '');
+  s = s.replaceAll(_notPlain, ' ').replaceAll(_blanks, ' ').trim();
+  s = s.replaceFirst(_article, '');
   return s;
 }
 

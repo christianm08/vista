@@ -1,10 +1,11 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
 import '../theme.dart';
 import '../widgets/channel_logo.dart';
 import '../widgets/epg_guide.dart';
+import '../widgets/player_chrome.dart';
 import '../widgets/vista_cards.dart';
 import '../widgets/vista_controls.dart';
 import 'stream_picker.dart';
@@ -68,169 +69,149 @@ class LiveBanner extends StatelessWidget {
       color: VistaColors.textSecondary,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
-    return Align(
-      alignment: Alignment.bottomCenter,
-      child: DecoratedBox(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.bottomCenter,
-            end: Alignment.topCenter,
-            colors: VistaScrims.playerBottomColors,
-            stops: VistaScrims.playerBottomStops,
-          ),
-        ),
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            layout.gutter + layout.safe.left,
-            VistaSpace.s64,
-            layout.gutter + layout.safe.right,
-            (layout.compact ? VistaSpace.s16 : VistaSpace.s24) +
-                layout.safe.bottom,
-          ),
-          child: SafeArea(
-            top: false,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+    // Lo stesso pannello dei film: staccato dai bordi e leggibile su
+    // qualunque immagine.
+    const inset = EdgeInsets.symmetric(horizontal: VistaSpace.s24);
+    return PlayerPanel(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: inset,
+            child: Row(
               children: [
-                Row(
-                  children: [
-                    ChannelLogo(channel: channel, size: VistaSize.playerLogo),
-                    const SizedBox(width: VistaSpace.s16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '${channel.number} · ${channel.name}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: meta,
-                          ),
-                          Text(
-                            current?.title ?? 'Nessuna informazione',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: t.headlineSmall,
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (!layout.narrow)
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          VistaClock(style: t.titleLarge),
-                          Text(
-                            [
-                              picker.auto ? 'Auto' : 'Manuale',
-                              if (picker.streams.length > 1)
-                                'flusso ${picker.index + 1}/${picker.streams.length}',
-                              if (real.isNotEmpty) '$real · ${height}p',
-                            ].join(' · '),
-                            style: meta,
-                          ),
-                        ],
-                      ),
-                  ],
-                ),
-                if (current != null) ...[
-                  const SizedBox(height: VistaSpace.s12),
-                  Row(
+                ChannelLogo(channel: channel, size: VistaSize.playerLogo),
+                const SizedBox(width: VistaSpace.s16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(hhmm(current.start), style: meta),
-                      const SizedBox(width: VistaSpace.s12),
-                      Expanded(
-                        child: VistaProgressBar(current.progressAt(now)),
+                      Text(
+                        '${channel.number} · ${channel.name}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: meta,
                       ),
-                      const SizedBox(width: VistaSpace.s12),
-                      Text(hhmm(current.stop), style: meta),
+                      Text(
+                        current?.title ?? 'Nessuna informazione',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: t.headlineSmall,
+                      ),
                     ],
                   ),
-                ],
-                if (next != null) ...[
-                  const SizedBox(height: VistaSpace.s8),
-                  Text(
-                    'Dopo · ${hhmm(next.start)}  ${next.title}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: t.bodyMedium?.copyWith(
-                      color: VistaColors.textSecondary,
-                    ),
-                  ),
-                ],
-                const SizedBox(height: VistaSpace.s8),
-                Focus(
-                  canRequestFocus: false,
-                  skipTraversal: true,
-                  onFocusChange: onChipsFocused,
-                  onKeyEvent: (_, e) {
-                    if (e is KeyUpEvent) return KeyEventResult.ignored;
-                    if (e.logicalKey == LogicalKeyboardKey.arrowUp) {
-                      onLeaveChips();
-                      return KeyEventResult.handled;
-                    }
-                    // Sotto i pulsanti non c'è altro.
-                    if (e.logicalKey == LogicalKeyboardKey.arrowDown) {
-                      return KeyEventResult.handled;
-                    }
-                    return KeyEventResult.ignored;
-                  },
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    // Spazio e nessun ritaglio in alto e in basso: l'anello
-                    // del pulsante a fuoco resta intero.
-                    clipBehavior: Clip.none,
-                    padding: const EdgeInsets.symmetric(
-                      vertical: VistaSpace.s8,
-                    ),
-                    child: Row(
-                      children: [
-                        _Chip(
-                          favorite ? 'Preferito' : 'Aggiungi ai preferiti',
-                          icon: favorite
-                              ? Icons.star_rounded
-                              : Icons.star_outline_rounded,
-                          onTap: onToggleFavorite,
-                          focusNode: firstChip,
-                        ),
-                        _Chip(
-                          'Audio, sottotitoli e flussi',
-                          icon: Icons.tune_rounded,
-                          onTap: onOptions,
-                        ),
-                        _Chip(
-                          'Multiview',
-                          icon: Icons.grid_view_rounded,
-                          onTap: onMultiview,
-                        ),
-                        if (previous != null)
-                          _Chip(
-                            previous.name,
-                            icon: Icons.undo_rounded,
-                            onTap: onPrevious,
-                          ),
-                        if (picker.streams.length > 1) ...[
-                          _Chip(
-                            'Auto',
-                            selected: picker.auto,
-                            onTap: onAutoStream,
-                          ),
-                          for (var i = 0; i < picker.streams.length; i++)
-                            _Chip(
-                              streamLabel(picker.streams, i),
-                              selected: !picker.auto && picker.index == i,
-                              onTap: () => onPickStream(i),
-                            ),
-                        ],
-                      ],
-                    ),
-                  ),
                 ),
+                if (!layout.narrow)
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      VistaClock(style: t.titleLarge),
+                      Text(
+                        [
+                          picker.auto ? 'Auto' : 'Manuale',
+                          if (picker.streams.length > 1)
+                            'flusso ${picker.index + 1}/${picker.streams.length}',
+                          if (real.isNotEmpty) '$real · ${height}p',
+                        ].join(' · '),
+                        style: meta,
+                      ),
+                    ],
+                  ),
               ],
             ),
           ),
-        ),
+          if (current != null) ...[
+            const SizedBox(height: VistaSpace.s12),
+            Padding(
+              padding: inset,
+              child: Row(
+                children: [
+                  Text(hhmm(current.start), style: meta),
+                  const SizedBox(width: VistaSpace.s12),
+                  Expanded(child: VistaProgressBar(current.progressAt(now))),
+                  const SizedBox(width: VistaSpace.s12),
+                  Text(hhmm(current.stop), style: meta),
+                ],
+              ),
+            ),
+          ],
+          if (next != null) ...[
+            const SizedBox(height: VistaSpace.s8),
+            Padding(
+              padding: inset,
+              child: Text(
+                'Dopo · ${hhmm(next.start)}  ${next.title}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: t.bodyMedium?.copyWith(color: VistaColors.textSecondary),
+              ),
+            ),
+          ],
+          const SizedBox(height: VistaSpace.s8),
+          Focus(
+            canRequestFocus: false,
+            skipTraversal: true,
+            onFocusChange: onChipsFocused,
+            onKeyEvent: (_, e) {
+              if (e is KeyUpEvent) return KeyEventResult.ignored;
+              if (e.logicalKey == LogicalKeyboardKey.arrowUp) {
+                onLeaveChips();
+                return KeyEventResult.handled;
+              }
+              // Sotto i pulsanti non c'è altro.
+              if (e.logicalKey == LogicalKeyboardKey.arrowDown) {
+                return KeyEventResult.handled;
+              }
+              return KeyEventResult.ignored;
+            },
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              // Scorre fino ai bordi del pannello, che la ritaglia; lo
+              // spazio attorno lascia intero l'anello del fuoco.
+              padding: const EdgeInsets.symmetric(
+                horizontal: VistaSpace.s24,
+                vertical: VistaSpace.s8,
+              ),
+              child: Row(
+                children: [
+                  _Chip(
+                    favorite ? 'Preferito' : 'Aggiungi ai preferiti',
+                    icon: VistaIcons.star,
+                    selected: favorite,
+                    onTap: onToggleFavorite,
+                    focusNode: firstChip,
+                  ),
+                  _Chip(
+                    'Audio, sottotitoli e flussi',
+                    icon: VistaIcons.tune,
+                    onTap: onOptions,
+                  ),
+                  _Chip(
+                    'Multiview',
+                    icon: VistaIcons.gridView,
+                    onTap: onMultiview,
+                  ),
+                  if (previous != null)
+                    _Chip(
+                      previous.name,
+                      icon: VistaIcons.undo,
+                      onTap: onPrevious,
+                    ),
+                  if (picker.streams.length > 1) ...[
+                    _Chip('Auto', selected: picker.auto, onTap: onAutoStream),
+                    for (var i = 0; i < picker.streams.length; i++)
+                      _Chip(
+                        streamLabel(picker.streams, i),
+                        selected: !picker.auto && picker.index == i,
+                        onTap: () => onPickStream(i),
+                      ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
