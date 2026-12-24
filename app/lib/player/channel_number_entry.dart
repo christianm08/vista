@@ -153,7 +153,7 @@ class TypedChannelNumber extends StatelessWidget {
                 ),
                 const SizedBox(width: VistaSpace.s16),
                 if (match != null) ...[
-                  ChannelLogo(channel: match, size: VistaSize.guideLogo),
+                  ChannelLogo(channel: match, size: layout.channelLogo),
                   const SizedBox(width: VistaSpace.s12),
                   ConstrainedBox(
                     constraints: const BoxConstraints(

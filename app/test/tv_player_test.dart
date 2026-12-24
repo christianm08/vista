@@ -1,7 +1,11 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
+import 'package:vista/data/user_store.dart';
 import 'package:vista/player/tv_player.dart';
+import 'package:vista/player/video.dart';
+import 'package:vista/theme.dart';
 
 class _Mpv extends PlatformPlayer {
   _Mpv() : super(configuration: const PlayerConfiguration()) {
@@ -11,6 +15,7 @@ class _Mpv extends PlatformPlayer {
   final opened = <Media>[];
   bool closed = false;
   double speed = 1;
+  double loudness = 100;
 
   void emitHeight(int v) => heightController.add(v);
 
@@ -20,6 +25,9 @@ class _Mpv extends PlatformPlayer {
 
   @override
   Future<void> setRate(double rate) async => speed = rate;
+
+  @override
+  Future<void> setVolume(double volume) async => loudness = volume;
 
   @override
   Future<void> dispose() async {
@@ -62,12 +70,13 @@ void main() {
 
   Future<void> settle() => Future<void>.delayed(Duration.zero);
 
-  void create({bool live = false}) {
+  void create({bool matchRate = true, int? maxHeight}) {
     fallbacks = [];
     tv = TvPlayer(
-      live: live,
+      live: false,
       native: () => native,
-      matchRate: () => true,
+      matchRate: matchRate ? () => true : null,
+      maxHeight: maxHeight,
       fallback: () {
         final m = _Mpv();
         fallbacks.add(m);
@@ -87,6 +96,7 @@ void main() {
     });
     create();
   });
+  tearDown(() => player.dispose());
 
   test(
     'apre col player nativo, dal punto giusto e nella lingua scelta',
@@ -139,6 +149,160 @@ void main() {
     expect(last('track')['track'], '2:0');
   });
 
+  group('frequenza dello schermo', () {
+    const tvModes = {
+      1: 60.0,
+      2: 59.94006,
+      3: 50.0,
+      4: 25.0,
+      5: 24.0,
+      6: 23.976025,
+    };
+
+    Future<Object?> asks(
+      double fps, {
+      int asked = 0,
+      int current = 1,
+      Map<int, double> modes = tvModes,
+    }) async {
+      await send('rate', {
+        'fps': fps,
+        'modes': modes,
+        'asked': asked,
+        'current': current,
+      });
+      await settle();
+      return count('mode') == 0 ? null : last('mode')['mode'];
+    }
+
+    test('la più precisa, poi la più alta', () async {
+      await player.open(Media('http://h/$film'));
+      expect(await asks(25), 3);
+      expect(await asks(50), 3);
+      expect(await asks(23.976), 6);
+      expect(await asks(24), 5);
+      expect(await asks(30), 1);
+      expect(await asks(15), 1);
+    });
+
+    test('già giusta: si chiede lo stesso, senza cambiarla', () async {
+      await player.open(Media('http://h/$film'));
+      expect(await asks(50, current: 3), 3);
+      expect(await asks(25, current: 4), 4);
+      expect(await asks(59.94), 1);
+      expect(await asks(25, asked: 4, current: 3), 4);
+    });
+
+    test('se lo schermo non ne ha una adatta non si chiede niente', () async {
+      await player.open(Media('http://h/$film'));
+      expect(await asks(25, asked: 1, modes: {1: 60, 2: 59.94}), 0);
+    });
+
+    test('con più video insieme decide il primo', () async {
+      await player.open(Media('http://h/$film'));
+      expect(await asks(25), 3);
+      final first = tv;
+      create();
+      await player.open(Media('http://h/$film-b'));
+      calls.removeWhere((c) => c.method == 'mode');
+      expect(await asks(30, asked: 3, current: 3), isNull);
+      await first.dispose();
+      expect(await asks(30, asked: 3, current: 3), 1);
+    });
+
+    test('l\'anteprima della guida non la cambia e non decide', () async {
+      await player.dispose();
+      create(matchRate: false);
+      final preview = tv;
+      await player.open(Media('http://h/$film'));
+      expect(await asks(25), isNull);
+      create();
+      await player.open(Media('http://h/$film-b'));
+      expect(await asks(30, asked: 3, current: 3), 1);
+      await preview.dispose();
+    });
+  });
+
+  test('un riquadro senza decoder libero passa a mpv solo per ora', () async {
+    await player.dispose();
+    create(maxHeight: 720);
+    await player.open(Media('http://h/$film'));
+    expect(last('open')['maxHeight'], 720);
+    await send('error', {'kind': 'format', 'code': 'x'});
+    await settle();
+    await settle();
+    expect(fallbacks.single.opened, hasLength(1));
+    await player.open(Media('http://h/$film'));
+    expect(count('open'), 2);
+    expect(tv.isNative, isTrue);
+  });
+
+  testWidgets('il riquadro sta dove lo mette la pagina, anche se si muove', (
+    t,
+  ) async {
+    Device.isTv = true;
+    addTearDown(() => Device.isTv = false);
+    t.view.physicalSize = const Size(1920, 1080);
+    t.view.devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    final tile = vistaPlayer(UserStore(), live: true, small: true);
+    final left = ValueNotifier(100.0);
+    final app = GlobalKey<NavigatorState>();
+    await t.pumpWidget(
+      MaterialApp(
+        theme: buildVistaTheme(),
+        navigatorKey: app,
+        builder: (_, child) => TvCanvas(child: child!),
+        home: const SizedBox(),
+      ),
+    );
+    app.currentState!.push(
+      MaterialPageRoute<void>(
+        builder: (_) => ValueListenableBuilder(
+          valueListenable: left,
+          builder: (_, x, child) =>
+              Transform.translate(offset: Offset(x, 0), child: child),
+          child: RepaintBoundary(
+            child: Stack(
+              children: [
+                Positioned(
+                  left: 0,
+                  top: 50,
+                  width: 400,
+                  height: 224,
+                  child: VistaVideo(player: tile, format: PictureFormat.fit),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await t.pump();
+    // Durante l'animazione della pagina il posto non cambia.
+    await t.pump(const Duration(milliseconds: 80));
+    await t.pumpAndSettle();
+    // La pagina è larga 1280 e lo schermo 1920: tutto per 1,5.
+    expect(count('bounds'), 1);
+    expect(last('bounds')['bounds'], [150, 75, 600, 336]);
+    left.value = 200;
+    await t.pump();
+    expect(count('bounds'), 2);
+    expect(last('bounds')['bounds'], [300, 75, 600, 336]);
+    await tile.open(Media('http://h/$film'));
+    expect(last('open')['bounds'], [300, 75, 600, 336]);
+    await t.pumpWidget(const SizedBox());
+    await tile.dispose();
+  });
+
+  test('volume e formato arrivano anche a un player aperto dopo', () async {
+    await tv.setVolume(0);
+    await tv.setPicture('zoom');
+    await player.open(Media('http://h/$film'));
+    expect(last('open')['volume'], 0);
+    expect(last('open')['picture'], 'zoom');
+  });
+
   test('gli eventi del canale precedente si ignorano', () async {
     await player.open(Media('http://h/$film-a'));
     final before = last('open')['turn']! as int;
@@ -153,6 +317,7 @@ void main() {
   test('formato non supportato: passa a mpv dallo stesso punto', () async {
     await player.open(Media('http://h/$film', httpHeaders: {'A': 'b'}));
     await player.setRate(1.5);
+    await player.setVolume(0);
     await send('error', {'kind': 'format', 'code': 'x', 'position': 90000});
     await settle();
     await settle();
@@ -162,6 +327,7 @@ void main() {
     expect(media.start, const Duration(seconds: 90));
     expect(media.httpHeaders, {'A': 'b'});
     expect(fallbacks.single.speed, 1.5);
+    expect(fallbacks.single.loudness, 0);
     expect(tv.isNative, isFalse);
     fallbacks.single.emitHeight(576);
     await settle();

@@ -7,8 +7,8 @@ import '../widgets/vista_focus.dart';
 import '../widgets/vista_list.dart';
 import 'side_panel.dart';
 
-/// Elenco dei canali sopra il video (OK nel player): si cambia canale senza
-/// uscire.
+/// Elenco dei canali sopra il video (Sinistra nel player): si cambia canale
+/// senza uscire.
 ///
 /// Scorrimento e focus restano del player: [scroll] porta il canale in onda
 /// al centro, [currentFocus] è la sua riga, così all'apertura il focus ci va.
@@ -28,9 +28,6 @@ class LiveChannelList extends StatelessWidget {
     required this.onClose,
   });
 
-  /// Altezza di una riga, per centrare il canale in onda.
-  static const rowHeight = VistaSize.playerChannelRow;
-
   final bool open;
   final List<Channel> channels;
   final int currentIndex;
@@ -46,10 +43,13 @@ class LiveChannelList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
+    final layout = VistaLayout.of(context);
     return PlayerSidePanel(
       left: true,
       open: open,
-      width: VistaSize.playerChannelList,
+      width: layout.tv
+          ? VistaSize.tvPlayerChannelList
+          : VistaSize.playerChannelList,
       onClose: onClose,
       // Col telecomando si resta nell'elenco: si esce con Indietro.
       child: FocusScope(
@@ -78,7 +78,7 @@ class LiveChannelList extends StatelessWidget {
             Expanded(
               child: ListView.builder(
                 controller: scroll,
-                itemExtent: rowHeight,
+                itemExtent: layout.channelRow,
                 padding: const EdgeInsets.fromLTRB(
                   VistaSpace.s16,
                   0,
@@ -86,7 +86,7 @@ class LiveChannelList extends StatelessWidget {
                   VistaSpace.s16,
                 ),
                 itemCount: channels.length,
-                itemBuilder: (_, i) => _item(t, i),
+                itemBuilder: (_, i) => _item(t, layout, i),
               ),
             ),
           ],
@@ -95,7 +95,7 @@ class LiveChannelList extends StatelessWidget {
     );
   }
 
-  Widget _item(TextTheme t, int i) {
+  Widget _item(TextTheme t, VistaLayout layout, int i) {
     final c = channels[i];
     final onNow = guide?.nowOn(c, now: now);
     final playing = i == currentIndex;
@@ -124,7 +124,7 @@ class LiveChannelList extends StatelessWidget {
           child: Row(
             children: [
               SizedBox(
-                width: VistaSize.guideNumber,
+                width: layout.channelNumber,
                 child: Text(
                   '${c.number}',
                   style: t.labelLarge?.copyWith(
@@ -133,7 +133,7 @@ class LiveChannelList extends StatelessWidget {
                   ),
                 ),
               ),
-              ChannelLogo(channel: c, size: VistaSize.playerChannelLogo),
+              ChannelLogo(channel: c, size: layout.channelLogo),
               const SizedBox(width: VistaSpace.s12),
               Expanded(
                 child: Column(

@@ -1,5 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Processore e Wi-Fi svegli mentre c'è un video. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <!-- Aggiornare Vista da dentro l'app: conferma sempre l'utente. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <!-- Android TV: niente touchscreen, launcher Leanback. -->
@@ -13,6 +15,7 @@
         android:banner="@drawable/tv_banner"
         android:allowBackup="false"
         android:fullBackupContent="false"
+        android:enableOnBackInvokedCallback="true"
         android:usesCleartextTraffic="true">
         <activity
             android:name=".MainActivity"

@@ -43,24 +43,52 @@ EpgProgramme? programmeAt(List<EpgProgramme> list, DateTime t) {
   return null;
 }
 
-/// Misure della guida. Cambia solo l'ampiezza della finestra oraria: due ore
-/// e mezza sulla tela TV, tre ore su finestre larghe.
+/// Misure della guida: due ore e mezza, tre su finestre larghe. Sulla TV due
+/// ore, e tutto più grande perché si guarda da lontano.
 class GuideMetrics {
-  const GuideMetrics._(this.minutes);
+  const GuideMetrics._(
+    this.minutes, {
+    this.channelWidth = VistaSize.guideChannelColumn,
+    this.rowHeight = VistaSize.guideRow + gap,
+    this.ruler = VistaSize.guideRuler,
+    this.number = VistaSize.guideNumber,
+    this.logo = VistaSize.guideLogo,
+    this.nameLines = 1,
+  });
 
-  factory GuideMetrics.of(double width) =>
-      width < 1200 ? const GuideMetrics._(150) : const GuideMetrics._(180);
+  factory GuideMetrics.of(double width) => Device.isTv
+      ? const GuideMetrics._(
+          120,
+          channelWidth: VistaSize.tvChannelColumn,
+          rowHeight: VistaSize.tvChannelRow,
+          ruler: VistaSize.tvGuideRuler,
+          number: VistaSize.tvChannelNumber,
+          logo: VistaSize.tvChannelLogo,
+          nameLines: 2,
+        )
+      : width < 1200
+      ? const GuideMetrics._(150)
+      : const GuideMetrics._(180);
 
   final int minutes;
-
-  static const channelWidth = VistaSize.guideChannelColumn;
+  final double channelWidth;
 
   /// Una riga della lista: la cella più lo spazio sotto, che è più largo di
   /// quanto sporge l'anello della cella a fuoco.
-  static const rowHeight = VistaSize.guideRow + gap;
+  final double rowHeight;
+  final double ruler;
+  final double number;
+  final double logo;
+  final int nameLines;
 
   /// Spazio tra righe, tra celle e tra canale e programmi.
   static const gap = VistaSpace.s8;
+
+  /// Nomi dei canali e titoli dei programmi.
+  static TextStyle? title(TextTheme t) =>
+      (Device.isTv ? t.bodyLarge : t.labelLarge)?.copyWith(
+        fontWeight: VistaType.strong,
+      );
 }
 
 /// Selezione corrente della guida: canale e programma sotto il cursore.
@@ -235,7 +263,7 @@ class _EpgGridState extends State<EpgGrid> {
 
   void _ensureVisible() {
     if (!_scroll.hasClients) return;
-    const h = GuideMetrics.rowHeight;
+    final h = _metrics.rowHeight;
     final pos = _scroll.position;
     final top = _row * h;
     // Tiene una riga di margine sopra e sotto, come le guide TV.
@@ -372,7 +400,7 @@ class _EpgGridState extends State<EpgGrid> {
       child: LayoutBuilder(
         builder: (context, box) {
           _metrics = GuideMetrics.of(box.maxWidth);
-          const left = GuideMetrics.channelWidth + GuideMetrics.gap;
+          final left = _metrics.channelWidth + GuideMetrics.gap;
           final timelineWidth = box.maxWidth - left;
           final px = timelineWidth / _metrics.minutes;
           final nowX = widget.now.difference(_windowStart).inSeconds / 60 * px;
@@ -381,14 +409,14 @@ class _EpgGridState extends State<EpgGrid> {
             children: [
               _Ruler(
                 start: _windowStart,
-                minutes: _metrics.minutes,
+                metrics: _metrics,
                 nowX: nowX,
                 pxPerMinute: px,
               ),
               Expanded(
                 child: LayoutBuilder(
                   builder: (context, rows) {
-                    _visibleRows = (rows.maxHeight / GuideMetrics.rowHeight)
+                    _visibleRows = (rows.maxHeight / _metrics.rowHeight)
                         .floor();
                     return Stack(
                       children: [
@@ -406,7 +434,7 @@ class _EpgGridState extends State<EpgGrid> {
                           ),
                         ListView.builder(
                           controller: _scroll,
-                          itemExtent: GuideMetrics.rowHeight,
+                          itemExtent: _metrics.rowHeight,
                           itemCount: widget.channels.length,
                           // Sopra la prima riga, spazio per l'anello.
                           padding: const EdgeInsets.only(top: GuideMetrics.gap),
@@ -414,7 +442,7 @@ class _EpgGridState extends State<EpgGrid> {
                             key: ValueKey(widget.channels[i].key),
                             channel: widget.channels[i],
                             programmes: _programmes(widget.channels[i]),
-                            minutes: _metrics.minutes,
+                            metrics: _metrics,
                             windowStart: _windowStart,
                             pxPerMinute: px,
                             now: widget.now,
@@ -444,13 +472,13 @@ class _EpgGridState extends State<EpgGrid> {
 class _Ruler extends StatelessWidget {
   const _Ruler({
     required this.start,
-    required this.minutes,
+    required this.metrics,
     required this.nowX,
     required this.pxPerMinute,
   });
 
   final DateTime start;
-  final int minutes;
+  final GuideMetrics metrics;
   final double nowX;
   final double pxPerMinute;
 
@@ -464,11 +492,12 @@ class _Ruler extends StatelessWidget {
     final today = DateUtils.isSameDay(start, DateTime.now());
     const days = ['lun', 'mar', 'mer', 'gio', 'ven', 'sab', 'dom'];
     return SizedBox(
-      height: VistaSize.guideRuler,
+      height: metrics.ruler,
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: GuideMetrics.channelWidth + GuideMetrics.gap,
+            width: metrics.channelWidth + GuideMetrics.gap,
             child: Text(
               today ? 'Oggi' : '${days[start.weekday - 1]} ${start.day}',
               style: meta,
@@ -478,7 +507,7 @@ class _Ruler extends StatelessWidget {
             child: Stack(
               clipBehavior: Clip.none,
               children: [
-                for (var m = 0; m < minutes; m += 30)
+                for (var m = 0; m < metrics.minutes; m += 30)
                   Positioned(
                     left: m * pxPerMinute,
                     top: 0,
@@ -514,7 +543,7 @@ class _Row extends StatefulWidget {
     super.key,
     required this.channel,
     required this.programmes,
-    required this.minutes,
+    required this.metrics,
     required this.windowStart,
     required this.pxPerMinute,
     required this.now,
@@ -527,7 +556,7 @@ class _Row extends StatefulWidget {
 
   final Channel channel;
   final List<EpgProgramme> programmes;
-  final int minutes;
+  final GuideMetrics metrics;
   final DateTime windowStart;
   final double pxPerMinute;
   final DateTime now;
@@ -559,7 +588,7 @@ class _RowState extends State<_Row> {
     final same =
         identical(w.channel, old.channel) &&
         identical(w.programmes, old.programmes) &&
-        w.minutes == old.minutes &&
+        w.metrics == old.metrics &&
         w.windowStart == old.windowStart &&
         w.pxPerMinute == old.pxPerMinute &&
         w.now == old.now &&
@@ -576,7 +605,7 @@ class _RowState extends State<_Row> {
     final _Row(
       :channel,
       :programmes,
-      :minutes,
+      :metrics,
       :windowStart,
       :pxPerMinute,
       :now,
@@ -586,7 +615,7 @@ class _RowState extends State<_Row> {
     ) = widget;
     final t = Theme.of(context).textTheme;
     final active = selected && focused;
-    final end = windowStart.add(Duration(minutes: minutes));
+    final end = windowStart.add(Duration(minutes: metrics.minutes));
     final visible = [
       for (final p in programmes)
         if (p.stop.isAfter(windowStart) && p.start.isBefore(end)) p,
@@ -606,11 +635,11 @@ class _RowState extends State<_Row> {
             onTap: () => widget.onTap(null),
             onLongPress: () => widget.onLongPress(),
             child: SizedBox(
-              width: GuideMetrics.channelWidth,
+              width: metrics.channelWidth,
               child: Row(
                 children: [
                   SizedBox(
-                    width: VistaSize.guideNumber,
+                    width: metrics.number,
                     child: Text(
                       '${channel.number}',
                       maxLines: 1,
@@ -622,14 +651,14 @@ class _RowState extends State<_Row> {
                       ),
                     ),
                   ),
-                  ChannelLogo(channel: channel, size: VistaSize.guideLogo),
+                  ChannelLogo(channel: channel, size: metrics.logo),
                   const SizedBox(width: VistaSpace.s12),
                   Expanded(
                     child: Text(
                       channel.name,
-                      maxLines: 1,
+                      maxLines: metrics.nameLines,
                       overflow: TextOverflow.ellipsis,
-                      style: t.titleSmall,
+                      style: Device.isTv ? GuideMetrics.title(t) : t.titleSmall,
                     ),
                   ),
                 ],
@@ -778,8 +807,7 @@ class _Cell extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           softWrap: false,
-                          style: t.labelLarge?.copyWith(
-                            fontWeight: VistaType.strong,
+                          style: GuideMetrics.title(t)?.copyWith(
                             color: muted
                                 ? VistaColors.textSecondary
                                 : VistaColors.text,
@@ -824,11 +852,16 @@ class LiveHeader extends StatelessWidget {
     required this.now,
     required this.preview,
     this.status = '',
+    this.trailing,
   });
 
   final GuideSelection? selection;
   final DateTime now;
   final Widget preview;
+
+  /// Ora e comandi della pagina, che sulla TV non ha un titolo: così sotto
+  /// c'è posto per righe più alte.
+  final Widget? trailing;
 
   /// Stato dell'EPG (es. "Scarico la guida…") quando manca il programma.
   final String status;
@@ -846,13 +879,23 @@ class LiveHeader extends StatelessWidget {
     final about = p == null
         ? ''
         : (p.description.isNotEmpty ? p.description : p.subtitle);
+    final name = Text(
+      s == null ? '' : '${s.channel.number} · ${s.channel.name}',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: meta,
+    );
+    final trailing = this.trailing;
+    final size = trailing == null
+        ? VistaSize.livePreview
+        : VistaSize.tvLivePreview;
     return SizedBox(
-      height: VistaSize.livePreview.height,
+      height: size.height,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox.fromSize(
-            size: VistaSize.livePreview,
+            size: size,
             child: Stack(
               fit: StackFit.expand,
               children: [
@@ -872,13 +915,26 @@ class LiveHeader extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    '${s.channel.number} · ${s.channel.name}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: meta,
-                  ),
-                  const SizedBox(height: VistaSpace.s8),
+                  if (trailing == null) ...[
+                    name,
+                    const SizedBox(height: VistaSpace.s8),
+                  ] else
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Row(
+                            children: [
+                              Flexible(child: name),
+                              const SizedBox(width: VistaSpace.s16),
+                              Flexible(
+                                child: _Qualities(s.channel, streams: false),
+                              ),
+                            ],
+                          ),
+                        ),
+                        trailing,
+                      ],
+                    ),
                   Text(
                     p?.title ?? 'Nessuna informazione',
                     maxLines: 1,
@@ -924,8 +980,10 @@ class LiveHeader extends StatelessWidget {
                       ),
                     ),
                   ],
-                  const Spacer(),
-                  _Qualities(s.channel),
+                  if (trailing == null) ...[
+                    const Spacer(),
+                    _Qualities(s.channel),
+                  ],
                 ],
               ),
             ),
@@ -938,8 +996,11 @@ class LiveHeader extends StatelessWidget {
 /// Qualità disponibili del canale: "Auto" (parte dal flusso migliore) e le
 /// altre. Solo informazione: la scelta si fa nel player.
 class _Qualities extends StatelessWidget {
-  const _Qualities(this.channel);
+  const _Qualities(this.channel, {this.streams = true});
   final Channel channel;
+
+  /// Dice anche quanti flussi ha il canale.
+  final bool streams;
 
   @override
   Widget build(BuildContext context) {
@@ -962,7 +1023,7 @@ class _Qualities extends StatelessWidget {
           const SizedBox(width: VistaSpace.s8),
           _Tag(l),
         ],
-        if (n > 1) ...[
+        if (streams && n > 1) ...[
           const SizedBox(width: VistaSpace.s12),
           Flexible(
             child: Text(

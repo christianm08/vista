@@ -23,6 +23,8 @@ class ChannelLogo extends StatelessWidget {
   /// (card dei canali, anteprima).
   final bool boxed;
 
+  double get _width => size * (Device.isTv ? VistaSize.tvLogoRatio : 1);
+
   @override
   Widget build(BuildContext context) {
     // L'indice tv-logos arriva da GitHub dopo l'avvio: ridisegna quando c'è.
@@ -33,11 +35,11 @@ class ChannelLogo extends StatelessWidget {
   }
 
   Widget _build(BuildContext context) {
-    final mono = _Monogram(text: channel.monogram, size: size);
+    final mono = _Monogram(text: channel.monogram, width: _width, height: size);
     final r = BorderRadius.circular(VistaRadius.chip);
     final urls = ChannelLogos.candidates(channel);
     if (urls.isEmpty) return ClipRRect(borderRadius: r, child: mono);
-    final px = (size * MediaQuery.devicePixelRatioOf(context)).round();
+    final px = (_width * MediaQuery.devicePixelRatioOf(context)).round();
 
     Widget image(int i) => Image(
       image: ResizeImage.resizeIfNeeded(px, null, CachedNetImage(urls[i])),
@@ -47,12 +49,12 @@ class ChannelLogo extends StatelessWidget {
     );
 
     if (!boxed) {
-      return SizedBox.square(dimension: size, child: image(0));
+      return SizedBox(width: _width, height: size, child: image(0));
     }
     return ClipRRect(
       borderRadius: r,
       child: Container(
-        width: size,
+        width: _width,
         height: size,
         color: VistaColors.surfaceHigh,
         padding: EdgeInsets.all(size * _inset),
@@ -67,16 +69,21 @@ class ChannelLogo extends StatelessWidget {
 
 /// Iniziali del canale su superficie neutra: niente colori decorativi.
 class _Monogram extends StatelessWidget {
-  const _Monogram({required this.text, required this.size});
+  const _Monogram({
+    required this.text,
+    required this.width,
+    required this.height,
+  });
   final String text;
-  final double size;
+  final double width;
+  final double height;
 
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     return Container(
-      width: size,
-      height: size,
+      width: width,
+      height: height,
       alignment: Alignment.center,
       color: VistaColors.surfaceHigh,
       child: Text(
@@ -85,7 +92,7 @@ class _Monogram extends StatelessWidget {
         // Il corpo segue il riquadro, che va da 36 a 200 punti.
         style: t.titleSmall?.copyWith(
           fontFamily: VistaType.display,
-          fontSize: size * (text.length > 3 ? 0.24 : 0.32),
+          fontSize: height * (text.length > 3 ? 0.24 : 0.32),
           color: VistaColors.textSecondary,
         ),
       ),

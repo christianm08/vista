@@ -4,11 +4,11 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
-import 'package:media_kit_video/media_kit_video.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
 import '../app_scope.dart';
 import '../data/parental_store.dart';
+import '../data/user_store.dart';
 import '../data/window_mode.dart';
 import '../player/platform_player.dart';
 import '../player/stream_picker.dart';
@@ -27,30 +27,32 @@ import '../widgets/player_chrome.dart' show PlayerBackButton;
 
 /// Un riquadro del Multiview: un canale col suo player.
 class _Tile {
-  _Tile(this.channel)
+  _Tile(this.channel, UserStore user)
     : picker = StreamPicker(
         channel.streams,
         maxRank: screenMaxRank(smaller: true),
-      ) {
-    video = vistaVideoController(player);
-  }
+      ),
+      player = vistaPlayer(
+        user,
+        live: true,
+        small: true,
+        configuration: const PlayerConfiguration(
+          logLevel: MPVLogLevel.error,
+          bufferSize: smallBuffer,
+        ),
+      );
 
   Channel channel;
   StreamPicker picker;
-  final player = mpvPlayer(
-    const PlayerConfiguration(
-      logLevel: MPVLogLevel.error,
-      bufferSize: smallBuffer,
-    ),
-    live: true,
-    small: true,
-  );
-  late final VideoController video;
+  final Player player;
   final focus = FocusNode(debugLabel: 'riquadro multiview');
   final subs = <StreamSubscription<dynamic>>[];
   Timer? watchdog;
   bool playing = false;
   bool failed = false;
+
+  /// I dati sono finiti: il video è fermo finché non ne arrivano altri.
+  bool buffering = false;
 
   void dispose() {
     watchdog?.cancel();
@@ -162,7 +164,7 @@ class _MultiviewScreenState extends State<MultiviewScreen> {
   }
 
   void _add(Channel c) {
-    final t = _Tile(c);
+    final t = _Tile(c, AppScope.of(context).user);
     t.subs
       // Un errore mentre il video va può essere un fotogramma rovinato: si
       // cambia flusso solo se non arriva più niente.
@@ -186,13 +188,18 @@ class _MultiviewScreenState extends State<MultiviewScreen> {
         t.player.stream.position.listen((p) {
           if (p > const Duration(seconds: 2)) _ok(t);
         }),
+      )
+      ..add(
+        t.player.stream.buffering.listen((b) {
+          if (mounted && b != t.buffering) setState(() => t.buffering = b);
+        }),
       );
     t.focus.addListener(() {
       if (t.focus.hasFocus) _setAudio(_tiles.indexOf(t));
     });
     setState(() => _tiles.add(t));
-    _open(t);
     _applyVolumes();
+    _open(t);
   }
 
   void _arm(_Tile t) {
@@ -403,7 +410,13 @@ class _MultiviewScreenState extends State<MultiviewScreen> {
     final parental = AppScope.of(context).parental;
     return PopScope(
       onPopInvokedWithResult: (didPop, _) {
-        if (didPop) _exitVideo();
+        if (!didPop) return;
+        _exitVideo();
+        // Subito: sulla TV i riquadri si vedrebbero anche dalla pagina sotto.
+        for (final t in _tiles) {
+          t.watchdog?.cancel();
+          t.player.stop();
+        }
       },
       child: PinGuard(
         parental: parental,
@@ -475,7 +488,9 @@ class _MultiviewScreenState extends State<MultiviewScreen> {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              Video(controller: t.video, controls: NoVideoControls),
+              VistaVideo(player: t.player, format: PictureFormat.fit),
+              if (t.playing && t.buffering)
+                const Center(child: VistaSpinner(contained: true)),
               if (!t.playing)
                 ColoredBox(
                   color: VistaColors.surface,
@@ -655,6 +670,7 @@ class _ChannelPickerState extends State<_ChannelPicker> {
       _q.text,
     );
     final now = DateTime.now();
+    final layout = VistaLayout.of(context);
     return VistaPage(
       maxWidth: VistaSize.settingsList,
       builder: (context, page) => Column(
@@ -677,7 +693,7 @@ class _ChannelPickerState extends State<_ChannelPicker> {
                   )
                 : ListView.builder(
                     padding: page.copyWith(top: VistaSpace.s8),
-                    itemExtent: VistaSize.playerChannelRow + VistaSize.groupGap,
+                    itemExtent: layout.channelRow + VistaSize.groupGap,
                     itemCount: list.length,
                     itemBuilder: (_, i) {
                       final c = list[i];
@@ -704,7 +720,7 @@ class _ChannelPickerState extends State<_ChannelPicker> {
                             child: Row(
                               children: [
                                 SizedBox(
-                                  width: VistaSize.guideNumber + VistaSpace.s8,
+                                  width: layout.channelNumber + VistaSpace.s8,
                                   child: Text(
                                     '${c.number}',
                                     style: t.labelLarge?.copyWith(
@@ -714,7 +730,7 @@ class _ChannelPickerState extends State<_ChannelPicker> {
                                 ),
                                 ChannelLogo(
                                   channel: c,
-                                  size: VistaSize.playerChannelLogo,
+                                  size: layout.channelLogo,
                                 ),
                                 const SizedBox(width: VistaSpace.s12),
                                 Expanded(

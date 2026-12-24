@@ -210,6 +210,9 @@ abstract final class VistaSize {
   /// Tela della TV: l'app si disegna larga così e si scala sullo schermo.
   static const tvCanvasWidth = 1280.0;
 
+  /// Quanto spazio lasciare alla tastiera a schermo della TV.
+  static const tvKeyboard = 328.0;
+
   /// Area sicura della TV: 5% per lato.
   static const tvSafeFraction = 0.05;
 
@@ -277,8 +280,20 @@ abstract final class VistaSize {
   static const guideNowLine = 2.0;
   static const guideNowDot = 10.0;
 
+  /// Canali sulla TV, che si guarda da lontano: riga della guida e degli
+  /// elenchi con il suo spazio sotto, numero e logo. Il riquadro del logo è
+  /// più largo che alto, come quasi tutti i loghi: in un quadrato restano
+  /// piccoli.
+  static const tvChannelRow = 72.0;
+  static const tvChannelNumber = 40.0;
+  static const tvChannelLogo = 52.0;
+  static const tvLogoRatio = 1.6;
+  static const tvChannelColumn = 264.0;
+  static const tvGuideRuler = 32.0;
+
   /// Live TV: anteprima del canale a fuoco (wide) e barra del programma.
   static const livePreview = Size(352, 198);
+  static const tvLivePreview = Size(336, 189);
 
   /// Logo nell'anteprima della TV in diretta finché non c'è video.
   static const livePreviewLogo = 112.0;
@@ -288,6 +303,7 @@ abstract final class VistaSize {
   /// pannello delle opzioni, riga dell'elenco, testo dei messaggi.
   static const playerLogo = 56.0;
   static const playerChannelList = 360.0;
+  static const tvPlayerChannelList = 460.0;
   static const playerChannelRow = 64.0;
   static const playerChannelLogo = 40.0;
 
@@ -305,10 +321,12 @@ abstract final class VistaSize {
   /// Casella di un logo da scegliere nella modifica del canale.
   static const logoChoice = 96.0;
   static const playerOptions = 400.0;
+  static const tvPlayerOptions = 480.0;
   static const playerTypedName = 260.0;
 
   /// Zona fissa dell'anteprima in Home (wide) e riquadro in evidenza (telefono).
   static const homePreview = 300.0;
+  static const tvHomePreview = 308.0;
 
   /// Altezza della locandina intera quando manca l'immagine orizzontale.
   static const previewPoster = 264.0;
@@ -441,6 +459,14 @@ abstract final class VistaMotion {
   /// Parte della transizione in cui esce la pagina vecchia (dissolvenza
   /// "attraverso": le due pagine non si vedono mai insieme).
   static const pageExitFraction = 0.35;
+
+  /// Gesto Indietro di Android: quanto si stringe la pagina che va via, di
+  /// quanto si scosta (parte del lato, meno il margine dal bordo) e quanto è
+  /// spenta all'inizio quella sotto.
+  static const backScale = 0.9;
+  static const backShift = 0.05;
+  static const backMargin = 8.0;
+  static const backDim = 0.6;
 
   /// Poster → dettaglio.
   static const sharedElement = Duration(milliseconds: 350);
@@ -584,6 +610,20 @@ abstract final class VistaType {
     label: VistaTextSpec(text, 14, 20, FontWeight.w500),
     meta: VistaTextSpec(text, 13, 18, FontWeight.w500),
     minimum: VistaTextSpec(text, 12, 16, FontWeight.w600, tracking: 0.4),
+  );
+
+  /// La TV si guarda da lontano: il testo piccolo è più grande.
+  static const tv = VistaTypeScale(
+    hero: VistaTextSpec(display, 68, 68, FontWeight.w700, tracking: -1.5),
+    feature: VistaTextSpec(display, 36, 40, FontWeight.w700, tracking: -0.6),
+    page: VistaTextSpec(display, 28, 34, FontWeight.w600, tracking: -0.4),
+    rowTitle: VistaTextSpec(text, 22, 28, FontWeight.w600),
+    button: VistaTextSpec(text, 18, 24, FontWeight.w600),
+    cardTitle: VistaTextSpec(text, 17, 22, FontWeight.w600),
+    body: VistaTextSpec(text, 19, 26, FontWeight.w400),
+    label: VistaTextSpec(text, 17, 22, FontWeight.w500),
+    meta: VistaTextSpec(text, 16, 20, FontWeight.w500),
+    minimum: VistaTextSpec(text, 14, 18, FontWeight.w600, tracking: 0.4),
   );
 
   static const compact = VistaTypeScale(

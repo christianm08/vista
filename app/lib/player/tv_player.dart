@@ -10,6 +10,7 @@ class TvPlayer extends PlatformPlayer {
     required this.native,
     required this.matchRate,
     required this.fallback,
+    this.maxHeight,
   }) : super(configuration: const PlayerConfiguration()) {
     _listen();
     _open[_id] = this;
@@ -18,8 +19,13 @@ class TvPlayer extends PlatformPlayer {
 
   final bool live;
   final bool Function() native;
-  final bool Function() matchRate;
+
+  /// Adattare lo schermo alla frequenza del video. `null`: resta com'è.
+  final bool Function()? matchRate;
   final Player Function() fallback;
+
+  /// Per un riquadro: la qualità che basta. `null`: a schermo intero.
+  final int? maxHeight;
 
   static const channel = MethodChannel('vista/tv_player');
   static final _open = <int, TvPlayer>{};
@@ -36,6 +42,13 @@ class TvPlayer extends PlatformPlayer {
 
   bool software = false;
   bool seekInCache = false;
+
+  /// Come e dove mostrare il video, tenuti anche per quando il player si apre.
+  String _picture = 'fit';
+  List<int>? _bounds;
+
+  /// Fotogrammi al secondo del video aperto, quando si sanno.
+  double _fps = 0;
 
   final mpv = ValueNotifier<Player?>(null);
 
@@ -70,6 +83,7 @@ class TvPlayer extends PlatformPlayer {
     };
     final turn = ++_turn;
     _media = media;
+    _fps = 0;
     _setCompleted(false);
     _setPosition(media.start ?? Duration.zero);
     _setSize(null, null);
@@ -107,8 +121,12 @@ class TvPlayer extends PlatformPlayer {
         'play': play,
         'audio': _audio,
         'text': _text,
-        'matchRate': matchRate(),
+        'volume': state.volume / 100,
+        'picture': _picture,
+        'maxHeight': maxHeight,
+        'bounds': _bounds,
       });
+      if (matchRate?.call() == false) await _invoke<void>('mode', {'mode': 0});
     } on PlatformException {
       if (turn == _turn) await _openMpv(media, turn, play: play);
     } on MissingPluginException {
@@ -117,6 +135,7 @@ class TvPlayer extends PlatformPlayer {
   }
 
   Future<void> _openMpv(Media media, int turn, {required bool play}) async {
+    _fps = 0;
     await _stopNative();
     if (turn != _turn || _disposed) return;
     final p = mpv.value ?? _createMpv();
@@ -134,6 +153,7 @@ class TvPlayer extends PlatformPlayer {
       }
     }
     if (turn != _turn || _disposed || mpv.value != p) return;
+    if (state.volume != 100) await p.setVolume(state.volume);
     await p.open(media, play: play);
     if (state.rate != 1) await p.setRate(state.rate);
   }
@@ -200,9 +220,49 @@ class TvPlayer extends PlatformPlayer {
         _setCompleted(true);
       case 'tracks':
         _onTracks(e['tracks'] as List);
+      case 'rate':
+        _onRate(e);
       case 'error':
         _onError(e);
     }
+  }
+
+  /// Il video va a una certa frequenza: lo schermo si adegua.
+  ///
+  /// La modalità si chiede anche se è già quella giusta. Senza una richiesta la
+  /// sceglie Android guardando cosa si muove, e la cambia appena si apre la
+  /// barra del player.
+  void _onRate(Map<String, dynamic> e) {
+    _fps = (e['fps'] as num).toDouble();
+    if (matchRate?.call() != true) return;
+    final modes = Map<int, double>.from(e['modes'] as Map);
+    final asked = _int(e['asked']);
+    // Con più video insieme decide il primo.
+    bool decides(TvPlayer p) =>
+        p != this && p.matchRate != null && _off(modes[asked], p._fps) < 2;
+    if (_open.values.any(decides)) return;
+    final mode = modeFor(_fps, modes, [asked, _int(e['current'])]);
+    _invoke<void>('mode', {'mode': mode}).ignore();
+  }
+
+  /// La modalità dello schermo, fra [modes] (id e Hz), su cui un video a [fps]
+  /// scorre senza scatti: la più precisa (23,976 e 24 non sono uguali), poi la
+  /// più alta. Una di [keep] che va bene resta, perché a ogni cambio lo schermo
+  /// diventa nero per un attimo. 0 se non ce n'è.
+  @visibleForTesting
+  static int modeFor(double fps, Map<int, double> modes, List<int> keep) {
+    final good = modes.keys.where((id) => _off(modes[id], fps) < 2).toList()
+      ..sort((a, b) {
+        final off = _off(modes[a], fps).compareTo(_off(modes[b], fps));
+        return off != 0 ? off : modes[b]!.compareTo(modes[a]!);
+      });
+    return keep.firstWhere(good.contains, orElse: () => good.firstOrNull ?? 0);
+  }
+
+  /// Quanti millesimi separano [hz] dal multiplo più vicino di [fps].
+  static int _off(double? hz, double fps) {
+    if (hz == null || fps <= 0 || hz < fps / 2) return 1000;
+    return ((hz / ((hz / fps).round() * fps) - 1).abs() * 1000).round();
   }
 
   void _onError(Map<String, dynamic> e) {
@@ -210,7 +270,8 @@ class TvPlayer extends PlatformPlayer {
     if (media == null) return;
     final rendered = e['rendered'] == true;
     if (e['kind'] == 'format') {
-      _mpvOnly.add(media.uri);
+      // Con più riquadri può mancare solo un decoder libero.
+      if (maxHeight == null) _mpvOnly.add(media.uri);
       final at = Duration(milliseconds: _int(e['position']));
       unawaited(
         _openMpv(
@@ -356,6 +417,7 @@ class TvPlayer extends PlatformPlayer {
   @override
   Future<void> stop() async {
     _turn++;
+    _fps = 0;
     _setPlaying(false);
     await _closeMpv();
     await _stopNative();
@@ -410,13 +472,21 @@ class TvPlayer extends PlatformPlayer {
       isNative ? _select('text', track.id) : mpv.value!.setSubtitleTrack(track);
 
   Future<void> setPicture(String format) async {
-    try {
-      await _invoke<void>('picture', {'format': format});
-    } on PlatformException {
-      return;
-    } on MissingPluginException {
-      return;
-    }
+    _picture = format;
+    _invoke<void>('picture', {'format': format}).ignore();
+  }
+
+  /// Il posto del riquadro, in pixel dello schermo.
+  void place(Rect r) {
+    final bounds = [
+      r.left.round(),
+      r.top.round(),
+      r.width.round(),
+      r.height.round(),
+    ];
+    if (listEquals(bounds, _bounds)) return;
+    _bounds = bounds;
+    _invoke<void>('bounds', {'bounds': bounds}).ignore();
   }
 
   Future<bool> seekable() async => await _invoke<bool>('seekable') ?? false;

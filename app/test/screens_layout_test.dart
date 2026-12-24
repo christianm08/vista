@@ -7,6 +7,9 @@ import 'package:vista/data/source_store.dart';
 import 'package:vista/screens/import_screen.dart';
 import 'package:vista/screens/recordings_screen.dart';
 import 'package:vista/theme.dart';
+import 'package:vista/widgets/channel_logo.dart';
+import 'package:vista/widgets/epg_guide.dart';
+import 'package:vista_resolver/vista_resolver.dart';
 
 const _sizes = {
   'telefono': Size(390, 844),
@@ -17,7 +20,9 @@ const _sizes = {
 Future<void> _pump(WidgetTester t, Size size, Widget home) async {
   t.view.physicalSize = size;
   t.view.devicePixelRatio = 1;
+  Device.isTv = size == _sizes['tv'];
   addTearDown(t.view.reset);
+  addTearDown(() => Device.isTv = false);
   await t.pumpWidget(
     MaterialApp(
       theme: buildVistaTheme(compact: size.width < 700),
@@ -78,4 +83,86 @@ void main() {
       expect(find.text('Registrazioni'), findsOneWidget);
     });
   }
+
+  testWidgets('guida sulla TV: righe e loghi grandi, testi lunghi compresi', (
+    t,
+  ) async {
+    final now = DateTime(2026, 11, 18, 20, 10);
+    final programme = EpgProgramme(
+      start: now.subtract(const Duration(minutes: 20)),
+      stop: now.add(const Duration(hours: 3)),
+      title: 'Un titolo che non finisce ' * 6,
+      description: 'Una trama che non finisce ' * 20,
+      category: 'Una categoria che non finisce ' * 4,
+    );
+    final channels = [
+      for (var i = 1; i <= 9; i++)
+        Channel(
+          key: 'c$i',
+          number: 990 + i,
+          name: 'Un canale che non finisce $i',
+          monogram: 'C$i',
+          group: 'Prova',
+          tvgId: 'c$i',
+          streams: [
+            for (final q in Quality.values)
+              ChannelStream(quality: q, url: '$q', sourceName: 'Fonte'),
+          ],
+          sourceNames: const [],
+        ),
+    ];
+    final focus = FocusNode();
+    addTearDown(focus.dispose);
+    await _pump(
+      t,
+      _sizes['tv']!,
+      Scaffold(
+        body: Column(
+          children: [
+            LiveHeader(
+              selection: (
+                channel: channels.first,
+                programme: programme,
+                cursor: now,
+              ),
+              now: now,
+              preview: const SizedBox.expand(),
+              trailing: const Text('mer 18 nov · 20:10'),
+            ),
+            Expanded(
+              child: EpgGrid(
+                channels: channels,
+                guide: EpgGuide([
+                  EpgData(
+                    programmes: {
+                      for (final c in channels) c.tvgId: [programme],
+                    },
+                    names: {},
+                  ),
+                ]),
+                now: now,
+                focusNode: focus,
+                onSelectionChanged: (_) {},
+                onPlay: (_) {},
+                onEdit: (_) {},
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    expect(t.takeException(), isNull);
+    final logos = find.byType(ChannelLogo);
+    expect(
+      t.getSize(logos.first),
+      const Size(
+        VistaSize.tvChannelLogo * VistaSize.tvLogoRatio,
+        VistaSize.tvChannelLogo,
+      ),
+    );
+    expect(
+      t.getCenter(logos.at(1)).dy - t.getCenter(logos.first).dy,
+      VistaSize.tvChannelRow,
+    );
+  });
 }

@@ -31,7 +31,7 @@ List<PlayerOption> videoOptions(
       label: user.matchFrameRate
           ? 'Adatta la frequenza dello schermo (attiva)'
           : 'Adatta la frequenza dello schermo',
-      detail: 'Meno microscatti; lo schermo può diventare nero un attimo',
+      detail: 'Meno scatti; lo schermo è nero un attimo',
       onTap: () {
         user.setMatchFrameRate(!user.matchFrameRate);
         onReopen();
@@ -58,15 +58,25 @@ Future<List<(String, String)>> readStats(Player player) async {
 List<(String, String)> _native(Map<String, Object?> s) {
   num n(String k) => s[k] is num ? s[k]! as num : 0;
   String type(String k) => '${s[k] ?? ''}'.split('/').last.toUpperCase();
+  final asked = n('asked');
   return [
     ('Player', 'Nativo'),
     ('Decodifica', '${s['decoder'] ?? ''}'),
     ('Video', '${n('width')}×${n('height')} ${type('codec')}'),
-    ('Audio', type('audio')),
+    ('Audio', type('audio').replaceFirst('MP4A-LATM', 'AAC')),
     ('Fotogrammi al secondo', _rate(n('fps'))),
-    ('Schermo', '${_rate(n('refresh'))} Hz'),
+    (
+      'Schermo',
+      '${_rate(n('refresh'))} Hz '
+          '(${asked > 0 ? 'chiesti ${_rate(asked)}' : 'nessuna richiesta'}, '
+          'cambi ${n('switches')})',
+    ),
     ('Fotogrammi persi', '${n('dropped')} su ${n('dropped') + n('rendered')}'),
-    ('Buffer', '${decimal(n('buffered') / 1000)} s'),
+    (
+      'Buffer',
+      '${decimal(n('buffered') / 1000)} s (vuoto ${n('stalls')} volte)',
+    ),
+    ('Audio interrotto', '${n('underruns')} volte, errori ${n('audioErrors')}'),
   ];
 }
 

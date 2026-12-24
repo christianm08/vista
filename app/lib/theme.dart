@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import 'back_gesture.dart';
 import 'data/image_cache.dart';
 import 'icons.dart';
 import 'tokens.dart';
@@ -16,11 +17,18 @@ export 'tokens.dart';
 /// Che dispositivo è: decide forma della navigazione e dimensioni.
 abstract final class Device {
   static const _channel = MethodChannel('vista/device');
+  static const _keyboard = MethodChannel('vista/keyboard');
 
   /// Android TV / Google TV (telecomando, niente touch).
   static bool isTv = false;
 
   static int memoryMb = 0;
+
+  /// Versione di Android (livello API).
+  static int sdk = 0;
+
+  /// Android fa vedere dove porta il gesto Indietro mentre lo si fa.
+  static bool get previewsBack => !isTv && sdk >= 34;
 
   static int get imageMemory =>
       switch (memoryMb) {
@@ -43,13 +51,28 @@ abstract final class Device {
     if (kIsWeb || !Platform.isAndroid) return;
     try {
       isTv = await _channel.invokeMethod<bool>('isTv') ?? false;
+      if (isTv) {
+        _keyboard.setMethodCallHandler(
+          (call) async => keyboard.value = call.arguments == true,
+        );
+      }
       final info = await _channel.invokeMapMethod<String, Object?>('hardware');
       memoryMb = info?['memory'] as int? ?? 0;
+      sdk = info?['sdk'] as int? ?? 0;
     } on PlatformException {
       isTv = false;
     } on MissingPluginException {
       isTv = false;
     }
+  }
+
+  /// La tastiera a schermo della TV è aperta.
+  static final keyboard = ValueNotifier(false);
+
+  /// Dice ad Android se si sta scrivendo: senza, sulle TV con poca memoria la
+  /// tastiera non riceve il telecomando (vedi `TvKeyboard` in MainActivity.kt).
+  static void typing(bool on) {
+    if (isTv) _keyboard.invokeMethod<void>('typing', on).ignore();
   }
 }
 
@@ -156,7 +179,16 @@ class VistaLayout {
   /// Spazio fra immagine e testo nelle card.
   double get cardTextGap => compact ? VistaSpace.s8 : VistaSpace.s12;
 
-  VistaTypeScale get type => compact ? VistaType.compact : VistaType.wide;
+  VistaTypeScale get type =>
+      compact ? VistaType.compact : (tv ? VistaType.tv : VistaType.wide);
+
+  /// Riga, numero e logo di un canale negli elenchi (player, Multiview).
+  double get channelRow =>
+      tv ? VistaSize.tvChannelRow : VistaSize.playerChannelRow;
+  double get channelNumber =>
+      tv ? VistaSize.tvChannelNumber : VistaSize.guideNumber;
+  double get channelLogo =>
+      tv ? VistaSize.tvChannelLogo : VistaSize.playerChannelLogo;
 
   /// Altezza del testo sotto una card: titolo e metadati, alla grandezza
   /// scelta nel sistema.
@@ -193,13 +225,20 @@ class TvCanvas extends StatelessWidget {
       alignment: Alignment.topLeft,
       child: SizedBox.fromSize(
         size: size,
-        child: MediaQuery(
-          data: mq.copyWith(
-            size: size,
-            devicePixelRatio: mq.devicePixelRatio * scale,
-            padding: mq.padding / scale,
-            viewPadding: mq.viewPadding / scale,
-            viewInsets: mq.viewInsets / scale,
+        child: ValueListenableBuilder(
+          valueListenable: Device.keyboard,
+          builder: (context, keyboard, child) => MediaQuery(
+            data: mq.copyWith(
+              size: size,
+              devicePixelRatio: mq.devicePixelRatio * scale,
+              padding: mq.padding / scale,
+              viewPadding: mq.viewPadding / scale,
+              // La tastiera della TV copre la pagina senza dire quanto è alta.
+              viewInsets: keyboard && mq.viewInsets.bottom == 0
+                  ? const EdgeInsets.only(bottom: VistaSize.tvKeyboard)
+                  : mq.viewInsets / scale,
+            ),
+            child: child!,
           ),
           child: child,
         ),
@@ -360,7 +399,9 @@ BorderSide vistaFieldFocus({required bool compact}) => compact
       );
 
 ThemeData buildVistaTheme({bool compact = false}) {
-  final scale = compact ? VistaType.compact : VistaType.wide;
+  final scale = compact
+      ? VistaType.compact
+      : (Device.isTv ? VistaType.tv : VistaType.wide);
   final text = vistaTextTheme(scale);
   final buttonHeight = compact ? VistaSize.buttonCompact : VistaSize.button;
   const scheme = ColorScheme(
@@ -622,6 +663,7 @@ class VistaPageTransitionsBuilder extends PageTransitionsBuilder {
     Animation<double> secondaryAnimation,
     Widget child,
   ) => VistaPageTransition(
+    route: route,
     animation: animation,
     secondaryAnimation: secondaryAnimation,
     child: child,
@@ -631,11 +673,14 @@ class VistaPageTransitionsBuilder extends PageTransitionsBuilder {
 class VistaPageTransition extends StatefulWidget {
   const VistaPageTransition({
     super.key,
+    this.route,
     required this.animation,
     required this.secondaryAnimation,
     required this.child,
   });
 
+  /// La pagina, che il gesto Indietro di Android può portare via.
+  final PageRoute<Object?>? route;
   final Animation<double> animation;
   final Animation<double> secondaryAnimation;
   final Widget child;
@@ -644,9 +689,16 @@ class VistaPageTransition extends StatefulWidget {
   State<VistaPageTransition> createState() => _VistaPageTransitionState();
 }
 
-class _VistaPageTransitionState extends State<VistaPageTransition> {
+class _VistaPageTransitionState extends State<VistaPageTransition>
+    with WidgetsBindingObserver {
   late CurvedAnimation _enter;
   late CurvedAnimation _exit;
+
+  /// Il gesto Indietro su questa pagina.
+  VistaBackDrag? _drag;
+
+  /// Il gesto è su quella sopra: quanto mancava quando il dito ha lasciato.
+  double _dim = 1;
 
   void _curves() {
     const split = VistaMotion.pageExitFraction;
@@ -664,6 +716,38 @@ class _VistaPageTransitionState extends State<VistaPageTransition> {
   void initState() {
     super.initState();
     _curves();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  bool handleStartBackGesture(PredictiveBackEvent e) {
+    final route = widget.route;
+    if (route == null ||
+        e.isButtonEvent ||
+        !route.isCurrent ||
+        !route.popGestureEnabled ||
+        VistaMotion.reduced(context)) {
+      return false;
+    }
+    _drag = VistaBackDrag(e);
+    route.handleStartBackGesture(progress: 1 - e.progress);
+    return true;
+  }
+
+  @override
+  void handleUpdateBackGestureProgress(PredictiveBackEvent e) {
+    _drag?.move(e);
+    widget.route?.handleUpdateBackGestureProgress(progress: 1 - e.progress);
+  }
+
+  @override
+  void handleCancelBackGesture() => widget.route?.handleCancelBackGesture();
+
+  @override
+  void handleCommitBackGesture() {
+    _drag?.release(1 - widget.animation.value);
+    // Chiude la pagina e rifà l'animazione dall'inizio: è l'uscita.
+    widget.route?.handleCommitBackGesture();
   }
 
   @override
@@ -679,6 +763,7 @@ class _VistaPageTransitionState extends State<VistaPageTransition> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _enter.dispose();
     _exit.dispose();
     super.dispose();
@@ -690,15 +775,34 @@ class _VistaPageTransitionState extends State<VistaPageTransition> {
     return AnimatedBuilder(
       animation: Listenable.merge([_enter, _exit]),
       child: widget.child,
-      builder: (_, c) => Opacity(
-        opacity: _enter.value * (1 - _exit.value),
-        child: reduce
-            ? c
-            : Transform.translate(
-                offset: Offset(0, (1 - _enter.value) * VistaMotion.pageSlide),
-                child: c,
-              ),
-      ),
+      builder: (context, c) {
+        final opacity = _enter.value * (1 - _exit.value);
+        if (reduce) return Opacity(opacity: opacity, child: c);
+        return _back(context, c!) ??
+            VistaPose(
+              opacity: opacity,
+              offset: Offset(0, (1 - _enter.value) * VistaMotion.pageSlide),
+              child: c,
+            );
+      },
+    );
+  }
+
+  /// Durante il gesto Indietro la pagina di sotto si vede per intero e si
+  /// accende via via, quella sopra segue il dito.
+  Widget? _back(BuildContext context, Widget child) {
+    final route = widget.route;
+    if (route == null || !route.popGestureInProgress) return null;
+    final above = widget.secondaryAnimation.value;
+    if (above == 0) {
+      return _drag?.apply(context, 1 - widget.animation.value, child);
+    }
+    // Lasciato il dito, l'animazione della pagina sopra riparte da 1.
+    if (!route.isCurrent) _dim = above;
+    return VistaPose(
+      opacity:
+          1 - VistaMotion.backDim * (route.isCurrent ? _dim * above : above),
+      child: child,
     );
   }
 }

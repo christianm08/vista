@@ -61,6 +61,7 @@ const _migrated = [
   'lib/player/live_recording.dart',
   'lib/player/platform_player.dart',
   // Material 3 Expressive.
+  'lib/back_gesture.dart',
   'lib/player/side_panel.dart',
   'lib/widgets/vista_seek_bar.dart',
 ];
