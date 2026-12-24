@@ -2,6 +2,35 @@
 
 Le versioni seguono [Semantic Versioning](https://semver.org/lang/it/). Le date sono quelle di pubblicazione.
 
+## 3.1.0 (dicembre 2026)
+
+Una versione per la TV: guida e loghi più grandi, comandi e tastiera che rispondono come devono al telecomando, video e audio più regolari, Multiview molto più leggero. Sul telefono arriva l'animazione del gesto Indietro.
+
+### Android TV
+- **Guida più grande**: righe, loghi e nomi dei canali, nella guida, nell'elenco del player e nel Multiview. In tutta l'app i testi piccoli sono cresciuti.
+- **OK apre i comandi del player**, pronti da usare. L'elenco dei canali si apre con **Sinistra**.
+- **Tastiera a schermo**: su alcune TV non riceveva il telecomando, e non si poteva scrivere. Ora risponde, si riapre con OK dopo averla chiusa e non copre più il campo in cui si scrive.
+
+### Video e audio sulla TV
+- **Frequenza dello schermo**: resta quella del video anche quando si aprono i comandi. Prima poteva tornare a quella normale, e il video scattava.
+- **Multiview e anteprima della guida** usano il player nativo: i video vanno diretti allo schermo e l'interfaccia non si ridisegna più a ogni fotogramma.
+- **Audio**: più dati pronti prima di partire e durante il video, così un rallentamento della rete o della TV non lo taglia. Un canale può metterci un attimo in più ad aprirsi.
+- Nelle dirette il video non accelera più per recuperare il ritardo.
+- **Informazioni sul video**: ci sono anche la frequenza chiesta allo schermo, i cambi di frequenza, quante volte il buffer si è svuotato e quante volte l'audio si è interrotto.
+
+### Telefono
+- **Gesto Indietro animato**: da Android 14, mentre trascini vedi già la schermata a cui torni; se ci ripensi, resti dov'eri.
+- Dalla Home un solo gesto porta fuori dall'app, perché Android ti mostra prima dove stai andando. Sulla TV, sui tablet e fino ad Android 13 si preme ancora due volte.
+
+### Ovunque
+- Se i dati non arrivano più, il player dei canali mostra che sta caricando invece di restare fermo sull'ultima immagine.
+- Liste e guide si aggiornano quando non stai guardando niente, e dopo sei ore comunque.
+- La barra del player si chiude da sola anche se il telecomando o la tastiera sono fermi su un pulsante.
+- Se un canale non parte, OK su **Riprova** riprova. Prima apriva l'elenco dei canali.
+
+### Da sapere
+- Video e audio sulla TV sono stati provati con un emulatore, che ha solo uno schermo a 60 Hz: su una TV vera l'effetto può essere diverso. Se un video dà problemi, dal menu del player si possono spegnere **Player nativo** e **Adatta la frequenza dello schermo**.
+
 ## 3.0.0 (dicembre 2026)
 
 La versione più grande da quando Vista è pubblica: interfaccia rifatta, un player nativo per Android TV, canali che partono molto prima su telefono e Windows, e un vero programma di installazione per Windows. Si installa sopra quella che hai: liste, preferiti, PIN, avanzamento e registrazioni restano.
