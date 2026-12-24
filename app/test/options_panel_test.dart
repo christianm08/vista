@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vista/player/options_panel.dart';
 import 'package:vista/theme.dart';
@@ -44,6 +44,56 @@ void main() {
 
     await tester.pumpAndSettle();
     expect(find.text('Opzione A', skipOffstage: false), findsNothing);
+  });
+
+  testWidgets('una scelta è una voce sola, col valore attuale, e si apre', (
+    tester,
+  ) async {
+    String? picked;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildVistaTheme(),
+        home: Scaffold(
+          body: Stack(
+            children: [
+              PlayerOptionsPanel(
+                open: true,
+                onClose: () {},
+                sections: [
+                  PlayerOptionSection.choice(icon: VistaIcons.dns, 'Flusso', [
+                    for (final f in ['Automatico', '4K', 'HD'])
+                      PlayerOption(
+                        label: f,
+                        selected: f == '4K',
+                        onTap: () => picked = f,
+                      ),
+                  ]),
+                  PlayerOptionSection.choice(
+                    icon: VistaIcons.subtitles,
+                    'Sottotitoli',
+                    [PlayerOption(label: 'Disattivati', onTap: () {})],
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('4K'), findsOneWidget);
+    expect(find.text('HD'), findsNothing);
+    expect(
+      find.text('Sottotitoli'),
+      findsNothing,
+      reason: 'niente da scegliere',
+    );
+
+    await tester.tap(find.text('Flusso'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('HD'));
+    await tester.pumpAndSettle();
+    expect(picked, 'HD');
   });
 
   testWidgets('VistaButton nei dialoghi risponde al tocco', (tester) async {

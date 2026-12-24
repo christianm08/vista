@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
@@ -19,6 +19,9 @@ import '../widgets/epg_guide.dart' show hhmm;
 import '../widgets/vista_focus.dart';
 import '../widgets/tv_text_field.dart';
 import '../widgets/vista_controls.dart';
+import '../widgets/vista_list.dart';
+import '../widgets/vista_page.dart';
+import 'channel_admin_common.dart' show filterChannels;
 import 'shell.dart' show EmptyState;
 import '../widgets/player_chrome.dart' show PlayerBackButton;
 
@@ -34,15 +37,13 @@ class _Tile {
 
   Channel channel;
   StreamPicker picker;
-  // final player = Player(
-  //   configuration: const PlayerConfiguration(logLevel: MPVLogLevel.error),
-  // );
   final player = mpvPlayer(
     const PlayerConfiguration(
       logLevel: MPVLogLevel.error,
       bufferSize: smallBuffer,
     ),
     live: true,
+    small: true,
   );
   late final VideoController video;
   final focus = FocusNode(debugLabel: 'riquadro multiview');
@@ -297,19 +298,14 @@ class _MultiviewScreenState extends State<MultiviewScreen> {
           _menuItem(
             ctx,
             'full',
-            Icons.fullscreen_rounded,
+            VistaIcons.fullscreen,
             'Guarda a schermo intero',
             autofocus: true,
           ),
-          _menuItem(ctx, 'swap', Icons.swap_horiz_rounded, 'Cambia canale'),
+          _menuItem(ctx, 'swap', VistaIcons.swapHoriz, 'Cambia canale'),
           if (t.picker.streams.length > 1)
-            _menuItem(
-              ctx,
-              'stream',
-              Icons.sync_alt_rounded,
-              'Flusso successivo',
-            ),
-          _menuItem(ctx, 'remove', Icons.close_rounded, 'Togli dal Multiview'),
+            _menuItem(ctx, 'stream', VistaIcons.syncAlt, 'Flusso successivo'),
+          _menuItem(ctx, 'remove', VistaIcons.close, 'Togli dal Multiview'),
         ],
       ),
     );
@@ -349,7 +345,8 @@ class _MultiviewScreenState extends State<MultiviewScreen> {
   /// sopra il primo riquadro e con le frecce non si raggiungerebbe; Giù e
   /// destra riportano ai riquadri.
   KeyEventResult _onKey(FocusNode _, KeyEvent e) {
-    if (e is KeyUpEvent) return KeyEventResult.ignored;
+    // Sulla TV si esce col tasto Indietro: il pulsante non c'è.
+    if (e is KeyUpEvent || Device.isTv) return KeyEventResult.ignored;
     final k = e.logicalKey;
     if (_backFocus.hasPrimaryFocus) {
       if (k == LogicalKeyboardKey.arrowDown ||
@@ -436,10 +433,11 @@ class _MultiviewScreenState extends State<MultiviewScreen> {
                 child: grid,
               ),
             ),
-            Align(
-              alignment: Alignment.topLeft,
-              child: PlayerBackButton(focusNode: _backFocus),
-            ),
+            if (!Device.isTv)
+              Align(
+                alignment: Alignment.topLeft,
+                child: PlayerBackButton(focusNode: _backFocus),
+              ),
             const Align(
               alignment: Alignment.topRight,
               child: FullScreenButton(),
@@ -495,7 +493,7 @@ class _MultiviewScreenState extends State<MultiviewScreen> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               const Icon(
-                                Icons.error_outline_rounded,
+                                VistaIcons.error,
                                 size: VistaSize.iconSmall,
                                 color: VistaColors.textSecondary,
                               ),
@@ -509,14 +507,7 @@ class _MultiviewScreenState extends State<MultiviewScreen> {
                             ],
                           )
                         else
-                          const SizedBox(
-                            width: VistaSize.spinnerSmall,
-                            height: VistaSize.spinnerSmall,
-                            child: CircularProgressIndicator(
-                              strokeWidth: VistaSize.spinnerStrokeSmall,
-                              color: VistaColors.accent,
-                            ),
-                          ),
+                          const VistaSpinner(size: VistaSize.spinnerSmall),
                       ],
                     ),
                   ),
@@ -545,8 +536,9 @@ class _MultiviewScreenState extends State<MultiviewScreen> {
                       children: [
                         Icon(
                           i == _audio
-                              ? Icons.volume_up_rounded
-                              : Icons.volume_off_rounded,
+                              ? VistaIcons.volumeUp
+                              : VistaIcons.volumeOff,
+                          fill: i == _audio ? 1 : 0,
                           size: VistaSize.iconSmall,
                           color: i == _audio
                               ? VistaColors.accent
@@ -593,7 +585,7 @@ class _MultiviewScreenState extends State<MultiviewScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.add_rounded, size: VistaSize.stateIcon),
+              const Icon(VistaIcons.add, size: VistaSize.stateIcon),
               const SizedBox(height: VistaSpace.s8),
               Text('Aggiungi canale', style: tx.titleSmall),
               const SizedBox(height: VistaSpace.s4),
@@ -658,142 +650,107 @@ class _ChannelPickerState extends State<_ChannelPicker> {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
-    final f = _q.text.trim().toLowerCase();
-    final list = [
-      for (final c in widget.channels)
-        if (!widget.exclude.contains(c.key) &&
-            (f.isEmpty || c.name.toLowerCase().contains(f)))
-          c,
-    ];
+    final list = filterChannels(
+      widget.channels.where((c) => !widget.exclude.contains(c.key)),
+      _q.text,
+    );
     final now = DateTime.now();
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: VistaSize.searchField),
+    return VistaPage(
+      maxWidth: VistaSize.settingsList,
+      builder: (context, page) => Column(
+        children: [
+          Padding(
+            padding: page.copyWith(bottom: VistaSpace.s8),
             child: Column(
               children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    VistaSpace.s12,
-                    VistaSpace.s16,
-                    VistaSpace.s16,
-                    VistaSpace.s8,
-                  ),
-                  child: Row(
-                    children: [
-                      VistaIconButton(
-                        icon: Icons.arrow_back_rounded,
-                        tooltip: 'Indietro',
-                        onPressed: () => Navigator.of(context).maybePop(),
-                      ),
-                      const SizedBox(width: VistaSpace.s16),
-                      Text('Scegli un canale', style: t.headlineSmall),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: VistaSpace.s16,
-                  ),
-                  child: TvTextField(
-                    controller: _q,
-                    hint: 'Cerca canale',
-                    prefixIcon: const Icon(Icons.search_rounded),
-                  ),
-                ),
-                const SizedBox(height: VistaSpace.s8),
-                Expanded(
-                  child: list.isEmpty
-                      ? const EmptyState(
-                          icon: Icons.search_off_rounded,
-                          title: 'Nessun canale trovato',
-                        )
-                      : ListView.builder(
-                          padding: const EdgeInsets.fromLTRB(
-                            VistaSpace.s12,
-                            VistaSpace.s4,
-                            VistaSpace.s12,
-                            VistaSpace.s24,
+                const VistaPageHeader('Scegli un canale'),
+                const SizedBox(height: VistaSpace.s16),
+                TvTextField.search(controller: _q, hint: 'Cerca un canale'),
+              ],
+            ),
+          ),
+          Expanded(
+            child: list.isEmpty
+                ? const EmptyState(
+                    icon: VistaIcons.searchOff,
+                    title: 'Nessun canale trovato',
+                  )
+                : ListView.builder(
+                    padding: page.copyWith(top: VistaSpace.s8),
+                    itemExtent: VistaSize.playerChannelRow + VistaSize.groupGap,
+                    itemCount: list.length,
+                    itemBuilder: (_, i) {
+                      final c = list[i];
+                      final p = widget.guide?.nowOn(c, now: now);
+                      return Padding(
+                        padding: const EdgeInsets.only(
+                          bottom: VistaSize.groupGap,
+                        ),
+                        child: VistaFocusable(
+                          autofocus: i == 0,
+                          kind: VistaFocusKind.item,
+                          corners: VistaListSegment.corners(
+                            first: i == 0,
+                            last: i == list.length - 1,
                           ),
-                          itemExtent:
-                              VistaSize.playerChannelRow + VistaSpace.s4,
-                          itemCount: list.length,
-                          itemBuilder: (_, i) {
-                            final c = list[i];
-                            final p = widget.guide?.nowOn(c, now: now);
-                            return Padding(
-                              padding: const EdgeInsets.only(
-                                bottom: VistaSpace.s4,
-                              ),
-                              child: VistaFocusable(
-                                autofocus: i == 0,
-                                kind: VistaFocusKind.flat,
-                                radius: VistaRadius.card,
-                                fill: VistaColors.transparent,
-                                activeFill: VistaColors.surfaceHigh,
-                                onTap: () => Navigator.of(context).pop(c),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: VistaSpace.s12,
+                          activeRadius: VistaRadius.card,
+                          fill: VistaColors.surface,
+                          activeFill: VistaColors.surfaceHigh,
+                          onTap: () => Navigator.of(context).pop(c),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: VistaSpace.s12,
+                            ),
+                            child: Row(
+                              children: [
+                                SizedBox(
+                                  width: VistaSize.guideNumber + VistaSpace.s8,
+                                  child: Text(
+                                    '${c.number}',
+                                    style: t.labelLarge?.copyWith(
+                                      color: VistaColors.textSecondary,
+                                    ),
                                   ),
-                                  child: Row(
+                                ),
+                                ChannelLogo(
+                                  channel: c,
+                                  size: VistaSize.playerChannelLogo,
+                                ),
+                                const SizedBox(width: VistaSpace.s12),
+                                Expanded(
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
-                                      SizedBox(
-                                        width:
-                                            VistaSize.guideNumber +
-                                            VistaSpace.s8,
-                                        child: Text(
-                                          '${c.number}',
-                                          style: t.labelLarge?.copyWith(
-                                            color: VistaColors.textSecondary,
-                                          ),
-                                        ),
+                                      Text(
+                                        c.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: t.titleSmall,
                                       ),
-                                      ChannelLogo(
-                                        channel: c,
-                                        size: VistaSize.playerChannelLogo,
-                                      ),
-                                      const SizedBox(width: VistaSpace.s12),
-                                      Expanded(
-                                        child: Column(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.center,
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              c.name,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: t.titleSmall,
-                                            ),
-                                            Text(
-                                              p == null
-                                                  ? c.group
-                                                  : '${hhmm(p.start)}  ${p.title}',
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: t.bodySmall?.copyWith(
-                                                color:
-                                                    VistaColors.textSecondary,
-                                              ),
-                                            ),
-                                          ],
+                                      Text(
+                                        p == null
+                                            ? c.group
+                                            : '${hhmm(p.start)}  ${p.title}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: t.bodySmall?.copyWith(
+                                          color: VistaColors.textSecondary,
                                         ),
                                       ),
                                     ],
                                   ),
                                 ),
-                              ),
-                            );
-                          },
+                              ],
+                            ),
+                          ),
                         ),
-                ),
-              ],
-            ),
+                      );
+                    },
+                  ),
           ),
-        ),
+        ],
       ),
     );
   }

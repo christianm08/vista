@@ -92,8 +92,6 @@ class XtreamAccount {
     required this.status,
     this.expiresAt,
     this.maxConnections,
-    this.activeConnections,
-    this.isTrial = false,
     this.formats = const [],
     this.utcOffset,
   });
@@ -101,8 +99,6 @@ class XtreamAccount {
   final String status;
   final DateTime? expiresAt;
   final int? maxConnections;
-  final int? activeConnections;
-  final bool isTrial;
 
   /// `allowed_output_formats`, es. `[m3u8, ts]`.
   final List<String> formats;
@@ -119,8 +115,8 @@ class XtreamAccount {
   }
 }
 
-/// Risposte grezze del pannello, così come arrivano: si salvano in cache
-/// (non contengono la password) e si ricostruisce il catalogo all'avvio.
+/// Risposte grezze del pannello nelle cache delle vecchie versioni: un solo
+/// JSON con i sei testi. Quelle nuove passano da [buildXtreamCatalogFrom].
 class XtreamData {
   const XtreamData({
     required this.liveCategories,
@@ -146,15 +142,6 @@ class XtreamData {
   final String vod;
   final String seriesCategories;
   final String series;
-
-  Map<String, String> toJson() => {
-        'liveCategories': liveCategories,
-        'live': live,
-        'vodCategories': vodCategories,
-        'vod': vod,
-        'seriesCategories': seriesCategories,
-        'series': series,
-      };
 }
 
 /// Client dell'API `player_api.php`.
@@ -208,8 +195,6 @@ class XtreamClient {
           ? null
           : DateTime.fromMillisecondsSinceEpoch(exp * 1000, isUtc: true),
       maxConnections: _int(u['max_connections']),
-      activeConnections: _int(u['active_cons']),
-      isTrial: _int(u['is_trial']) == 1,
       formats: [
         for (final f in (u['allowed_output_formats'] is List
             ? u['allowed_output_formats'] as List
@@ -220,22 +205,7 @@ class XtreamClient {
     );
   }
 
-  /// Scarica categorie e contenuti di live, film e serie.
-  Future<XtreamData> fetchData() async {
-    // const actions = [
-    //   'get_live_categories',
-    //   'get_live_streams',
-    //   'get_vod_categories',
-    //   'get_vod_streams',
-    //   'get_series_categories',
-    //   'get_series',
-    // ];
-    // final r = await Future.wait([for (final a in actions) _fetch(apiUri(a))]);
-    return checkedData(
-      await Future.wait([for (final a in dataActions) _fetch(apiUri(a))]),
-    );
-  }
-
+  /// Categorie e contenuti di live, film e serie.
   static const dataActions = [
     'get_live_categories',
     'get_live_streams',
@@ -244,28 +214,6 @@ class XtreamClient {
     'get_series_categories',
     'get_series',
   ];
-
-  static XtreamData checkedData(List<String> r) {
-    for (var i = 0; i < r.length; i++) {
-      final v = _decodeOrNull(r[i]);
-      if (v is! List && v is! Map) {
-        throw XtreamException(
-            'Risposta non valida dal server Xtream (${dataActions[i]}).');
-      }
-    }
-    return XtreamData(
-      liveCategories: r[0],
-      live: r[1],
-      vodCategories: r[2],
-      vod: r[3],
-      seriesCategories: r[4],
-      series: r[5],
-    );
-  }
-
-  /// Episodi di una serie (`get_series_info`).
-  Future<List<Episode>> episodes(String seriesId) async =>
-      (await seriesInfo(seriesId)).episodes;
 
   /// Dettagli ed episodi di una serie (`get_series_info`).
   Future<SeriesInfo> seriesInfo(String seriesId) async {
@@ -325,9 +273,7 @@ TitleDetails parseXtreamDetails(Object? info) {
     backdrop: _firstImage(info['backdrop_path']),
     poster: pick(['movie_image', 'cover_big', 'cover']),
     duration: secs == null || secs <= 0 ? null : Duration(seconds: secs),
-    releaseDate: pick(['releasedate', 'releaseDate', 'release_date']),
     rating: _rating(info['rating']),
-    trailer: pick(['youtube_trailer']),
   );
 }
 
@@ -344,16 +290,6 @@ String xtreamEpisodeUrl(XtreamCredentials c, String id, String ext) =>
 
 /// Costruisce il catalogo dalle risposte grezze. I canali live passano dal
 /// resolver come le voci M3U (stesso raggruppamento per tvg-id e nome).
-// Catalog buildXtreamCatalog(
-//   XtreamData data,
-//   XtreamCredentials c, {
-//   String liveExtension = 'ts',
-//   ChannelMatcher? matcher,
-//   Map<String, String> merges = const {},
-// }) {
-//   final liveCats = _categories(data.liveCategories);
-//   final vodCats = _categories(data.vodCategories);
-//   final seriesCats = _categories(data.seriesCategories);
 Catalog buildXtreamCatalog(
   XtreamData data,
   XtreamCredentials c, {
@@ -421,7 +357,6 @@ Catalog _buildXtream(
   final seriesCats = _categories(part(4));
 
   final entries = <M3uEntry>[];
-  // for (final s in _list(data.live)) {
   for (final s in part(1)) {
     final id = _str(s['stream_id']);
     if (id.isEmpty || isSeparatorEntry(_str(s['name']))) continue;
@@ -440,7 +375,6 @@ Catalog _buildXtream(
   }
 
   final movies = <Movie>[];
-  // for (final s in _list(data.vod)) {
   for (final s in part(3)) {
     final id = _str(s['stream_id']);
     if (id.isEmpty) continue;
@@ -455,7 +389,6 @@ Catalog _buildXtream(
       group: vodCats[_str(s['category_id'])] ?? 'Altri',
       rating: _rating(s['rating']),
       plot: _str(s['plot']),
-      // added: _epoch(s['added']),
       addedAt: _epoch(s['added']),
       genre: _str(s['genre']).trim(),
       tmdbId: _positive(s['tmdb'] ?? s['tmdb_id']),
@@ -463,7 +396,6 @@ Catalog _buildXtream(
   }
 
   final series = <Series>[];
-  // for (final s in _list(data.series)) {
   for (final s in part(5)) {
     final id = _str(s['series_id']);
     if (id.isEmpty) continue;
@@ -476,7 +408,6 @@ Catalog _buildXtream(
       group: seriesCats[_str(s['category_id'])] ?? 'Altri',
       rating: _rating(s['rating']),
       plot: _str(s['plot']),
-      // added: _epoch(s['last_modified']),
       addedAt: _epoch(s['last_modified']),
       genre: _str(s['genre']).trim(),
       backdrop: _firstImage(s['backdrop_path']),
@@ -553,14 +484,6 @@ Object? _decode(String body) {
 }
 
 /// Alcuni pannelli restituiscono una mappa indicizzata al posto della lista.
-// List<Map> _list(String raw) {
-//   final v = _decodeOrNull(raw);
-//   final items = v is List ? v : (v is Map ? v.values.toList() : const []);
-//   return [for (final i in items) if (i is Map) i];
-// }
-//
-// Map<String, String> _categories(String raw) => {
-//       for (final c in _list(raw))
 List<Map> _list(String raw) => _maps(_decodeOrNull(raw));
 
 List<Map> _maps(Object? v) {
@@ -598,11 +521,6 @@ int? _positive(Object? v) {
 }
 
 /// Secondi Unix (come numero o stringa); 0 se mancanti o assurdi.
-// DateTime? _epoch(Object? v) {
-//   final s = _int(v);
-//   if (s == null || s < 946684800) return null; // prima del 2000: dato finto
-//   return DateTime.fromMillisecondsSinceEpoch(s * 1000, isUtc: true);
-// }
 int _epoch(Object? v) {
   final s = _int(v);
   return s == null || s < 946684800 ? 0 : s;

@@ -233,11 +233,6 @@ class SourceStore {
 
   List<VistaSource> _sources = const [];
 
-  // /// Catalogo di ogni fonte (per id), risolto con le unioni [_rawMerges] ma
-  // /// senza le altre preferenze dell'utente.
-  // final _parts = <String, Catalog>{};
-  // Map<String, String> _rawMerges = const {};
-  // Catalog? _raw;
   static const _snapshotFile = 'library.bin';
 
   Map<String, String> _rawMerges = const {};
@@ -284,27 +279,6 @@ class SourceStore {
     }
     _sources = await _readSources();
     if (_sources.isEmpty) return null;
-    //   final errors = <String>[];
-    //   await Future.wait([
-    //     for (final s in _sources)
-    //       () async {
-    //         try {
-    //           if (!await _loadCached(s)) await _download(s);
-    //         } on SourceException catch (e) {
-    //           errors.add('${s.displayName}: ${e.message}');
-    //         } catch (_) {
-    //           // Una fonte illeggibile non deve bloccare le altre.
-    //           errors.add('${s.displayName}: contenuto non leggibile.');
-    //         }
-    //       }(),
-    //   ]);
-    //   if (_parts.isEmpty) {
-    //     throw SourceException(
-    //       errors.isEmpty ? 'Nessun contenuto nelle fonti salvate.' : errors.first,
-    //     );
-    //   }
-    //   return _rebuild();
-    // }
     final sources = _sources;
     final used = prefs;
     final build = await _build(sources, used);
@@ -368,65 +342,6 @@ class SourceStore {
     value: jsonEncode([for (final s in _sources) s.toJson()]),
   );
 
-  // /// Catalogo di una fonte dalla cache; `false` se la cache non c'è o è
-  // /// rovinata (allora si riscarica).
-  // Future<bool> _loadCached(VistaSource s) async {
-  //   final f = await _cacheOf(s);
-  //   if (!await f.exists()) return false;
-  //   try {
-  //     final catalog = await _buildFromFile(s, f.path);
-  //     if (catalog.isEmpty) return false;
-  //     _parts[s.id] = catalog;
-  //     return true;
-  //   } catch (_) {
-  //     return false;
-  //   }
-  // }
-  //
-  // /// Come [_build], ma il file lo legge l'isolate: il testo (decine di MB)
-  // /// non passa dal thread dell'interfaccia.
-  // Future<Catalog> _buildFromFile(VistaSource s, String path) {
-  //   final merges = prefs.merges;
-  //   return switch (s) {
-  //     M3uSource() => Isolate.run(
-  //       () => buildM3uCatalog(
-  //         parseM3u(File(path).readAsStringSync()),
-  //         merges: merges,
-  //       ),
-  //     ),
-  //     XtreamSource() => _xtreamFromFile(path, s, merges),
-  //   };
-  // }
-  //
-  // static Future<Catalog> _xtreamFromFile(
-  //   String path,
-  //   XtreamSource s,
-  //   Map<String, String> merges,
-  // ) {
-  //   final creds = s.credentials;
-  //   final ext = s.liveExtension;
-  //   return Isolate.run(
-  //     () => buildXtreamCatalog(
-  //       XtreamData.fromJson(
-  //         jsonDecode(File(path).readAsStringSync()) as Map<String, dynamic>,
-  //       ),
-  //       creds,
-  //       liveExtension: ext,
-  //       merges: merges,
-  //     ),
-  //   );
-  // }
-  //
-  // Future<Catalog> _build(VistaSource s, String cached) => switch (s) {
-  //   M3uSource() => _isolateM3u(cached, prefs.merges),
-  //   XtreamSource() => isolateXtream(
-  //     cached,
-  //     s.credentials,
-  //     s.liveExtension,
-  //     prefs.merges,
-  //   ),
-  // };
-
   /// Scarica di nuovo i contenuti di una fonte e li mette in cache.
   Future<void> _download(VistaSource s) async {
     switch (s) {
@@ -435,12 +350,6 @@ class SourceStore {
           'Questa lista viene da un file: per aggiornarla scegli di nuovo il file.',
         );
       case M3uSource(:final location):
-        //   await _store(s, await _get(_checkedUri(location), s.userAgent));
-        // case XtreamSource(:final credentials):
-        //   final data = await _xtream(
-        //     XtreamClient(credentials, (u) => _get(u, s.userAgent)).fetchData,
-        //   );
-        //   await _store(s, await isolateEncode(data));
         await _store(s, [
           _moved(await _getBytes(_checkedUri(location), s.userAgent)),
         ]);
@@ -450,9 +359,6 @@ class SourceStore {
   }
 
   /// Controlla il contenuto, lo salva in cache e lo tiene pronto.
-  // Future<void> _store(VistaSource s, String content) async {
-  //   final catalog = await _build(s, content);
-  //   if (catalog.isEmpty) {
   Future<void> _store(
     VistaSource s,
     List<TransferableTypedData> content,
@@ -463,29 +369,8 @@ class SourceStore {
         s is XtreamSource ? 'L\'account non contiene canali, film o serie.' : 'Nessun contenuto trovato: il file non sembra una lista M3U valida.',
       );
     }
-    // await writeAtomic(await _cacheOf(s), content);
-    // _parts[s.id] = catalog;
   }
 
-  // /// Unisce i cataloghi delle fonti, applica le preferenze e pubblica.
-  // Library _rebuild() {
-  //   _rawMerges = prefs.merges;
-  //   final hosts = {for (final s in _sources) s: _hostsOf(s)};
-  //   _privateHosts = {for (final h in hosts.values) ...h};
-  //   _agentByHost = {
-  //     for (final MapEntry(key: s, value: names) in hosts.entries)
-  //       if (s.userAgent.isNotEmpty)
-  //         for (final host in names) host: s.userAgent,
-  //   };
-  //   _raw = mergeCatalogs([
-  //     for (final s in _sources)
-  //       if (_parts[s.id] case final c?) (s.idPrefix, c),
-  //   ]);
-  //   return library.value = Library(
-  //     List.unmodifiable(_sources),
-  //     _withPrefs(_raw!, prefs),
-  //   );
-  // }
   Future<List<TransferableTypedData>> _xtreamData(
     XtreamCredentials c,
     String userAgent,
@@ -571,7 +456,6 @@ class SourceStore {
   /// cambiano le unioni (allora si risolvono di nuovo le liste dalla cache).
   Future<void> updatePrefs(ChannelPrefs next) async {
     prefs = next;
-    // await writeAtomic(await _file(_prefsFile), jsonEncode(next.toJson()));
     await _savePrefs(next);
     if (_sources.isEmpty) return;
     final raw = _raw;
@@ -582,17 +466,12 @@ class SourceStore {
       );
       return;
     }
-    // for (final s in _sources) {
-    //   await _loadCached(s);
-    // }
-    // _rebuild();
     await _rebuild();
   }
 
   // --- aggiungere, aggiornare, togliere fonti ---------------------------------
 
   /// Aggiunge (o sostituisce, se è la stessa) una fonte già scaricata.
-  // Future<Library> _add(VistaSource s, String content) async {
   Future<Library> _add(
     VistaSource s,
     List<TransferableTypedData> content,
@@ -616,8 +495,6 @@ class SourceStore {
 
   /// Lista M3U letta da un file scelto dall'utente.
   Future<Library> importM3uFile(String name, List<int> bytes) => _add(
-    // M3uSource(name, isFile: true),
-    // utf8.decode(bytes, allowMalformed: true),
     M3uSource(name, isFile: true),
     [_moved(bytes is Uint8List ? bytes : Uint8List.fromList(bytes))],
   );
@@ -628,12 +505,9 @@ class SourceStore {
     final xtream = xtreamFromM3uUrl(url);
     if (xtream != null) return loginXtream(xtream, userAgent: userAgent);
     final uri = _checkedUri(url);
-    return _add(
-      // M3uSource(uri.toString(), userAgent: userAgent),
-      // await _get(uri, userAgent),
-      M3uSource(uri.toString(), userAgent: userAgent),
-      [_moved(await _getBytes(uri, userAgent))],
-    );
+    return _add(M3uSource(uri.toString(), userAgent: userAgent), [
+      _moved(await _getBytes(uri, userAgent)),
+    ]);
   }
 
   Future<Library> loginXtream(
@@ -646,7 +520,6 @@ class SourceStore {
     _checkedUri(c.server);
     final client = XtreamClient(c, (u) => _get(u, userAgent));
     final account = await _xtream(client.login);
-    // final data = await _xtream(client.fetchData);
     final data = await _xtreamData(c, userAgent);
     return _add(
       XtreamSource(
@@ -654,7 +527,6 @@ class SourceStore {
         liveExtension: account.liveExtension,
         userAgent: userAgent,
       ),
-      // jsonEncode(data.toJson()),
       data,
     );
   }
@@ -730,9 +602,6 @@ class SourceStore {
       }
     }
     if (changed) {
-      // _seriesInfo.clear();
-      // _movieInfo.clear();
-      // _rebuild();
       _seriesInfo.clear();
       _movieInfo.clear();
       await _details.clear();
@@ -749,10 +618,6 @@ class SourceStore {
   }) async {
     _sources = [
       for (final x in _sources)
-        //     x.id == s.id ? x.withMeta(name: name, userAgent: userAgent) : x,
-        // ];
-        // await _saveSources();
-        // _rebuild();
         x.id == s.id ? x.withMeta(name: name, userAgent: userAgent) : x,
     ];
     await _saveSources();
@@ -762,15 +627,6 @@ class SourceStore {
   /// Toglie una fonte; se era l'ultima si torna alla schermata iniziale.
   Future<void> remove(VistaSource s) async {
     if (_sources.length <= 1) return clear();
-    // final f = await _cacheOf(s);
-    // if (await f.exists()) await f.delete();
-    // _parts.remove(s.id);
-    // _sources = [
-    //   for (final x in _sources)
-    //     if (x.id != s.id) x,
-    // ];
-    // await _saveSources();
-    // _rebuild();
     await deleteSource(await _inputOf(s));
     _sources = [
       for (final x in _sources)
@@ -784,13 +640,6 @@ class SourceStore {
   Future<void> clear() async {
     _seriesInfo.clear();
     _movieInfo.clear();
-    // for (final s in _sources) {
-    //   final f = await _cacheOf(s);
-    //   if (await f.exists()) await f.delete();
-    // }
-    // _parts.clear();
-    // _raw = null;
-    // _sources = const [];
     final old = _sources;
     _sources = const [];
     await _queue;
@@ -833,9 +682,7 @@ class SourceStore {
             !text.contains(s.credentials.password),
       );
 
-  // final _seriesInfo = <String, SeriesInfo>{};
   final _seriesInfo = Recent<String, SeriesInfo>(24);
-  // final _movieInfo = <String, TitleDetails>{};
   final _movieInfo = Recent<String, TitleDetails>(60);
 
   /// Dettagli ed episodi di una serie; con Xtream chiesti una volta per
@@ -847,11 +694,6 @@ class SourceStore {
     }
     final cached = _seriesInfo[series.id];
     if (cached != null) return cached;
-    // final client = XtreamClient(
-    //   source.credentials,
-    //   (u) => _get(u, source.userAgent),
-    // );
-    // final info = await _xtream(() => client.seriesInfo(id));
     final client = XtreamClient(
       source.credentials,
       _cachedGet(source, 'series|$id'),
@@ -873,7 +715,6 @@ class SourceStore {
     if (cached != null) return cached;
     final client = XtreamClient(
       source.credentials,
-      // (u) => _get(u, source.userAgent),
       _cachedGet(source, 'movie|$id'),
     );
     return _movieInfo[movie.id] = await _xtream(() => client.movieDetails(id));
@@ -882,20 +723,6 @@ class SourceStore {
   /// Server dei flussi di una fonte: spesso non sono quello della lista (e
   /// una lista da file non ne ha uno).
   Set<String> _hostsOf(VistaSource s) {
-    //   final c = _parts[s.id];
-    //   return {
-    //     s.host,
-    //     if (c != null)
-    //       for (final url in [
-    //         for (final ch in c.live.channels)
-    //           for (final st in ch.streams) st.url,
-    //         for (final m in c.movies) m.url,
-    //         for (final x in c.series)
-    //           for (final e in x.episodes) e.url,
-    //       ])
-    //         Uri.tryParse(url)?.host ?? '',
-    //   }..remove('');
-    // }
     return {s.host, ...?_hosts[s.id]}..remove('');
   }
 
@@ -924,34 +751,6 @@ class SourceStore {
   static bool _sameMerges(Map<String, String> a, Map<String, String> b) =>
       a.length == b.length && a.entries.every((e) => b[e.key] == e.value);
 
-  // /// Le liste grandi (decine di migliaia di voci) si elaborano fuori dal
-  // /// thread dell'interfaccia. (Statiche: le funzioni inviate all'isolate non
-  // /// devono catturare lo store.)
-  // static Future<Catalog> _isolateM3u(String text, Map<String, String> merges) =>
-  //     Isolate.run(() => buildM3uCatalog(parseM3u(text), merges: merges));
-  //
-  // // Statiche e testate: una funzione che cattura lo store fa fallire
-  // // Isolate.run solo a runtime, e l'aggiornamento si ferma senza avvisi.
-  // @visibleForTesting
-  // static Future<String> isolateEncode(XtreamData data) =>
-  //     Isolate.run(() => jsonEncode(data.toJson()));
-  //
-  // /// Anche il JSON della cache (diversi MB con molti film) si legge nell'isolate.
-  // @visibleForTesting
-  // static Future<Catalog> isolateXtream(
-  //   String cached,
-  //   XtreamCredentials creds,
-  //   String ext,
-  //   Map<String, String> merges,
-  // ) => Isolate.run(
-  //   () => buildXtreamCatalog(
-  //     XtreamData.fromJson(jsonDecode(cached) as Map<String, dynamic>),
-  //     creds,
-  //     liveExtension: ext,
-  //     merges: merges,
-  //   ),
-  // );
-
   static Catalog _withPrefs(Catalog c, ChannelPrefs prefs) => Catalog(
     live: ResolveResult(prefs.apply(c.live.channels), c.live.report),
     movies: c.movies,
@@ -978,8 +777,6 @@ class SourceStore {
     return uri;
   }
 
-  // Future<String> _get(Uri uri, [String userAgent = '']) async {
-  //   final http.Response res;
   Future<String> _get(Uri uri, [String userAgent = '']) async =>
       utf8.decode(await _getBytes(uri, userAgent), allowMalformed: true);
 
@@ -1014,7 +811,6 @@ class SourceStore {
     if (res.statusCode != 200) {
       throw SourceException('${uri.host} ha risposto ${res.statusCode}.');
     }
-    // return utf8.decode(res.bodyBytes, allowMalformed: true);
     return res.bodyBytes;
   }
 }

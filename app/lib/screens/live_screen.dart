@@ -1,12 +1,15 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
 import '../app_scope.dart';
 import '../data/recordings.dart';
 import '../data/source_store.dart' show redactError;
 import '../data/user_store.dart';
+import '../player/sleep_timer.dart';
 import '../theme.dart';
 import '../widgets/channel_dialogs.dart';
 import '../widgets/channel_logo.dart';
@@ -15,6 +18,7 @@ import '../widgets/list_titles.dart';
 import '../widgets/live_preview.dart';
 import '../widgets/vista_cards.dart';
 import '../widgets/vista_controls.dart';
+import '../widgets/vista_list.dart';
 import 'archive_screen.dart';
 import 'channel_settings_screen.dart';
 import 'shell.dart';
@@ -84,6 +88,7 @@ class _LiveScreenState extends State<LiveScreen> {
   @override
   void dispose() {
     _clock.cancel();
+    _stopWaiting();
     _gridFocus.dispose();
     for (final n in _chipFocus.values) {
       n.dispose();
@@ -95,11 +100,6 @@ class _LiveScreenState extends State<LiveScreen> {
   void _memo(Catalog c) {
     if (identical(_memoFor, c)) return;
     _memoFor = c;
-    // _allChannels = [
-    //   for (final ch in c.live.channels)
-    //     if (!ch.hidden) ch,
-    // ];
-    // _byKey = {for (final ch in _allChannels) ch.key: ch};
     final index = ChannelIndex.of(c.live.channels);
     _allChannels = index.visible;
     _byKey = index.visibleByKey;
@@ -167,15 +167,41 @@ class _LiveScreenState extends State<LiveScreen> {
   Future<void> _replay(Channel c, EpgProgramme p) =>
       _cover(() => Nav.playArchive(context, c, p));
 
+  /// Fermato dal timer di spegnimento: l'anteprima riparte al primo tocco.
+  bool _waiting = false;
+
+  bool _wakeKey(KeyEvent _) {
+    _wake();
+    return false;
+  }
+
+  void _wake([PointerEvent? _]) {
+    _stopWaiting();
+    setState(() => _previewOn = true);
+  }
+
+  void _stopWaiting() {
+    if (!_waiting) return;
+    _waiting = false;
+    HardwareKeyboard.instance.removeHandler(_wakeKey);
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(_wake);
+  }
+
   /// Apre una schermata con il video: l'anteprima intanto si ferma.
   Future<void> _cover(Future<void> Function() open) async {
     setState(() => _previewOn = false);
+    SleepTimer.slept = false;
     await open();
     if (!mounted) return;
     setState(() {
-      _previewOn = true;
+      _previewOn = !SleepTimer.slept;
       _now = DateTime.now();
     });
+    if (SleepTimer.slept && !_waiting) {
+      _waiting = true;
+      HardwareKeyboard.instance.addHandler(_wakeKey);
+      GestureBinding.instance.pointerRouter.addGlobalRoute(_wake);
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _gridFocus.context != null) _gridFocus.requestFocus();
     });
@@ -237,7 +263,7 @@ class _LiveScreenState extends State<LiveScreen> {
               autofocus: recordable == null,
               onTap: () => Navigator.pop(ctx, 'replay'),
               child: _ActionRow(
-                Icons.replay_rounded,
+                VistaIcons.replay,
                 replayable.isOnAt(DateTime.now())
                     ? 'Ricomincia: ${replayable.title}'
                     : 'Guarda: ${replayable.title}',
@@ -246,10 +272,7 @@ class _LiveScreenState extends State<LiveScreen> {
           if (c.archiveDays > 0)
             VistaChoice(
               onTap: () => Navigator.pop(ctx, 'archive'),
-              child: const _ActionRow(
-                Icons.history_rounded,
-                'Programmi passati',
-              ),
+              child: const _ActionRow(VistaIcons.history, 'Programmi passati'),
             ),
           if (recordable != null)
             VistaChoice(
@@ -257,8 +280,8 @@ class _LiveScreenState extends State<LiveScreen> {
               onTap: () => Navigator.pop(ctx, 'record'),
               child: _ActionRow(
                 recording
-                    ? Icons.stop_circle_outlined
-                    : Icons.fiber_manual_record_outlined,
+                    ? VistaIcons.stopCircle
+                    : VistaIcons.fiberManualRecord,
                 recording
                     ? 'Annulla la registrazione'
                     : 'Registra: ${recordable.title}',
@@ -270,8 +293,8 @@ class _LiveScreenState extends State<LiveScreen> {
               onTap: () => Navigator.pop(ctx, 'remind'),
               child: _ActionRow(
                 reminded
-                    ? Icons.notifications_off_outlined
-                    : Icons.notifications_active_outlined,
+                    ? VistaIcons.notificationsOff
+                    : VistaIcons.notificationsActive,
                 reminded
                     ? 'Togli il promemoria'
                     : 'Ricordamelo: ${upcoming.title} '
@@ -283,8 +306,9 @@ class _LiveScreenState extends State<LiveScreen> {
                 recordable == null && upcoming == null && replayable == null,
             onTap: () => Navigator.pop(ctx, 'fav'),
             child: _ActionRow(
-              fav ? Icons.star_rounded : Icons.star_outline_rounded,
+              VistaIcons.star,
               fav ? 'Togli dai preferiti' : 'Aggiungi ai preferiti',
+              on: fav,
             ),
           ),
           if (app.parental.enabled)
@@ -292,8 +316,8 @@ class _LiveScreenState extends State<LiveScreen> {
               onTap: () => Navigator.pop(ctx, 'lock'),
               child: _ActionRow(
                 app.parental.lockedChannels.contains(c.key)
-                    ? Icons.lock_open_rounded
-                    : Icons.lock_outline_rounded,
+                    ? VistaIcons.lockOpen
+                    : VistaIcons.lock,
                 app.parental.lockedChannels.contains(c.key)
                     ? 'Togli il PIN'
                     : 'Proteggi col PIN',
@@ -302,24 +326,24 @@ class _LiveScreenState extends State<LiveScreen> {
           VistaChoice(
             onTap: () => Navigator.pop(ctx, 'hide'),
             child: const _ActionRow(
-              Icons.visibility_off_outlined,
+              VistaIcons.visibilityOff,
               'Nascondi canale',
             ),
           ),
           VistaChoice(
             onTap: () => Navigator.pop(ctx, 'move'),
             child: const _ActionRow(
-              Icons.drive_file_move_outline,
+              VistaIcons.driveFileMove,
               'Sposta in categoria',
             ),
           ),
           VistaChoice(
             onTap: () => Navigator.pop(ctx, 'number'),
-            child: _ActionRow(Icons.pin_outlined, 'Numero (${c.number})'),
+            child: _ActionRow(VistaIcons.pin, 'Numero (${c.number})'),
           ),
           VistaChoice(
             onTap: () => Navigator.pop(ctx, 'edit'),
-            child: const _ActionRow(Icons.edit_outlined, 'Modifica canale'),
+            child: const _ActionRow(VistaIcons.edit, 'Modifica canale'),
           ),
         ],
       ),
@@ -515,9 +539,7 @@ class _LiveScreenState extends State<LiveScreen> {
     final app = AppScope.of(context);
     final layout = VistaLayout.of(context);
     final g = layout.gutter;
-    final top = layout.safe.top > VistaSpace.s32
-        ? layout.safe.top
-        : VistaSpace.s32;
+    final top = layout.pageTop;
     return Padding(
       padding: EdgeInsets.fromLTRB(
         g,
@@ -553,7 +575,7 @@ class _LiveScreenState extends State<LiveScreen> {
           Expanded(
             child: channels.isEmpty
                 ? const EmptyState(
-                    icon: Icons.live_tv_outlined,
+                    icon: VistaIcons.liveTv,
                     title: 'Nessun canale in questa categoria',
                     message: 'Scegli un\'altra categoria.',
                   )
@@ -618,7 +640,7 @@ class _LiveScreenState extends State<LiveScreen> {
           const SizedBox(width: VistaSpace.s16),
         ],
         VistaIconButton(
-          icon: Icons.tune_rounded,
+          icon: VistaIcons.tune,
           tooltip: 'Gestisci canali',
           onPressed: _manageChannels,
         ),
@@ -683,7 +705,7 @@ class _LiveScreenState extends State<LiveScreen> {
               padding: EdgeInsets.fromLTRB(
                 layout.gutter,
                 VistaSpace.s8,
-                VistaSpace.s8,
+                layout.gutter,
                 0,
               ),
               child: _title(context),
@@ -695,7 +717,7 @@ class _LiveScreenState extends State<LiveScreen> {
           const SliverFillRemaining(
             hasScrollBody: false,
             child: EmptyState(
-              icon: Icons.live_tv_outlined,
+              icon: VistaIcons.liveTv,
               title: 'Nessun canale in questa categoria',
             ),
           )
@@ -709,8 +731,7 @@ class _LiveScreenState extends State<LiveScreen> {
             ),
             sliver: SliverList.builder(
               itemCount: channels.length,
-              itemBuilder: (_, i) =>
-                  _phoneRow(context, channels, channels[i], guide),
+              itemBuilder: (_, i) => _phoneRow(context, channels, i, guide),
             ),
           ),
       ],
@@ -720,75 +741,90 @@ class _LiveScreenState extends State<LiveScreen> {
   Widget _phoneRow(
     BuildContext context,
     List<Channel> list,
-    Channel c,
+    int i,
     EpgGuide guide,
   ) {
+    final c = list[i];
     final t = Theme.of(context).textTheme;
     final user = AppScope.of(context).user;
     final now = guide.nowOn(c, now: _now);
-    return InkWell(
-      borderRadius: BorderRadius.circular(VistaRadius.card),
-      onTap: () => _play(list, c),
-      onLongPress: () => _actions(c),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: VistaSpace.s8),
-        child: Row(
-          children: [
-            SizedBox(
-              width: VistaSize.guideNumber,
-              child: Text(
-                '${c.number}',
-                style: t.labelLarge?.copyWith(
-                  color: VistaColors.textSecondary,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+    return Padding(
+      padding: const EdgeInsets.only(bottom: VistaSize.groupGap),
+      child: VistaFocusable(
+        kind: VistaFocusKind.item,
+        corners: VistaListSegment.corners(
+          first: i == 0,
+          last: i == list.length - 1,
+        ),
+        activeRadius: VistaRadius.card,
+        fill: VistaColors.surface,
+        activeFill: VistaColors.surfaceHigh,
+        onTap: () => _play(list, c),
+        onLongPress: () => _actions(c),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: VistaSpace.s12,
+            vertical: VistaSpace.s8,
+          ),
+          child: Row(
+            children: [
+              SizedBox(
+                width: VistaSize.guideNumber,
+                child: Text(
+                  '${c.number}',
+                  style: t.labelLarge?.copyWith(
+                    color: VistaColors.textSecondary,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
               ),
-            ),
-            ChannelLogo(channel: c, size: VistaSize.minTouch),
-            const SizedBox(width: VistaSpace.s12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          c.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: t.titleSmall,
+              ChannelLogo(channel: c, size: VistaSize.minTouch),
+              const SizedBox(width: VistaSpace.s12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            c.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: t.titleSmall,
+                          ),
                         ),
-                      ),
-                      if (user.isFavorite(UserKey.channel(c.key))) ...[
-                        const SizedBox(width: VistaSpace.s4),
-                        const Icon(
-                          Icons.star_rounded,
-                          size: VistaSize.iconSmall,
-                          color: VistaColors.textSecondary,
-                          semanticLabel: 'Preferito',
-                        ),
+                        if (user.isFavorite(UserKey.channel(c.key))) ...[
+                          const SizedBox(width: VistaSpace.s4),
+                          const Icon(
+                            VistaIcons.star,
+                            fill: 1,
+                            size: VistaSize.iconSmall,
+                            color: VistaColors.textSecondary,
+                            semanticLabel: 'Preferito',
+                          ),
+                        ],
                       ],
-                    ],
-                  ),
-                  Text(
-                    now == null
-                        ? 'Nessuna informazione'
-                        : '${hhmm(now.start)}  ${now.title}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: t.bodySmall?.copyWith(
-                      color: VistaColors.textSecondary,
                     ),
-                  ),
-                  if (now != null) ...[
-                    const SizedBox(height: VistaSpace.s4),
-                    VistaProgressBar(now.progressAt(_now)),
+                    Text(
+                      now == null
+                          ? 'Nessuna informazione'
+                          : '${hhmm(now.start)}  ${now.title}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: t.bodySmall?.copyWith(
+                        color: VistaColors.textSecondary,
+                      ),
+                    ),
+                    if (now != null) ...[
+                      const SizedBox(height: VistaSpace.s4),
+                      VistaProgressBar(now.progressAt(_now)),
+                    ],
                   ],
-                ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -814,14 +850,17 @@ class _SidesOnly extends CustomClipper<Rect> {
 }
 
 class _ActionRow extends StatelessWidget {
-  const _ActionRow(this.icon, this.label);
+  const _ActionRow(this.icon, this.label, {this.on = false});
   final IconData icon;
   final String label;
+
+  /// Già attivo: icona piena.
+  final bool on;
 
   @override
   Widget build(BuildContext context) => Row(
     children: [
-      Icon(icon, size: VistaSize.icon),
+      Icon(icon, fill: on ? 1 : 0),
       const SizedBox(width: VistaSpace.s16),
       Flexible(child: Text(label)),
     ],

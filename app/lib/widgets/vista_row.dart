@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 
 import '../theme.dart';
@@ -66,7 +66,6 @@ class VistaRow extends StatefulWidget {
     required this.itemBuilder,
     required this.itemWidth,
     required this.itemHeight,
-    this.trailing,
   });
 
   final String title;
@@ -79,7 +78,6 @@ class VistaRow extends StatefulWidget {
 
   /// Altezza di un elemento (immagine più testo).
   final double itemHeight;
-  final Widget? trailing;
 
   @override
   State<VistaRow> createState() => _VistaRowState();
@@ -209,7 +207,7 @@ class _VistaRowState extends State<VistaRow> {
       children: [
         Padding(
           padding: EdgeInsets.only(left: g, right: g + layout.safe.right),
-          child: SectionTitle(widget.title, trailing: widget.trailing),
+          child: SectionTitle(widget.title),
         ),
         ClipRect(
           clipper: _SidesClipper(g - spacing),
@@ -378,7 +376,13 @@ class _VistaRowsPageState extends State<VistaRowsPage> {
         .getOffsetToReveal(box, alignment)
         .offset
         .clamp(p.minScrollExtent, p.maxScrollExtent);
-    final target = reveal(0);
+    // Senza una zona fissa sopra, la riga non si attacca al bordo dello
+    // schermo: resta lo spazio che la separa da quella prima.
+    final gap = widget.header == null ? VistaLayout.of(context).rowGap : 0;
+    final target = (reveal(0) - gap).clamp(
+      p.minScrollExtent,
+      p.maxScrollExtent,
+    );
     // Come nelle righe: se la pagina è rimasta indietro, recupera di scatto
     // quanto basta perché la riga a fuoco sia tutta in vista.
     final low = reveal(1);
@@ -425,7 +429,43 @@ class _VistaRowsPageState extends State<VistaRowsPage> {
       child: FocusTraversalGroup(
         policy: VistaTraversalPolicy(),
         child: widget.header == null
-            ? ClipRect(clipper: const _TopClipper(), child: rows)
+            ? Stack(
+                fit: StackFit.passthrough,
+                children: [
+                  ClipRect(clipper: const _TopClipper(), child: rows),
+                  // Pagine che arrivano sotto la barra di stato (telefono).
+                  if (MediaQuery.paddingOf(context).top case final top
+                      when top > 0)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      top: 0,
+                      height: top * 1.5,
+                      child: IgnorePointer(
+                        // In cima alla pagina l'immagine resta intera.
+                        child: ListenableBuilder(
+                          listenable: _scroll,
+                          builder: (context, child) => Opacity(
+                            opacity: _scroll.hasClients
+                                ? (_scroll.offset / top).clamp(0, 1)
+                                : 0,
+                            child: child,
+                          ),
+                          child: const DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: VistaScrims.statusColors,
+                                stops: VistaScrims.statusStops,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              )
             : Stack(
                 children: [
                   Positioned.fill(

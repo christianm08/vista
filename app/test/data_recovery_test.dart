@@ -77,7 +77,10 @@ void main() {
       ),
     );
     expect(lib!.catalog.live.channels.single.name, 'Due');
-    expect(_cache(a).readAsStringSync(), contains('Due'));
+    expect(
+      utf8.decode(gzip.decode(_cache(a).readAsBytesSync())),
+      contains('Due'),
+    );
   });
 
   test('guida: ad app aperta si riscarica solo se è vecchia', () async {

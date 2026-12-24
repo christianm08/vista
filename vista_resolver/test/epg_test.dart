@@ -74,10 +74,11 @@ void main() {
       expect(rai.first.description, 'Quiz & giochi');
       expect(rai.first.category, 'Intrattenimento');
       expect(rai.last.subtitle, 'Edizione delle 20');
-      expect(data.programmes['Canale.5.it']!.single.title, 'Striscia la notizia');
+      final canale5 = data.programmes['Canale.5.it']!.single;
+      expect(canale5.title, 'Striscia la notizia');
+      expect(canale5.stop, DateTime.utc(2026, 11, 10, 21));
       expect(data.programmes, isNot(contains('Sky.Uno.it'))); // senza titolo
       expect(data.names['Canale.5.it'], ['Canale 5']);
-      expect(data.lastStop, DateTime.utc(2026, 11, 10, 21));
     });
   }
 

@@ -110,6 +110,30 @@ class VodIndex {
     return i == null ? null : series[i];
   }
 
+  /// Altri titoli della stessa categoria: quelli che la lista mette dopo
+  /// (poi si riparte dall'inizio), così ogni scheda ne propone di diversi.
+  List<Movie> moviesNear(Movie m, {int max = 20}) =>
+      _near(movies, moviesAt(m.id).firstOrNull ?? 0, m, (x) => x.group, max);
+  List<Series> seriesNear(Series s, {int max = 20}) =>
+      _near(series, seriesAt(s.id).firstOrNull ?? 0, s, (x) => x.group, max);
+
+  static List<T> _near<T>(
+    List<T> all,
+    int at,
+    T of,
+    String Function(T) group,
+    int max,
+  ) {
+    final g = group(of);
+    final out = <T>[];
+    if (g.isEmpty) return out;
+    for (var k = 1; k < all.length && out.length < max; k++) {
+      final x = all[(at + k) % all.length];
+      if (group(x) == g) out.add(x);
+    }
+    return out;
+  }
+
   Movie? movieByTmdb(int id) {
     final i = _movieTmdb.last(id, (i) => movies[i].tmdbId == id);
     return i == null ? null : movies[i];

@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../theme.dart';
@@ -57,7 +57,7 @@ class FullScreenButton extends StatelessWidget {
                 ? 'Esci dallo schermo intero (F11 o Esc)'
                 : 'Schermo intero (F11)',
             onPressed: WindowMode.toggle,
-            icon: on ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded,
+            icon: on ? VistaIcons.fullscreenExit : VistaIcons.fullscreen,
           ),
         ),
       ),

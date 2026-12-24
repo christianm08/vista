@@ -7,6 +7,8 @@ import 'package:media_kit_video/media_kit_video.dart';
 
 import '../data/user_store.dart';
 import '../theme.dart';
+import 'hls.dart';
+import 'stream_picker.dart';
 import 'tv_player.dart';
 
 /// VideoController di Vista: uscita video standard di media_kit (`vo=gpu`).
@@ -30,8 +32,17 @@ const smallBuffer = 8 << 20;
 const _memoryCache = {'cache-on-disk': 'no'};
 const _liveCache = {..._memoryCache, 'demuxer-max-back-bytes': '1048576'};
 
-Player mpvPlayer(PlayerConfiguration configuration, {required bool live}) {
-  final p = Player(configuration: configuration);
+/// [small]: per un riquadro (Multiview, anteprima) basta una qualità più bassa.
+Player mpvPlayer(
+  PlayerConfiguration configuration, {
+  required bool live,
+  bool small = false,
+}) {
+  final p = MpvPlayer(
+    configuration: configuration,
+    live: live,
+    maxHeight: screenMaxHeight(smaller: small),
+  );
   _set(p, live ? _liveCache : _memoryCache);
   return p;
 }
@@ -147,10 +158,6 @@ const _fastProps = {
 Future<void> _fastRendering(Player player) => _set(player, _fastProps);
 
 /// Lingue preferite di audio e sottotitoli: da chiamare prima di aprire.
-// Future<void> preferLanguages(Player player, UserStore user) => _set(player, {
-//   'alang': user.audioLanguage.codes,
-//   'slang': user.subtitleLanguage.codes,
-// });
 Future<void> preferLanguages(Player player, UserStore user) async {
   if (player.platform case final TvPlayer p) {
     p.setLanguages(
@@ -167,8 +174,6 @@ Future<void> preferLanguages(Player player, UserStore user) async {
 
 /// Permette i salti dentro quello che è già scaricato anche se il server non
 /// li accetta: da chiamare prima di aprire.
-// Future<void> seekInCache(Player player) =>
-//     _set(player, const {'force-seekable': 'yes'});
 Future<void> seekInCache(Player player) async {
   if (player.platform case final TvPlayer p) {
     p.seekInCache = true;
@@ -180,8 +185,6 @@ Future<void> seekInCache(Player player) async {
 /// Nel flusso aperto si può saltare a [to]. Se il server non lo permette, mpv
 /// ci riesce lo stesso ma solo dentro quello che ha già scaricato.
 Future<bool> canSeek(Player player, Duration to) async {
-  // final p = player.platform;
-  // if (p is! NativePlayer) return true;
   var p = player.platform;
   if (p is TvPlayer) {
     if (p.isNative) return p.seekable();

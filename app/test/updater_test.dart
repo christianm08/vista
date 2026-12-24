@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -52,6 +52,7 @@ void main() {
     'assets': [
       for (final n in [
         'Vista-99.0.0-android.apk',
+        'Vista-99.0.0-windows-x64-setup.exe',
         'Vista-99.0.0-windows-x64.zip',
         ...others,
       ])
@@ -65,10 +66,16 @@ void main() {
   };
 
   test('sceglie il file del dispositivo', () {
-    final f = Updater.pick(release(), '-android.apk');
-    expect(f.version, '99.0.0');
-    expect(f.url.path, endsWith('/Vista-99.0.0-android.apk'));
-    expect(f.sha256, good);
+    for (final s in [
+      '-android.apk',
+      '-windows-x64.zip',
+      '-windows-x64-setup.exe',
+    ]) {
+      final f = Updater.pick(release(), s);
+      expect(f.version, '99.0.0');
+      expect(f.url.path, endsWith('/Vista-99.0.0$s'));
+      expect(f.sha256, good);
+    }
   });
 
   test('preferisce il file della propria architettura, se c\'è', () {
@@ -103,7 +110,7 @@ void main() {
         () => Updater.download(
           UpdateFile(
             '99.0.0',
-            Uri.parse('https://x'),
+            Uri.parse('https://x/v.zip'),
             size ?? body.length,
             hash,
           ),
@@ -233,6 +240,34 @@ void main() {
       }
       fail('scambio non finito: ${app.listSync()}');
     }
+
+    // Un finto installer: gli argomenti sono quelli di [Updater.startSetup].
+    Future<File> setup(String commands) =>
+        File('${tmp.path}\\v.cmd').writeAsString('@echo off\r\n$commands');
+
+    test('Vista si chiude solo quando l\'installer è pronto', () async {
+      final exe = await setup(
+        'set "dir=%~3"\r\n'
+        'set "ready=%~4"\r\n'
+        'chcp 65001 > nul\r\n'
+        'echo "%dir:~5%" > "%ready:~8%"\r\n',
+      );
+      await Updater.startSetup(exe, app);
+      expect(
+        (await File('${exe.path}.pronto').readAsString()).trim(),
+        '"${app.path}"',
+      );
+    });
+
+    test('se l\'installer si ferma, Vista resta aperta', () async {
+      final exe = await setup('exit /b 1');
+      // Rimasto da un tentativo precedente.
+      await File('${exe.path}.pronto').writeAsString('');
+      await expectLater(
+        Updater.startSetup(exe, app),
+        _fails('non ha permesso'),
+      );
+    });
 
     test('sostituisce solo i file di Vista', () async {
       await stage();

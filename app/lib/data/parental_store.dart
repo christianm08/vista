@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
@@ -300,7 +300,7 @@ Future<bool> askPin(
         return AlertDialog(
           title: Row(
             children: [
-              const Icon(Icons.lock_outline_rounded),
+              const Icon(VistaIcons.lock),
               const SizedBox(width: VistaSpace.s12),
               Expanded(child: Text(title)),
             ],

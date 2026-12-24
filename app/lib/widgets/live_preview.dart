@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:vista_resolver/vista_resolver.dart';
@@ -102,10 +102,10 @@ class _LivePreviewState extends State<LivePreview> {
 
   void _ensurePlayer() {
     if (_player != null) return;
-    // final p = Player();
     final p = mpvPlayer(
       const PlayerConfiguration(bufferSize: smallBuffer),
       live: true,
+      small: true,
     );
     _player = p;
     _video = vistaVideoController(p);

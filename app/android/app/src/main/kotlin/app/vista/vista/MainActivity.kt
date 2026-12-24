@@ -66,10 +66,6 @@ class MainActivity : FlutterActivity() {
             when (call.method) {
                 // Dice a Flutter se gira su una TV: interfaccia da telecomando.
                 "isTv" -> {
-                    // val ui = getSystemService(Context.UI_MODE_SERVICE) as UiModeManager
-                    // val tv = ui.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION ||
-                    //     packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
-                    // result.success(tv)
                     result.success(isTv())
                 }
                 "hardware" -> {

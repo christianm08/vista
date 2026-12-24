@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
 import '../app_scope.dart';
@@ -9,6 +9,8 @@ import '../widgets/list_titles.dart';
 import '../widgets/tv_text_field.dart';
 import '../widgets/vista_controls.dart';
 import '../widgets/vista_focus.dart';
+import '../widgets/vista_list.dart';
+import '../widgets/vista_page.dart';
 import 'channel_admin_common.dart';
 import 'channel_edit_screen.dart';
 import 'shell.dart' show EmptyState, showToast;
@@ -29,7 +31,7 @@ class ChannelSettingsScreen extends StatefulWidget {
   State<ChannelSettingsScreen> createState() => _ChannelSettingsScreenState();
 }
 
-/// Spazio attorno agli elenchi: l'anello del fuoco sta fuori dalla voce.
+/// Spazio per l'anello del fuoco, che sta fuori dai chip delle categorie.
 const _ring = VistaFocus.ringGap + VistaFocus.ringWidth;
 
 class _ChannelSettingsScreenState extends State<ChannelSettingsScreen> {
@@ -282,6 +284,7 @@ class _ChannelSettingsScreenState extends State<ChannelSettingsScreen> {
         body: FocusTraversalGroup(
           policy: VistaTraversalPolicy(),
           child: SafeArea(
+            bottom: false,
             child: ValueListenableBuilder(
               valueListenable: _store.library,
               builder: (context, _, _) {
@@ -297,11 +300,7 @@ class _ChannelSettingsScreenState extends State<ChannelSettingsScreen> {
                   _category = _allChannels;
                 }
                 final inCategory = _inCategory(all);
-                final q = _search.text.trim();
-                final shown = [
-                  for (final c in inCategory)
-                    if (channelMatches(c, q)) c,
-                ];
+                final shown = filterChannels(inCategory, _search.text);
                 final categories = [
                   (_allChannels, all.length),
                   if (hiddenCount > 0) (_hiddenChannels, hiddenCount),
@@ -309,23 +308,22 @@ class _ChannelSettingsScreenState extends State<ChannelSettingsScreen> {
                 ];
                 final edited =
                     _store.prefs.overrides.length + _store.prefs.merges.length;
-                final header = adminTitle(
-                  context,
+                final header = VistaPageHeader(
                   'Canali',
-                  '${all.length} canali in ${groups.length} categorie'
+                  subtitle:
+                      '${plural(all.length, 'canale', 'canali')} in '
+                      '${plural(groups.length, 'categoria', 'categorie')}'
                       '${hiddenCount > 0 ? ' · $hiddenCount nascosti' : ''}'
                       '${edited > 0 ? ' · $edited modifiche' : ''}.',
                 );
-                final search = TvTextField(
+                final search = TvTextField.search(
                   controller: _search,
                   hint: 'Cerca un canale',
-                  prefixIcon: const Icon(Icons.search_rounded),
                 );
                 final channels = _channelPane(inCategory, shown, [
                   for (final (g, _) in groups) g,
                 ]);
-                final pad = adminPagePadding(context)
-                    .copyWith(bottom: VistaSpace.s16);
+                final pad = VistaLayout.of(context).page().copyWith(bottom: 0);
                 if (!wide) {
                   return Padding(
                     padding: pad,
@@ -340,7 +338,10 @@ class _ChannelSettingsScreenState extends State<ChannelSettingsScreen> {
                           height: VistaSize.minTouch + 2 * _ring,
                           child: ListView.separated(
                             scrollDirection: Axis.horizontal,
-                            padding: const EdgeInsets.all(_ring),
+                            clipBehavior: Clip.none,
+                            padding: const EdgeInsets.symmetric(
+                              vertical: _ring,
+                            ),
                             itemCount: categories.length,
                             separatorBuilder: (_, _) =>
                                 const SizedBox(width: VistaSpace.s8),
@@ -374,10 +375,12 @@ class _ChannelSettingsScreenState extends State<ChannelSettingsScreen> {
                                   const SizedBox(height: VistaSpace.s12),
                                   Expanded(
                                     child: ListView.separated(
-                                      padding: const EdgeInsets.all(_ring),
+                                      padding: _listPad(context),
                                       itemCount: categories.length,
                                       separatorBuilder: (_, _) =>
-                                          const SizedBox(height: VistaSpace.s8),
+                                          const SizedBox(
+                                            height: VistaSize.groupGap,
+                                          ),
                                       itemBuilder: (_, i) => _categoryChip(
                                         categories[i],
                                         autofocus: i == 0,
@@ -403,6 +406,10 @@ class _ChannelSettingsScreenState extends State<ChannelSettingsScreen> {
     );
   }
 
+  /// Gli elenchi arrivano fino in fondo allo schermo.
+  EdgeInsets _listPad(BuildContext context) =>
+      EdgeInsets.only(bottom: VistaLayout.of(context).page().bottom);
+
   Widget _categoryChip(
     (String, int) category, {
     bool compact = false,
@@ -414,12 +421,18 @@ class _ChannelSettingsScreenState extends State<ChannelSettingsScreen> {
     return VistaCenterOnFocus(
       child: VistaFocusable(
         autofocus: autofocus,
-        kind: VistaFocusKind.flat,
-        radius: compact ? VistaRadius.full : VistaRadius.card,
+        kind: compact ? VistaFocusKind.flat : VistaFocusKind.item,
+        radius: !compact
+            ? VistaRadius.item
+            : selected
+            ? VistaRadius.full
+            : VistaRadius.chip,
         fill: selected
-            ? VistaColors.accent
-            : (compact ? VistaColors.surface : VistaColors.transparent),
-        activeFill: selected ? VistaColors.accent : VistaColors.surfaceHigh,
+            ? VistaColors.selected
+            : (compact ? VistaColors.surfaceHigh : VistaColors.transparent),
+        activeFill: selected
+            ? VistaColors.selected
+            : VistaColors.surfaceSelected,
         onTap: () => _pickCategory(id),
         child: Padding(
           padding: EdgeInsets.symmetric(
@@ -432,9 +445,9 @@ class _ChannelSettingsScreenState extends State<ChannelSettingsScreen> {
               if (id == _hiddenChannels ||
                   _store.prefs.hiddenGroups.contains(id)) ...[
                 Icon(
-                  Icons.visibility_off_outlined,
+                  VistaIcons.visibilityOff,
                   size: VistaSize.iconSmall,
-                  color: selected ? VistaColors.onAccent : null,
+                  color: selected ? VistaColors.onSelected : null,
                 ),
                 const SizedBox(width: VistaSpace.s8),
               ],
@@ -442,7 +455,7 @@ class _ChannelSettingsScreenState extends State<ChannelSettingsScreen> {
                 Text(
                   _label(id),
                   style: t.labelLarge?.copyWith(
-                    color: selected ? VistaColors.onAccent : null,
+                    color: selected ? VistaColors.onSelected : null,
                   ),
                 )
               else
@@ -452,7 +465,7 @@ class _ChannelSettingsScreenState extends State<ChannelSettingsScreen> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: t.labelLarge?.copyWith(
-                      color: selected ? VistaColors.onAccent : null,
+                      color: selected ? VistaColors.onSelected : null,
                     ),
                   ),
                 ),
@@ -461,7 +474,7 @@ class _ChannelSettingsScreenState extends State<ChannelSettingsScreen> {
                 '$count',
                 style: t.labelMedium?.copyWith(
                   color: selected
-                      ? VistaColors.onAccent
+                      ? VistaColors.onSelected
                       : VistaColors.textSecondary,
                 ),
               ),
@@ -519,9 +532,7 @@ class _ChannelSettingsScreenState extends State<ChannelSettingsScreen> {
             ),
           VistaButton.tonal(
             focusNode: _selectAllFocus,
-            icon: allSelected
-                ? Icons.deselect_rounded
-                : Icons.select_all_rounded,
+            icon: allSelected ? VistaIcons.deselect : VistaIcons.selectAll,
             label: allSelected ? 'Deseleziona tutti' : 'Seleziona tutti',
             onPressed: shown.isEmpty
                 ? null
@@ -535,7 +546,7 @@ class _ChannelSettingsScreenState extends State<ChannelSettingsScreen> {
           ),
           if (canHide)
             VistaButton.primary(
-              icon: Icons.visibility_off_outlined,
+              icon: VistaIcons.visibilityOff,
               label: 'Nascondi',
               onPressed: _busy
                   ? null
@@ -548,7 +559,7 @@ class _ChannelSettingsScreenState extends State<ChannelSettingsScreen> {
             ),
           if (canShow)
             VistaButton.tonal(
-              icon: Icons.visibility_outlined,
+              icon: VistaIcons.visibility,
               label: 'Mostra',
               onPressed: _busy
                   ? null
@@ -561,7 +572,7 @@ class _ChannelSettingsScreenState extends State<ChannelSettingsScreen> {
             ),
           if (_selected.isNotEmpty)
             VistaButton.tonal(
-              icon: Icons.drive_file_move_outline,
+              icon: VistaIcons.driveFileMove,
               label: 'Sposta in…',
               onPressed: _busy ? null : () => _moveSelected(groupOrder),
             ),
@@ -571,91 +582,99 @@ class _ChannelSettingsScreenState extends State<ChannelSettingsScreen> {
     } else {
       final parental = AppScope.of(context).parental;
       final locked = parental.lockedGroups.contains(_category);
-      bar = Wrap(
-        spacing: VistaSpace.s12,
-        runSpacing: VistaSpace.s12,
-        crossAxisAlignment: WrapCrossAlignment.center,
+      final title = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+          Text(_label(_category), style: t.titleLarge),
+          Text(
+            [
+              inCategory.length == 1
+                  ? '1 canale'
+                  : '${inCategory.length} canali',
+              if (groupHidden) 'categoria nascosta',
+              if (Device.isTv && inCategory.isNotEmpty)
+                "Menu su un canale: scegline più d'uno",
+              if (hiddenHere > 0 && _category != _hiddenChannels)
+                '$hiddenHere nascosti',
+            ].join(' · '),
+            style: t.bodySmall?.copyWith(color: VistaColors.textSecondary),
+          ),
+        ],
+      );
+      final actions = [
+        if (realGroup)
+          VistaButton.tonal(
+            icon: groupHidden
+                ? VistaIcons.visibility
+                : VistaIcons.visibilityOff,
+            label: groupHidden
+                ? 'Mostra la categoria'
+                : 'Nascondi la categoria',
+            onPressed: _busy
+                ? null
+                : () => _setGroupHidden(_category, !groupHidden),
+          ),
+        if (realGroup && parental.enabled)
+          VistaButton.tonal(
+            icon: locked ? VistaIcons.lockOpen : VistaIcons.lock,
+            label: locked ? 'Togli il PIN' : 'Proteggi col PIN',
+            onPressed: () => _toggleGroupLock(_category),
+          ),
+        if (realGroup)
+          VistaButton.tonal(
+            icon: VistaIcons.edit,
+            label: 'Rinomina',
+            onPressed: _busy ? null : _renameGroup,
+          ),
+        if (realGroup && groupIndex > 0)
+          VistaIconButton(
+            icon: VistaIcons.arrowUpward,
+            tooltip: 'Sposta la categoria più su',
+            onPressed: _busy ? null : () => _moveGroup(groupOrder, -1),
+          ),
+        if (realGroup && groupIndex >= 0 && groupIndex < groupOrder.length - 1)
+          VistaIconButton(
+            icon: VistaIcons.arrowDownward,
+            tooltip: 'Sposta la categoria più giù',
+            onPressed: _busy ? null : () => _moveGroup(groupOrder, 1),
+          ),
+        if ((realGroup || _category == _hiddenChannels) && hiddenHere > 0)
+          VistaButton.tonal(
+            icon: VistaIcons.visibility,
+            label: _category == _hiddenChannels
+                ? 'Mostra tutti'
+                : 'Mostra i nascosti',
+            onPressed: _busy
+                ? null
+                : () => _setHidden(
+                    inCategory.where((c) => c.hidden).map((c) => c.key),
+                    false,
+                  ),
+          ),
+      ];
+      bar = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              Text(_label(_category), style: t.titleLarge),
-              Text(
-                [
-                  inCategory.length == 1
-                      ? '1 canale'
-                      : '${inCategory.length} canali',
-                  if (groupHidden) 'categoria nascosta',
-                  if (Device.isTv && inCategory.isNotEmpty)
-                    "Menu su un canale: scegline più d'uno",
-                  if (hiddenHere > 0 && _category != _hiddenChannels)
-                    '$hiddenHere nascosti',
-                ].join(' · '),
-                style: t.bodySmall?.copyWith(color: VistaColors.textSecondary),
-              ),
+              Expanded(child: title),
+              if (inCategory.isNotEmpty)
+                VistaButton.tonal(
+                  focusNode: _selectFocus,
+                  icon: VistaIcons.checklist,
+                  label: 'Seleziona',
+                  onPressed: () => _startSelecting(),
+                ),
             ],
           ),
-          if (inCategory.isNotEmpty)
-            VistaButton.tonal(
-              focusNode: _selectFocus,
-              icon: Icons.checklist_rounded,
-              label: 'Seleziona',
-              onPressed: () => _startSelecting(),
+          if (actions.isNotEmpty) ...[
+            const SizedBox(height: VistaSpace.s12),
+            Wrap(
+              spacing: VistaSpace.s12,
+              runSpacing: VistaSpace.s12,
+              children: actions,
             ),
-          if (realGroup)
-            VistaButton.tonal(
-              icon: groupHidden
-                  ? Icons.visibility_outlined
-                  : Icons.visibility_off_outlined,
-              label: groupHidden
-                  ? 'Mostra la categoria'
-                  : 'Nascondi la categoria',
-              onPressed: _busy
-                  ? null
-                  : () => _setGroupHidden(_category, !groupHidden),
-            ),
-          if (realGroup && parental.enabled)
-            VistaButton.tonal(
-              icon: locked
-                  ? Icons.lock_open_rounded
-                  : Icons.lock_outline_rounded,
-              label: locked ? 'Togli il PIN' : 'Proteggi col PIN',
-              onPressed: () => _toggleGroupLock(_category),
-            ),
-          if (realGroup)
-            VistaButton.tonal(
-              icon: Icons.edit_outlined,
-              label: 'Rinomina',
-              onPressed: _busy ? null : _renameGroup,
-            ),
-          if (realGroup && groupIndex > 0)
-            VistaIconButton(
-              icon: Icons.arrow_upward_rounded,
-              tooltip: 'Sposta la categoria più su',
-              onPressed: _busy ? null : () => _moveGroup(groupOrder, -1),
-            ),
-          if (realGroup &&
-              groupIndex >= 0 &&
-              groupIndex < groupOrder.length - 1)
-            VistaIconButton(
-              icon: Icons.arrow_downward_rounded,
-              tooltip: 'Sposta la categoria più giù',
-              onPressed: _busy ? null : () => _moveGroup(groupOrder, 1),
-            ),
-          if ((realGroup || _category == _hiddenChannels) && hiddenHere > 0)
-            VistaButton.tonal(
-              icon: Icons.visibility_outlined,
-              label: _category == _hiddenChannels
-                  ? 'Mostra tutti'
-                  : 'Mostra i nascosti',
-              onPressed: _busy
-                  ? null
-                  : () => _setHidden(
-                      inCategory.where((c) => c.hidden).map((c) => c.key),
-                      false,
-                    ),
-            ),
+          ],
         ],
       );
     }
@@ -669,8 +688,8 @@ class _ChannelSettingsScreenState extends State<ChannelSettingsScreen> {
           child: shown.isEmpty
               ? EmptyState(
                   icon: _search.text.trim().isEmpty
-                      ? Icons.live_tv_rounded
-                      : Icons.search_off_rounded,
+                      ? VistaIcons.liveTv
+                      : VistaIcons.searchOff,
                   title: _search.text.trim().isEmpty
                       ? 'Nessun canale in questa categoria'
                       : 'Nessun canale trovato',
@@ -680,22 +699,26 @@ class _ChannelSettingsScreenState extends State<ChannelSettingsScreen> {
                 )
               : ListView.separated(
                   controller: _channelScroll,
-                  padding: const EdgeInsets.all(_ring),
+                  padding: _listPad(context),
                   itemCount: shown.length,
                   separatorBuilder: (_, _) =>
-                      const SizedBox(height: VistaSpace.s8),
+                      const SizedBox(height: VistaSize.groupGap),
                   itemBuilder: (_, i) {
                     final c = shown[i];
-                    return ChannelRow(
-                      channel: c,
-                      mergedCount: _store.prefs.mergedInto(c.key).length,
-                      checked: _selecting ? _selected.contains(c.key) : null,
-                      onTap: () => _selecting ? _toggle(c) : _openChannel(c),
-                      // Menu: entra nella selezione; già dentro, porta
-                      // alle azioni senza risalire tutto l'elenco.
-                      onLongPress: () => _selecting
-                          ? _selectAllFocus.requestFocus()
-                          : _startSelecting(c),
+                    return VistaListSegment(
+                      first: i == 0,
+                      last: i == shown.length - 1,
+                      child: ChannelRow(
+                        channel: c,
+                        mergedCount: _store.prefs.mergedInto(c.key).length,
+                        checked: _selecting ? _selected.contains(c.key) : null,
+                        onTap: () => _selecting ? _toggle(c) : _openChannel(c),
+                        // Menu: entra nella selezione; già dentro, porta
+                        // alle azioni senza risalire tutto l'elenco.
+                        onLongPress: () => _selecting
+                            ? _selectAllFocus.requestFocus()
+                            : _startSelecting(c),
+                      ),
                     );
                   },
                 ),

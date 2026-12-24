@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../theme.dart';
 import 'vista_controls.dart';
@@ -12,7 +12,7 @@ class PlayerBackButton extends StatelessWidget {
     child: Padding(
       padding: const EdgeInsets.all(VistaSpace.s12),
       child: VistaIconButton(
-        icon: Icons.arrow_back_rounded,
+        icon: VistaIcons.arrowBack,
         tooltip: 'Indietro',
         focusNode: focusNode,
         onPressed: () => Navigator.of(context).maybePop(),
@@ -21,35 +21,47 @@ class PlayerBackButton extends StatelessWidget {
   );
 }
 
-class PlayerMessage extends StatelessWidget {
-  const PlayerMessage(this.text, {super.key, required this.onRetry});
-  final String text;
-  final VoidCallback onRetry;
+/// Pannello dei comandi in basso, sopra il video (dirette e film). In
+/// orizzontale i margini li mette il contenuto: una fila di pulsanti può così
+/// scorrere fino ai bordi.
+class PlayerPanel extends StatelessWidget {
+  const PlayerPanel({super.key, required this.child});
+  final Widget child;
 
   @override
-  Widget build(BuildContext context) => Center(
-    child: VistaPanel(
-      radius: VistaRadius.panel,
-      padding: const EdgeInsets.all(VistaSpace.s24),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: VistaSize.playerMessage),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              text,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium,
+  Widget build(BuildContext context) => SafeArea(
+    child: Padding(
+      padding: EdgeInsets.all(
+        VistaLayout.of(context).compact ? VistaSpace.s16 : VistaSpace.s48,
+      ),
+      child: Align(
+        alignment: Alignment.bottomCenter,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(VistaRadius.panel),
+          child: ColoredBox(
+            color: VistaScrims.onVideo,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: VistaSpace.s16),
+              child: child,
             ),
-            const SizedBox(height: VistaSpace.s16),
-            VistaButton.tonal(
-              label: 'Riprova',
-              icon: Icons.refresh_rounded,
-              onPressed: onRetry,
-            ),
-          ],
+          ),
         ),
       ),
     ),
+  );
+}
+
+/// Il video sta arrivando. Con la barra in basso aperta ([raised]) si sposta
+/// nello spazio che resta sopra.
+class PlayerLoading extends StatelessWidget {
+  const PlayerLoading({super.key, required this.raised});
+  final bool raised;
+
+  @override
+  Widget build(BuildContext context) => AnimatedAlign(
+    alignment: raised ? const Alignment(0, -0.5) : Alignment.center,
+    duration: VistaMotion.fade(context, VistaMotion.overlayFade),
+    curve: VistaMotion.overlayCurve,
+    child: const VistaSpinner(contained: true),
   );
 }

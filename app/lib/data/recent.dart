@@ -1,10 +1,8 @@
-import 'dart:collection';
-
 class Recent<K, V> {
   Recent(this.limit);
 
   final int limit;
-  final _items = LinkedHashMap<K, V>();
+  final _items = <K, V>{};
 
   int get length => _items.length;
 

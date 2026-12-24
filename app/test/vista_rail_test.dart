@@ -1,5 +1,5 @@
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vista/theme.dart';
 import 'package:vista/widgets/vista_nav.dart';
@@ -11,7 +11,8 @@ void main() {
   testWidgets('il mouse apre la barra solo sopra la striscia chiusa', (
     tester,
   ) async {
-    final opened = <bool>[];
+    final revealed = ValueNotifier<double>(0);
+    addTearDown(revealed.dispose);
     var cardTaps = 0;
     await tester.pumpWidget(
       MaterialApp(
@@ -36,12 +37,12 @@ void main() {
                 width: VistaSize.railExpanded,
                 child: VistaRail(
                   items: const [
-                    VistaNavItem('Home', Icons.home_rounded),
-                    VistaNavItem('Live', Icons.live_tv_rounded),
+                    VistaNavItem('Home', VistaIcons.home),
+                    VistaNavItem('Live', VistaIcons.liveTv),
                   ],
                   selected: 0,
                   onSelect: (_) {},
-                  onOpenChanged: opened.add,
+                  revealed: revealed,
                 ),
               ),
             ],
@@ -60,7 +61,7 @@ void main() {
       const Offset(VistaSize.railExpanded - VistaSpace.s48, 224),
     );
     await tester.pumpAndSettle();
-    expect(opened, isEmpty);
+    expect(revealed.value, 0);
     await tester.tapAt(
       const Offset(VistaSize.railExpanded - VistaSpace.s48, 224),
     );
@@ -69,11 +70,11 @@ void main() {
     // Sulla striscia delle icone: si apre.
     await mouse.moveTo(Offset(layout.railWidth / 2, 224));
     await tester.pumpAndSettle();
-    expect(opened, [true]);
+    expect(revealed.value, 1);
 
     // Fuori dalla barra aperta: si richiude.
     await mouse.moveTo(const Offset(600, 224));
     await tester.pumpAndSettle();
-    expect(opened, [true, false]);
+    expect(revealed.value, 0);
   });
 }

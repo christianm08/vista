@@ -5,7 +5,8 @@
 // docs/vista-design-brief.md). I timer di logica (orologio, aggiornamento
 // delle liste, promemoria) non sono token: restano nel loro codice.
 
-import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Colori. Fondo quasi nero, un solo accento, testo sempre ≥ 4,5:1.
 abstract final class VistaColors {
@@ -18,8 +19,16 @@ abstract final class VistaColors {
   /// Chip e celle "in onda", pulsanti tonali senza artwork.
   static const surfaceHigh = Color(0xFF1F221F);
 
-  /// Voce di navigazione attiva, cella della guida a fuoco.
+  /// Voce o cella a fuoco.
   static const surfaceSelected = Color(0xFF2A2F27);
+
+  /// Scelta attuale: voce di navigazione, di menu, di elenco. È il
+  /// "secondary container" di Material 3, ricavato dall'accento: distingue
+  /// ciò che è scelto da ciò che è solo a fuoco.
+  static const selected = Color(0xFF374223);
+
+  /// Testo e icone sopra [selected] (8:1).
+  static const onSelected = Color(0xFFE7F4C2);
 
   /// Separatori sottili, traccia delle barre su superficie.
   static const outline = Color(0xFF2E322D);
@@ -78,10 +87,22 @@ abstract final class VistaScrims {
   ];
   static const horizontalStops = [0.0, imageStart, 0.4, 0.75];
 
+  /// Quanto si vede lo sfondo sfocato dietro una locandina intera.
+  static const ambient = 0.6;
+
   /// Dove comincia l'immagine del backdrop (frazione della sua larghezza).
   /// Prima c'è solo il fondo: sotto un velo quasi opaco, su Windows, il
   /// motore di disegno lasciava passare una riga di 1 px dell'immagine.
   static const imageStart = 0.3;
+
+  /// Sotto la barra di stato del telefono: le locandine che ci scorrono
+  /// dietro non coprono l'ora e le icone.
+  static const statusColors = [
+    Color(0xF20C0D0C),
+    Color(0xE60C0D0C),
+    Color(0x000C0D0C),
+  ];
+  static const statusStops = [0.0, 0.7, 1.0];
 
   /// Dal basso: pieno sul bordo inferiore, trasparente in alto.
   static const bottomColors = [VistaColors.background, Color(0x000C0D0C)];
@@ -108,7 +129,7 @@ abstract final class VistaScrims {
   ];
   static const detailFadeStops = [0.0, 0.06, 0.2, 0.36, 0.55];
 
-  /// Player: velo sotto la barra del programma, dal basso. Il testo sta
+  /// Multiview: velo sotto il nome del canale, dal basso. Il testo sta
   /// nella parte coperta almeno al 90% (funzionale: il video è sotto).
   static const playerBottomColors = [
     Color(0xF20C0D0C),
@@ -121,9 +142,9 @@ abstract final class VistaScrims {
   /// finestra, su superficie alta, si stacca (funzionale, non decorativo).
   static const dialogBarrier = Color(0xD90C0D0C);
 
-  /// Pannelli e pulsanti sopra il video (player dei film): il video resta
-  /// intuibile sotto, il testo leggibile.
-  static const onVideo = Color(0xB30C0D0C);
+  /// Pannelli e pulsanti sopra il video: il video resta intuibile sotto e il
+  /// testo secondario ha contrasto 4,5:1 anche su un'immagine bianca.
+  static const onVideo = Color(0xCC0C0D0C);
 }
 
 /// Spaziature. Nessun altro valore.
@@ -138,16 +159,24 @@ abstract final class VistaSpace {
   static const s64 = 64.0;
 }
 
-/// Raggi.
+/// Raggi: la scala delle forme di Material 3 Expressive. Un riquadro dentro
+/// un altro ha il raggio di quello fuori meno il margine (28 − 16 = 12).
 abstract final class VistaRadius {
+  /// Angoli interni delle voci di un gruppo (elenchi, menu).
+  static const inner = 4.0;
+
   /// Chip, celle della guida, etichette, riquadro del logo del canale.
   static const chip = 8.0;
 
-  /// Card, poster, anteprima del canale.
-  static const card = 12.0;
+  /// Voci dentro una finestra o un pannello; pulsante mentre lo si preme.
+  static const item = 12.0;
+
+  /// Card, poster, anteprima del canale, angoli esterni di un gruppo,
+  /// pulsante acceso.
+  static const card = 16.0;
 
   /// Pannelli, dialoghi, fogli.
-  static const panel = 20.0;
+  static const panel = 28.0;
 
   /// Pulsanti, indicatori, barre: forma a pillola.
   static const full = 999.0;
@@ -174,12 +203,9 @@ abstract final class VistaSize {
   /// sbordano: il testo cresce fino qui.
   static const textScaleMax = 1.3;
 
-  /// Indicatore di caricamento: a tutta pagina e dentro un pulsante o un
-  /// riquadro.
-  static const spinner = 32.0;
-  static const spinnerSmall = 18.0;
-  static const spinnerStroke = 3.0;
-  static const spinnerStrokeSmall = 2.0;
+  /// Indicatore di caricamento: a tutta pagina e dentro un riquadro.
+  static const spinner = 48.0;
+  static const spinnerSmall = 24.0;
 
   /// Tela della TV: l'app si disegna larga così e si scala sullo schermo.
   static const tvCanvasWidth = 1280.0;
@@ -195,15 +221,23 @@ abstract final class VistaSize {
   static const poster = 148.0;
   static const posterLarge = 168.0;
 
-  /// Barra di avanzamento.
+  /// Barra di avanzamento: spessore.
   static const progress = 4.0;
 
-  /// Zona toccabile della barra di avanzamento del player.
-  static const seekTouch = 24.0;
+  /// Barra del player: zona toccabile, cursore verticale e il suo distacco,
+  /// onda della parte vista (ampiezza e lunghezza).
+  static const seekTouch = 48.0;
+  static const seekHandle = Size(4, 28);
+  static const seekGap = 6.0;
+  static const seekWave = Size(40, 3);
 
   /// Icone.
   static const icon = 24.0;
   static const iconSmall = 20.0;
+  static const iconLarge = 32.0;
+
+  /// Tratto delle icone, vicino al peso delle etichette.
+  static const iconWeight = 500.0;
 
   /// Bersaglio minimo al tocco.
   static const minTouch = 48.0;
@@ -211,6 +245,13 @@ abstract final class VistaSize {
   /// Pulsanti.
   static const button = 56.0;
   static const buttonCompact = 48.0;
+
+  /// Riproduci/Pausa nel player.
+  static const playButton = 72.0;
+  static const playButtonCompact = 56.0;
+
+  /// Spazio fra le voci di un gruppo.
+  static const groupGap = 2.0;
 
   /// Chip.
   static const chip = 36.0;
@@ -222,8 +263,7 @@ abstract final class VistaSize {
   static const railExpanded = 248.0;
 
   /// Barra in basso del telefono e indicatore della voce attiva.
-  static const navBar = 80.0;
-  static const navIndicator = Size(64, 32);
+  static const navBar = 64.0;
 
   /// Guida: altezza della riga e colonna dei canali.
   static const guideRow = 48.0;
@@ -265,11 +305,14 @@ abstract final class VistaSize {
   /// Casella di un logo da scegliere nella modifica del canale.
   static const logoChoice = 96.0;
   static const playerOptions = 400.0;
-  static const playerMessage = 420.0;
   static const playerTypedName = 260.0;
 
   /// Zona fissa dell'anteprima in Home (wide) e riquadro in evidenza (telefono).
   static const homePreview = 300.0;
+
+  /// Altezza della locandina intera quando manca l'immagine orizzontale.
+  static const previewPoster = 264.0;
+  static const detailPoster = 336.0;
   static const phoneHero = 430.0;
 
   /// Colonna di testo dell'anteprima: sta dove il velo del backdrop è pieno.
@@ -296,12 +339,17 @@ abstract final class VistaSize {
   /// Larghezza a cui si riduce l'artwork per ricavarne la tinta.
   static const tintSample = 64;
 
+  /// Lato (px) a cui si legge la locandina per lo sfondo sfocato.
+  static const ambientSample = 12;
+
   /// Foto rotonda del cast (larghezza della card): wide e telefono.
   static const castPhoto = 112.0;
   static const castPhotoCompact = 88.0;
 
-  /// Stati vuoto ed errore: icona e larghezza massima del testo.
+  /// Stati vuoto ed errore: icona, forma che la contiene e larghezza massima
+  /// del testo.
   static const stateIcon = 48.0;
+  static const stateShape = 104.0;
   static const stateText = 480.0;
 
   /// Film e Serie TV: colonna delle categorie (TV e PC).
@@ -317,8 +365,7 @@ abstract final class VistaSize {
   static const providerTile = 124.0;
   static const providerTileCompact = 104.0;
   static const providerLogo = 56.0;
-  static const filterField = 260.0;
-  static const filterFieldCompact = 150.0;
+  static const filterField = 300.0;
 
   /// Impostazioni: larghezza massima dell'elenco.
   static const settingsList = 820.0;
@@ -338,8 +385,14 @@ abstract final class VistaFocus {
   static const ringWidth = 3.0;
   static const ringGap = 3.0;
 
-  /// Distacco per celle, chip e voci, dove i vicini sono a 4–8 px.
+  /// Campo di testo a fuoco sul telefono.
+  static const fieldLine = 2.0;
+
+  /// Distacco per celle e chip, dove i vicini sono a 4–8 px.
   static const ringGapTight = 2.0;
+
+  /// Voci di un gruppo, a 2 px l'una dall'altra: l'anello sta dentro.
+  static const ringInside = -ringWidth;
 
   static const shadow = BoxShadow(
     color: VistaColors.focusShadow,
@@ -349,13 +402,26 @@ abstract final class VistaFocus {
 }
 
 /// Motion: molle, durate, curve.
+///
+/// Le molle sono quelle di Material 3 Expressive: "spatial" per ciò che cambia
+/// posto, misura o forma (può superare di poco l'arrivo), mai per colori e
+/// opacità.
 abstract final class VistaMotion {
-  /// Fuoco: si assesta in circa 190 ms, rimbalzo dello 0,6%.
-  static final focusSpring = SpringDescription.withDampingRatio(
-    mass: 1,
-    stiffness: 600,
-    ratio: 0.85,
+  /// Fuoco, pressione, cambio di forma dei componenti.
+  static const focusSpring = Springs.expressiveFastSpatial;
+
+  /// Pannelli staccati dal bordo che entrano ed escono.
+  static final panelEnter = VistaSpringCurve(
+    Springs.expressiveDefaultSpatial,
+    panel,
   );
+  static const panel = Duration(milliseconds: 450);
+
+  /// Quanto resta premuta una voce scelta col telecomando.
+  static const pressHold = Duration(milliseconds: 120);
+
+  /// Un'onda della barra del player.
+  static const wave = Duration(seconds: 1);
 
   /// Comparsa dell'anello (solo opacità).
   static const focusRingFade = Duration(milliseconds: 150);
@@ -421,6 +487,19 @@ abstract final class VistaMotion {
   /// [d] normalmente, una dissolvenza breve con le animazioni ridotte.
   static Duration fade(BuildContext context, Duration d) =>
       reduced(context) ? reducedFade : d;
+}
+
+/// Una molla come curva, per le animazioni a durata fissa ([AnimatedSlide]…).
+class VistaSpringCurve extends Curve {
+  VistaSpringCurve(SpringDescription spring, Duration duration)
+    : _seconds = duration.inMicroseconds / Duration.microsecondsPerSecond,
+      _simulation = SpringSimulation(spring, 0, 1, 0);
+
+  final double _seconds;
+  final SpringSimulation _simulation;
+
+  @override
+  double transformInternal(double t) => _simulation.x(t * _seconds);
 }
 
 /// Uno stile di testo, come numeri: font, corpo, interlinea in punti.

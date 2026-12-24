@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../data/recordings.dart';
@@ -78,6 +78,9 @@ class _UpdateDialogState extends State<UpdateDialog> {
     );
     return KeyEventResult.handled;
   }
+
+  /// I MB del file, o la parte [done] già scaricata.
+  int _mb(double done) => (_update!.size * done / (1024 * 1024)).round();
 
   /// Un errore si mostra nella finestra, con la pagina come alternativa.
   Future<void> _try(_Step step, Future<_Step?> Function() action) async {
@@ -169,8 +172,16 @@ class _UpdateDialogState extends State<UpdateDialog> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: switch (_step) {
-                _Step.looking || _Step.installing => const [
-                  Center(child: CircularProgressIndicator()),
+                _Step.looking => const [Center(child: VistaSpinner())],
+                _Step.installing => [
+                  const Center(child: VistaSpinner()),
+                  if (Platform.isWindows) ...[
+                    const SizedBox(height: VistaSpace.s16),
+                    Text(
+                      'Vista sta per chiudersi. Si riapre da sola, aggiornata.',
+                      style: secondary,
+                    ),
+                  ],
                 ],
                 _Step.ready => [
                   if (update!.news.isNotEmpty) ...[
@@ -188,7 +199,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
                     const SizedBox(height: VistaSpace.s16),
                   ],
                   Text(
-                    'Si scaricano ${(update.size / (1024 * 1024)).round()} MB, '
+                    'Si scaricano ${_mb(1)} MB, '
                     'poi ${Platform.isWindows ? 'Vista si chiude e si riapre '
                               'aggiornata' : 'Android chiede di confermare'}. '
                     'Liste, preferiti e PIN restano.',
@@ -198,7 +209,10 @@ class _UpdateDialogState extends State<UpdateDialog> {
                 _Step.downloading => [
                   LinearProgressIndicator(value: _percent / 100),
                   const SizedBox(height: VistaSpace.s8),
-                  Text('Scaricato il $_percent%', style: secondary),
+                  Text(
+                    '${_mb(_percent / 100)} di ${_mb(1)} MB',
+                    style: secondary,
+                  ),
                 ],
                 _Step.downloaded => [
                   const Text(

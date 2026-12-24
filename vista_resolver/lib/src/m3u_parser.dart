@@ -2,8 +2,6 @@ import 'catchup.dart';
 import 'models.dart';
 
 final _headerEpg = RegExp(r'(?:x-tvg-url|url-tvg)="([^"]*)"', caseSensitive: false);
-// final _attr = RegExp(r'([\w-]+)="([^"]*)"');
-// final _newline = RegExp(r'\r?\n');
 
 /// Legge una lista M3U/M3U8 estesa.
 ///
@@ -19,9 +17,6 @@ M3uPlaylist parseM3u(String text) {
   final entries = <M3uEntry>[];
   _Pending? cur;
 
-  // for (final raw in text.split(_newline)) {
-  //   final line = raw.replaceAll('﻿', '').trim();
-  //   if (line.isEmpty) continue;
   for (var i = 0; i <= text.length;) {
     var end = text.indexOf('\n', i);
     if (end < 0) end = text.length;
@@ -94,14 +89,6 @@ M3uPlaylist parseM3u(String text) {
 
 /// Gli attributi `nome="valore"` di una riga e dove finisce l'ultimo.
 (Map<String, String>, int) _attributes(String line) {
-//   final attrs = <String, String>{};
-//   var end = 0;
-//   for (final m in _attr.allMatches(line)) {
-//     attrs[m.group(1)!.toLowerCase()] = m.group(2)!;
-//     end = m.end;
-//   }
-//   return (attrs, end);
-// }
   final attrs = <String, String>{};
   var end = 0;
   var i = 0;

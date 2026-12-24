@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../theme.dart';
 import 'vista_focus.dart';
@@ -21,6 +21,81 @@ class VistaListHeader extends StatelessWidget {
           ?.copyWith(color: VistaColors.textSecondary),
     ),
   );
+}
+
+/// Gruppo di voci (l'elenco a segmenti di Material 3 Expressive): 2 px fra una
+/// e l'altra, angoli grandi solo agli estremi. Un gruppo dentro un altro ne
+/// continua la forma: serve a chi costruisce più voci in un solo figlio.
+class VistaListGroup extends StatelessWidget {
+  const VistaListGroup({super.key, this.title, required this.children});
+
+  final String? title;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final outer = VistaListSegment.maybeOf(context);
+    final last = children.length - 1;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (title case final t?) VistaListHeader(t),
+        for (final (i, child) in children.indexed)
+          Padding(
+            padding: EdgeInsets.only(top: i == 0 ? 0 : VistaSize.groupGap),
+            child: VistaListSegment(
+              first: i == 0 && (outer?.first ?? true),
+              last: i == last && (outer?.last ?? true),
+              child: child,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Il posto di una voce nel suo gruppo; da solo per gli elenchi a richiesta.
+class VistaListSegment extends InheritedWidget {
+  const VistaListSegment({
+    super.key,
+    required this.first,
+    required this.last,
+    required super.child,
+  });
+
+  final bool first;
+  final bool last;
+
+  static VistaListSegment? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<VistaListSegment>();
+
+  /// Angoli della voce: [outer] agli estremi del gruppo (e fuori da un
+  /// gruppo), quasi vivi all'interno.
+  static BorderRadius cornersOf(
+    BuildContext context, {
+    double outer = VistaRadius.card,
+  }) {
+    final s = maybeOf(context);
+    return corners(
+      first: s?.first ?? true,
+      last: s?.last ?? true,
+      outer: outer,
+    );
+  }
+
+  /// Gli stessi angoli, per chi costruisce la voce sul posto.
+  static BorderRadius corners({
+    required bool first,
+    required bool last,
+    double outer = VistaRadius.card,
+  }) {
+    Radius r(bool edge) => Radius.circular(edge ? outer : VistaRadius.inner);
+    return BorderRadius.vertical(top: r(first), bottom: r(last));
+  }
+
+  @override
+  bool updateShouldNotify(VistaListSegment old) =>
+      old.first != first || old.last != last;
 }
 
 class VistaListTile extends StatelessWidget {
@@ -48,57 +123,52 @@ class VistaListTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: VistaSpace.s4),
-      child: VistaCenterOnFocus(
-        child: VistaFocusable(
-          autofocus: autofocus,
-          kind: VistaFocusKind.flat,
-          radius: VistaRadius.card,
-          fill: VistaColors.transparent,
-          activeFill: VistaColors.surfaceHigh,
-          onTap: onTap ?? () {},
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: VistaSpace.s16,
-              vertical: VistaSpace.s12,
-            ),
-            child: Row(
-              children: [
-                Icon(icon, color: iconColor ?? VistaColors.textSecondary),
-                const SizedBox(width: VistaSpace.s16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
+    return VistaCenterOnFocus(
+      child: VistaFocusable(
+        autofocus: autofocus,
+        kind: VistaFocusKind.item,
+        corners: VistaListSegment.cornersOf(context),
+        activeRadius: VistaRadius.card,
+        fill: VistaColors.surface,
+        activeFill: VistaColors.surfaceHigh,
+        onTap: onTap ?? () {},
+        child: Padding(
+          padding: const EdgeInsets.all(VistaSpace.s16),
+          child: Row(
+            children: [
+              Icon(icon, color: iconColor ?? VistaColors.textSecondary),
+              const SizedBox(width: VistaSpace.s16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: t.titleSmall,
+                    ),
+                    if (subtitle.isNotEmpty) ...[
+                      const SizedBox(height: VistaSpace.s4),
                       Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: t.titleSmall,
-                      ),
-                      if (subtitle.isNotEmpty) ...[
-                        const SizedBox(height: VistaSpace.s4),
-                        Text(
-                          subtitle,
-                          style: t.bodySmall?.copyWith(
-                            color: VistaColors.textSecondary,
-                          ),
+                        subtitle,
+                        style: t.bodySmall?.copyWith(
+                          color: VistaColors.textSecondary,
                         ),
-                      ],
+                      ),
                     ],
-                  ),
+                  ],
                 ),
-                if (trailing != null) ...[
-                  const SizedBox(width: VistaSpace.s16),
-                  trailing!,
-                ] else if (onTap != null && chevron)
-                  const Icon(
-                    Icons.chevron_right_rounded,
-                    color: VistaColors.textSecondary,
-                  ),
-              ],
-            ),
+              ),
+              if (trailing != null) ...[
+                const SizedBox(width: VistaSpace.s16),
+                trailing!,
+              ] else if (onTap != null && chevron)
+                const Icon(
+                  VistaIcons.chevronRight,
+                  color: VistaColors.textSecondary,
+                ),
+            ],
           ),
         ),
       ),

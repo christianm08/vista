@@ -182,7 +182,6 @@ class Channel {
   /// Un programma iniziato a quell'ora si può ancora rivedere dall'inizio.
   bool canReplay(DateTime start, DateTime now) =>
       streams.any((s) => s.canReplay(start, now));
-  Quality get bestQuality => streams.first.quality;
 
   Channel copyWith({
     String? name,
@@ -241,15 +240,12 @@ class Movie {
   const Movie({
     required this.id,
     required this.title,
-    // required this.url,
-    // this.poster = '',
     required String url,
     String poster = '',
     this.group = 'Altri',
     this.year,
     this.rating = '',
     this.plot = '',
-    // this.added,
     this.addedAt = 0,
     this.genre = '',
     this.tmdbId,
@@ -277,7 +273,6 @@ class Movie {
 
   final String id;
   final String title;
-  // final String url;
   final String _urlFolder;
   final String _url;
 
@@ -285,7 +280,6 @@ class Movie {
 
   /// ID TMDB, se il pannello lo fornisce (abbinamento esatto).
   final int? tmdbId;
-  // final String poster;
   final String _posterFolder;
   final String _poster;
 
@@ -296,28 +290,21 @@ class Movie {
   final String rating;
   final String plot;
 
-  /// Quando il titolo è stato aggiunto alla fonte (Xtream `added`).
-  // final DateTime? added;
+  /// Quando il titolo è stato aggiunto alla fonte (Xtream `added`), in
+  /// secondi dal 1970; 0 se la fonte non lo dice.
   final int addedAt;
-
-  DateTime? get added => addedAt == 0
-      ? null
-      : DateTime.fromMillisecondsSinceEpoch(addedAt * 1000, isUtc: true);
   final String genre;
 
   /// Lo stesso film con un altro ID (film di più fonti insieme).
   Movie withId(String newId) => Movie.split(
         id: newId,
         title: title,
-        // url: url,
-        // poster: poster,
         url: (_urlFolder, _url),
         poster: (_posterFolder, _poster),
         group: group,
         year: year,
         rating: rating,
         plot: plot,
-        // added: added,
         addedAt: addedAt,
         genre: genre,
         tmdbId: tmdbId,
@@ -335,9 +322,7 @@ class TitleDetails {
     this.backdrop = '',
     this.poster = '',
     this.duration,
-    this.releaseDate = '',
     this.rating = '',
-    this.trailer = '',
   });
 
   final String plot;
@@ -349,11 +334,7 @@ class TitleDetails {
   final String backdrop;
   final String poster;
   final Duration? duration;
-  final String releaseDate;
   final String rating;
-
-  /// ID YouTube del trailer, se il pannello lo fornisce.
-  final String trailer;
 
   static const empty = TitleDetails();
 }
@@ -363,12 +344,10 @@ class Episode {
   const Episode({
     required this.id,
     required this.title,
-    // required this.url,
     required String url,
     required this.season,
     required this.number,
     this.plot = '',
-    // this.image = '',
     String image = '',
     this.duration,
   })  : _url = url,
@@ -392,7 +371,6 @@ class Episode {
 
   final String id;
   final String title;
-  // final String url;
   final String _urlFolder;
   final String _url;
 
@@ -400,7 +378,6 @@ class Episode {
   final int season;
   final int number;
   final String plot;
-  // final String image;
   final String _imageFolder;
   final String _image;
 
@@ -411,12 +388,10 @@ class Episode {
   Episode withId(String newId) => Episode.split(
         id: newId,
         title: title,
-        // url: url,
         url: (_urlFolder, _url),
         season: season,
         number: number,
         plot: plot,
-        // image: image,
         image: (_imageFolder, _image),
         duration: duration,
       );
@@ -432,17 +407,14 @@ class Series {
   const Series({
     required this.id,
     required this.title,
-    // this.poster = '',
     String poster = '',
     this.group = 'Altri',
     this.year,
     this.rating = '',
     this.plot = '',
     this.episodes = const [],
-    // this.added,
     this.addedAt = 0,
     this.genre = '',
-    // this.backdrop = '',
     String backdrop = '',
     this.tmdbId,
   })  : _poster = poster,
@@ -473,7 +445,6 @@ class Series {
 
   final String id;
   final String title;
-  // final String poster;
   final String _posterFolder;
   final String _poster;
 
@@ -485,15 +456,10 @@ class Series {
   final String plot;
   final List<Episode> episodes;
 
-  /// Ultimo aggiornamento sulla fonte (Xtream `last_modified`).
-  // final DateTime? added;
+  /// Ultimo aggiornamento sulla fonte (Xtream `last_modified`), in secondi
+  /// dal 1970; 0 se la fonte non lo dice.
   final int addedAt;
-
-  DateTime? get added => addedAt == 0
-      ? null
-      : DateTime.fromMillisecondsSinceEpoch(addedAt * 1000, isUtc: true);
   final String genre;
-  // final String backdrop;
   final String _backdropFolder;
   final String _backdrop;
 
@@ -506,38 +472,17 @@ class Series {
       : Series.split(
           id: '$prefix$id',
           title: title,
-          // poster: poster,
           poster: (_posterFolder, _poster),
           group: group,
           year: year,
           rating: rating,
           plot: plot,
           episodes: [for (final e in episodes) e.withId('$prefix${e.id}')],
-          // added: added,
           addedAt: addedAt,
           genre: genre,
-          // backdrop: backdrop,
           backdrop: (_backdropFolder, _backdrop),
           tmdbId: tmdbId,
         );
-
-  Series withEpisodes(List<Episode> eps) => Series.split(
-        id: id,
-        title: title,
-        // poster: poster,
-        poster: (_posterFolder, _poster),
-        group: group,
-        year: year,
-        rating: rating,
-        plot: plot,
-        episodes: eps,
-        // added: added,
-        addedAt: addedAt,
-        genre: genre,
-        // backdrop: backdrop,
-        backdrop: (_backdropFolder, _backdrop),
-        tmdbId: tmdbId,
-      );
 }
 
 /// Tutto ciò che offre una fonte: canali risolti, film e serie.

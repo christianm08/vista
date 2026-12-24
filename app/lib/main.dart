@@ -1,6 +1,7 @@
 import 'dart:async';
+import 'dart:ui' show AppExitResponse;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:vista_resolver/vista_resolver.dart';
@@ -19,6 +20,7 @@ import 'data/updates.dart';
 import 'data/user_store.dart';
 import 'data/window_mode.dart';
 import 'player/platform_player.dart';
+import 'player/sleep_timer.dart';
 import 'screens/gallery_screen.dart';
 import 'screens/import_screen.dart';
 import 'screens/shell.dart';
@@ -31,13 +33,10 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
   PlayerPlatform.init();
-  // Più locandine decodificate in memoria: tornando indietro o scorrendo le
-  // righe non si ridecodificano (il default è 100 MB / 1000 immagini).
-  // PaintingBinding.instance.imageCache
-  //   ..maximumSizeBytes = 192 << 20
-  //   ..maximumSize = 2000;
   unawaited(ChannelLogos.init());
   await Device.init();
+  // Quante locandine tenere decodificate dipende dalla memoria: più sono,
+  // meno se ne ridecodificano scorrendo (il default è 100 MB / 1000).
   PaintingBinding.instance.imageCache
     ..maximumSizeBytes = Device.imageMemory
     ..maximumSize = 2000;
@@ -91,6 +90,39 @@ class _VistaAppState extends State<VistaApp> with WidgetsBindingObserver {
     if (warning != null) _toast(warning);
   }
 
+  /// Un minuto prima dello spegnimento: basta OK per continuare.
+  void _sleepWarning() {
+    final context = _nav.currentContext;
+    if (context == null || !PlayerPlatform.watching) return;
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Stai ancora guardando?'),
+        content: const Text('Tra un minuto il video si ferma.'),
+        actions: [
+          VistaButton.tonal(
+            label: 'Lascia spegnere',
+            onPressed: () => Navigator.pop(ctx),
+          ),
+          VistaButton.primary(
+            autofocus: true,
+            label: 'Continua a guardare',
+            onPressed: () {
+              SleepTimer.stop();
+              Navigator.pop(ctx);
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// L'ora scelta: si chiudono i player e si torna alla schermata sotto.
+  void _sleep() {
+    if (!PlayerPlatform.watching) return;
+    _nav.currentState?.popUntil((r) => r.isFirst);
+  }
+
   /// Ogni 20 s: i programmi con promemoria che stanno per iniziare.
   void _checkReminders() {
     final due = widget.user.takeDue();
@@ -102,7 +134,7 @@ class _VistaAppState extends State<VistaApp> with WidgetsBindingObserver {
         builder: (ctx) => AlertDialog(
           title: Row(
             children: [
-              const Icon(Icons.notifications_active_outlined),
+              const Icon(VistaIcons.notificationsActive),
               const SizedBox(width: VistaSpace.s12),
               Expanded(
                 child: Text(
@@ -183,6 +215,13 @@ class _VistaAppState extends State<VistaApp> with WidgetsBindingObserver {
   }
 
   Future<void> _onLoaded() async {
+    final last = widget.user.lastVersion;
+    if (last != appVersion) {
+      widget.user.setLastVersion(appVersion);
+      if (last != null && isNewer(appVersion, last)) {
+        _toast('Vista è aggiornata alla $appVersion.');
+      }
+    }
     unawaited(_refreshStale());
     unawaited(Updater.clean());
     // Subito, prima che si apra un video.
@@ -211,6 +250,8 @@ class _VistaAppState extends State<VistaApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    SleepTimer.onWarning = _sleepWarning;
+    SleepTimer.onSleep = _sleep;
     // Controllo ogni ora (per chi tiene l'app aperta a lungo, es. sulla TV).
     _reminders = Timer.periodic(const Duration(seconds: 20), (_) {
       _checkReminders();
@@ -253,6 +294,13 @@ class _VistaAppState extends State<VistaApp> with WidgetsBindingObserver {
       _relock = false;
       _epg.refreshIfStale();
     }
+  }
+
+  /// Su Windows, chiudendo la finestra: le modifiche degli ultimi secondi.
+  @override
+  Future<AppExitResponse> didRequestAppExit() async {
+    await widget.user.flush();
+    return AppExitResponse.exit;
   }
 
   @override

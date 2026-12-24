@@ -33,12 +33,20 @@ class UpdateFile {
 
 /// Aggiorna Vista da dentro l'app: scarica il file della release, ne controlla
 /// l'impronta e lo installa. Su Android conferma l'utente (e il sistema rifiuta
-/// una firma diversa); su Windows si sostituiscono i file e Vista si riapre.
+/// una firma diversa); su Windows Vista si chiude e si riapre aggiornata.
 abstract final class Updater {
   static const _timeout = Duration(seconds: 30);
   static const _device = MethodChannel('vista/device');
 
-  static bool get supported => Platform.isAndroid || Platform.isWindows;
+  static Directory get _app => File(Platform.resolvedExecutable).parent;
+
+  /// Su Windows chi ha installato Vista (accanto c'è il programma che la
+  /// disinstalla) riceve l'installer, chi usa lo zip un altro zip.
+  static String get _suffix => !Platform.isWindows
+      ? '-android.apk'
+      : File('${_app.path}\\unins000.exe').existsSync()
+      ? '-windows-x64-setup.exe'
+      : '-windows-x64.zip';
 
   static Future<String?> _ownApk() async {
     if (!Platform.isAndroid) return null;
@@ -67,7 +75,7 @@ abstract final class Updater {
     }
     final update = pick(
       jsonDecode(utf8.decode(res.bodyBytes)),
-      Platform.isWindows ? '-windows-x64.zip' : '-android.apk',
+      _suffix,
       better: await _ownApk(),
     );
     try {
@@ -85,7 +93,6 @@ abstract final class Updater {
 
   /// Il file della release che finisce per [suffix]. Senza impronta, o fuori
   /// dal repository di Vista, non si installa niente.
-  // static UpdateFile pick(Object? release, String suffix) {
   static UpdateFile pick(Object? release, String suffix, {String? better}) {
     if (release case {
       'tag_name': final String tag,
@@ -95,9 +102,6 @@ abstract final class Updater {
       if (!isNewer(version, appVersion)) {
         throw const UpdateException('Vista è già aggiornata.');
       }
-      // for (final a in assets) {
-      //   if (a
-      //       case {
       for (final (wanted, a) in [
         for (final s in [?better, suffix])
           for (final a in assets) (s, a),
@@ -109,7 +113,6 @@ abstract final class Updater {
               'size': final int size,
               'digest': final String digest,
             }
-            // when name.endsWith(suffix) &&
             when name.endsWith(wanted) &&
                 url.startsWith(releaseFiles) &&
                 RegExp(r'^sha256:[0-9a-f]{64}$').hasMatch(digest)) {
@@ -148,7 +151,7 @@ abstract final class Updater {
     var ok = false;
     try {
       final dir = await (await _folder()).create(recursive: true);
-      file = File('${dir.path}/${Platform.isWindows ? 'v.zip' : 'v.apk'}');
+      file = File('${dir.path}/v.${f.url.path.split('.').last}');
       final res = await client
           .send(http.Request('GET', f.url))
           .timeout(_timeout);
@@ -212,11 +215,15 @@ abstract final class Updater {
     required Future<void> Function() beforeExit,
   }) async {
     if (Platform.isWindows) {
-      final app = File(Platform.resolvedExecutable).parent;
-      await stageWindows(file, app);
-      await beforeExit();
-      await swapWindows(app, waitFor: pid);
-      exit(0); // Chiudersi è parte dello scambio: i file in uso si liberano.
+      if (file.path.endsWith('.exe')) {
+        await startSetup(file, _app);
+        await beforeExit();
+      } else {
+        await stageWindows(file, _app);
+        await beforeExit();
+        await swapWindows(_app, waitFor: pid);
+      }
+      exit(0); // Chiudersi è parte dell'aggiornamento: libera i file in uso.
     }
     try {
       await _device.invokeMethod<void>('installApk', {'path': file.path});
@@ -228,6 +235,39 @@ abstract final class Updater {
   }
 
   // --- Windows -------------------------------------------------------------------
+
+  static const _refused = UpdateException(
+    'Windows non ha permesso l\'aggiornamento: scarica la nuova versione '
+    'dalla pagina.',
+  );
+
+  /// Avvia l'installer (windows/installer/vista.iss), che sostituisce i file di
+  /// [app] quando Vista si è chiusa e poi la riapre. Torna solo quando è
+  /// pronto: se si ferma prima, Vista resta aperta.
+  static Future<void> startSetup(File setup, Directory app) async {
+    final ready = File('${setup.path}.pronto');
+    try {
+      if (await ready.exists()) await ready.delete();
+      final process = await Process.start(setup.path, [
+        '/SILENT',
+        '/NORESTART',
+        '/DIR=${app.path}',
+        '/PRONTO=${ready.path}',
+      ]);
+      var stopped = false;
+      unawaited(process.exitCode.then((_) => stopped = true));
+      for (var last = false; !last;) {
+        last = stopped;
+        if (await ready.exists()) return;
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      }
+    } on FileSystemException {
+      // Sotto.
+    } on ProcessException {
+      // Sotto.
+    }
+    throw _refused;
+  }
 
   static const _new = '.vista-new';
   static const _old = '.vista-old';
@@ -296,10 +336,7 @@ abstract final class Updater {
     } on ProcessException {
       // Sotto.
     }
-    throw const UpdateException(
-      'Windows non ha permesso l\'aggiornamento: scarica la nuova versione '
-      'dalla pagina.',
-    );
+    throw _refused;
   }
 
   /// Solo spostamenti dentro la stessa cartella: se uno fallisce si rimette

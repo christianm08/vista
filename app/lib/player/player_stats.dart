@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
 
 import '../data/user_store.dart';
@@ -15,7 +15,8 @@ List<PlayerOption> videoOptions(
 }) => [
   if (Device.isTv) ...[
     PlayerOption(
-      icon: Icons.bolt_rounded,
+      icon: VistaIcons.bolt,
+      on: user.nativePlayer,
       label: user.nativePlayer ? 'Player nativo (attivo)' : 'Player nativo',
       detail: user.nativePlayer
           ? 'Se un video non va, torna a quello di riserva'
@@ -26,7 +27,7 @@ List<PlayerOption> videoOptions(
       },
     ),
     PlayerOption(
-      icon: Icons.sync_rounded,
+      icon: VistaIcons.sync,
       label: user.matchFrameRate
           ? 'Adatta la frequenza dello schermo (attiva)'
           : 'Adatta la frequenza dello schermo',
@@ -38,7 +39,7 @@ List<PlayerOption> videoOptions(
     ),
   ],
   PlayerOption(
-    icon: Icons.query_stats_rounded,
+    icon: VistaIcons.queryStats,
     label: 'Informazioni sul video',
     detail: 'Fotogrammi persi, decodifica, frequenza e buffer',
     onTap: onStats,
@@ -65,7 +66,7 @@ List<(String, String)> _native(Map<String, Object?> s) {
     ('Fotogrammi al secondo', _rate(n('fps'))),
     ('Schermo', '${_rate(n('refresh'))} Hz'),
     ('Fotogrammi persi', '${n('dropped')} su ${n('dropped') + n('rendered')}'),
-    ('Buffer', '${(n('buffered') / 1000).toStringAsFixed(1)} s'),
+    ('Buffer', '${decimal(n('buffered') / 1000)} s'),
   ];
 }
 
@@ -99,19 +100,12 @@ Future<List<(String, String)>> _mpv(Player player) async {
           '(mostrati ${_rate(n(await get('estimated-vf-fps')))})',
     ),
     ('Fotogrammi persi', '${lost + late}'),
-    (
-      'Buffer',
-      '${n(await get('demuxer-cache-duration')).toStringAsFixed(1)} s',
-    ),
+    ('Buffer', '${decimal(n(await get('demuxer-cache-duration')))} s'),
   ];
 }
 
-String _rate(num v) => v <= 0
-    ? '…'
-    : v
-          .toStringAsFixed(3)
-          .replaceFirst(RegExp(r'\.?0+$'), '')
-          .replaceFirst('.', ',');
+String _rate(num v) =>
+    v <= 0 ? '…' : decimal(v, 3).replaceFirst(RegExp(r',?0+$'), '');
 
 class PlayerStats extends StatefulWidget {
   const PlayerStats({super.key, required this.player});

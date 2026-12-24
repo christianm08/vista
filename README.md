@@ -17,13 +17,19 @@
 
 ## Scaricare
 
-Ultima versione: **2.8.0**, nella pagina [Releases](https://github.com/christianm08/vista/releases). Le novità di ogni versione sono nel [changelog](CHANGELOG.md).
+Ultima versione: **3.0.0**, nella pagina [Releases](https://github.com/christianm08/vista/releases). Le novità di ogni versione sono nel [changelog](CHANGELOG.md).
 
-- **Windows**: scaricare `Vista-2.8.0-windows-x64.zip`, estrarlo in una cartella e avviare `vista.exe`.
-  L'app non è firmata: Windows SmartScreen può chiedere conferma al primo avvio.
-  Se non si apre, installare [Microsoft Visual C++](https://aka.ms/vs/17/release/vc_redist.x64.exe).
-- **Android, Android TV e Google TV**: scaricare `Vista-2.8.0-android.apk` e installarlo
-  (bisogna consentire l'installazione da origini sconosciute).
+- **Windows 10 e 11** (64 bit): scaricare e avviare `Vista-3.0.0-windows-x64-setup.exe`. Mette Vista nel menu
+  Start e, se si vuole, sul desktop; non chiede i permessi di amministratore. Non è firmato: se SmartScreen
+  mostra un avviso si prosegue con *Ulteriori informazioni › Esegui comunque*.
+  Per non installare niente c'è `Vista-3.0.0-windows-x64.zip`: si estrae in una cartella e si avvia `vista.exe`.
+- **Android, Android TV e Google TV**: scaricare `Vista-3.0.0-android.apk` e installarlo
+  (bisogna consentire l'installazione da origini sconosciute). Va bene su tutti i dispositivi; chi conosce il
+  proprio processore può scegliere quello, più leggero, che finisce per `arm64-v8a` o `armeabi-v7a`.
+
+Le versioni nuove si installano dall'app, che avvisa quando escono. Su Windows si disinstalla da *Impostazioni ›
+App*: liste, preferiti e registrazioni restano. Per togliere anche i dati, cancellare le cartelle `Vista` in
+`%APPDATA%` e `%LOCALAPPDATA%`.
 
 Le versioni pubblicate non contengono la chiave TMDB: per la sezione Scopri e la disponibilità
 sui servizi si inserisce la propria in Impostazioni › I miei servizi.
@@ -48,7 +54,8 @@ sui servizi si inserisce la propria in Impostazioni › I miei servizi.
 - **Guida a griglia** con anteprima del canale, barra di avanzamento e categorie della lista.
 - Guida da [epg.lat](https://epg.lat), da quella della fonte e da un **link XMLTV personale**; **spostamento degli orari** se la guida è in anticipo o in ritardo.
 - Player con barra del programma, elenco canali sopra il video, **numero del canale** da telecomando, **canale precedente**, nuovi tentativi automatici se lo stream cade.
-- Menu del player: flusso, qualità video, tracce audio, sottotitoli, **formato dell'immagine** (adatta, zoom, allarga, 16:9, 4:3), **Multiview** fino a 4 canali, **decodifica software** per i canali che scattano, **Picture-in-Picture** su Android e **finestra mini sempre in primo piano** su Windows, **apri con un altro player** (VLC, MX Player…).
+- Menu del player: flusso, qualità video, tracce audio, sottotitoli, **formato dell'immagine** (adatta, zoom, allarga, 16:9, 4:3), **timer di spegnimento**, **informazioni sul video**, **Multiview** fino a 4 canali, **decodifica software** per i canali che scattano, **Picture-in-Picture** su Android e **finestra mini sempre in primo piano** su Windows, **apri con un altro player** (VLC, MX Player…).
+- **Android TV**: player nativo, col video diretto allo schermo e la **frequenza dello schermo adattata** a quella del video; se un video non va, passa da solo a quello di riserva.
 - Opzione per **riaprire l'ultimo canale** all'avvio.
 - **Programmi passati** e **Ricomincia** sui canali con l'archivio del fornitore (Xtream e liste M3U con `catchup`): nella guida Sinistra va indietro nel tempo, nel player si riparte dall'inizio del programma.
 - **Promemoria**: dalla guida, sul programma che deve iniziare (tasto Menu), Vista avvisa quando parte.
@@ -58,14 +65,14 @@ sui servizi si inserisce la propria in Impostazioni › I miei servizi.
 - **Controllo genitori**: PIN su canali, film, serie, categorie e impostazioni; si richiede ogni volta che si torna nell'app.
 
 ### Impostazioni
-- **Aggiornamento da dentro l'app** quando esce una nuova versione, anche dalla TV: una finestra mostra le novità e il pulsante Aggiorna.
+- **Aggiornamento da dentro l'app** quando esce una nuova versione, anche dalla TV: una finestra mostra le novità e il pulsante Aggiorna. Su Windows Vista si chiude, si aggiorna e si riapre da sola.
 - **Backup e ripristino** in un file o, da solo ogni giorno, su **Google Drive** (preferiti, avanzamento, canali, preferenze; senza password, chiavi né indirizzi delle liste).
 - **Scadenza** dell'abbonamento Xtream, **lingua preferita** di audio e sottotitoli, avviso di nuove versioni.
 - **Svuota cache** (locandine, loghi e guide salvati).
 
 ### Film e serie
 - Cataloghi con categorie e ordinamenti, schede con trama, cast e trailer, stagioni ed episodi.
-- **Continua a guardare** e **La mia lista**.
+- **Continua a guardare**, **La mia lista** e, in ogni scheda, **Altri in…** con i titoli della stessa categoria.
 
 ### Servizi di streaming
 - Con una chiave [TMDB](https://www.themoviedb.org/) si scelgono **i propri servizi** (Netflix, Prime Video, Disney+, RaiPlay, …) e la sezione **Scopri** mostra cosa c'è su ognuno.
@@ -106,7 +113,8 @@ app/              App Flutter (Android, Android TV, Windows)
                   numero del canale, registrazione, PiP e player esterno
   lib/widgets/    Componenti (guida a griglia, schede, righe, griglie, fuoco, marchio…)
   lib/tokens.dart Design token: colori, spazi, raggi, misure, fuoco, movimento
-  tool/           Generatore delle icone
+  windows/installer/  Programma di installazione per Windows (Inno Setup)
+  tool/           Generatori delle icone e script che prepara i file da pubblicare
 vista_resolver/   Pacchetto Dart puro: M3U, Xtream, XMLTV, TMDB, unione dei canali
 brand/            Icone (quadrata, arrotondata, circolare), favicon, banner Android TV
 docs/             Ricerca e direzione di prodotto
@@ -114,8 +122,9 @@ docs/             Ricerca e direzione di prodotto
 
 ## Compilare
 
-Requisiti: **Flutter 3.47** (Dart 3.13), Android SDK con NDK; per Windows Visual Studio
+Requisiti: **Flutter 3.50** (Dart 3.14), Android SDK con NDK; per Windows Visual Studio
 Build Tools con il carico di lavoro C++ e il componente **ATL** (serve a `flutter_secure_storage`).
+Per l'installer di Windows, [Inno Setup 7](https://jrsoftware.org/isinfo.php).
 
 ```bash
 cd app
@@ -145,9 +154,18 @@ pwsh app/tool/release.ps1
 Lo script esegue analisi e test, compila Android e Windows in release e si ferma se trova un APK di debug,
 firmato con la chiave di debug o con librerie x86, file di debug o modifiche non salvate in un commit.
 
-Oltre all'APK unico prepara quelli per una sola architettura (`-android-arm64-v8a.apk` e `-android-armeabi-v7a.apk`),
-che occupano molto meno. Vanno caricati tutti nella release: l'aggiornamento dentro l'app sceglie da solo quello del
-dispositivo e, se manca, l'APK unico.
+Vanno caricati tutti nella release, perché l'aggiornamento dentro l'app sceglie da solo il file giusto:
+
+| File | A chi serve |
+|---|---|
+| `-android.apk` | Tutti i dispositivi Android, e chi aggiorna dalla 2.x |
+| `-android-arm64-v8a.apk`, `-android-armeabi-v7a.apk` | Un solo tipo di processore: occupano molto meno |
+| `-windows-x64-setup.exe` | Chi installa Vista su Windows |
+| `-windows-x64.zip` | Chi la usa da una cartella, e chi aggiorna dalla 2.x |
+
+**Installer di Windows.** È `app/windows/installer/vista.iss`. L'app lo avvia da sola per aggiornarsi
+(`app/lib/data/updater.dart`) e lui aspetta che si chiuda. Con `/DProva` si compila un'app a parte, "Vista Prova",
+per provarlo senza toccare quella installata.
 
 **Firma dell'APK.** La build di release si firma con una chiave propria, che non va mai nel repository:
 si crea un keystore con `keytool -genkeypair -keystore vista-release.jks -alias vista -keyalg RSA -keysize 4096 -validity 10000`
@@ -249,5 +267,7 @@ Non ci sono analisi, pubblicità né segnalazione degli arresti.
 - Disponibilità sui servizi di streaming: [JustWatch](https://www.justwatch.com/) (tramite TMDB).
 - Loghi dei canali: [tv-logos](https://github.com/tv-logo/tv-logos), licenza CC BY-NC-SA 4.0.
 - Guida TV: [epg.lat](https://epg.lat) e le guide XMLTV delle fonti.
-- Player: [media_kit](https://github.com/media-kit/media-kit) (libmpv).
+- Player: [media_kit](https://github.com/media-kit/media-kit) (libmpv) e, su Android TV, [Media3 ExoPlayer](https://github.com/androidx/media).
+- Icone: [Material Symbols](https://github.com/google/material-design-icons), licenza Apache 2.0.
+- Installer di Windows: [Inno Setup](https://jrsoftware.org/isinfo.php).
 - Caratteri: Bricolage Grotesque e Instrument Sans per l'interfaccia, Plus Jakarta Sans per il marchio (SIL Open Font License).

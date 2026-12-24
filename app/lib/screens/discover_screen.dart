@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
 import '../app_scope.dart';
@@ -7,6 +7,7 @@ import '../theme.dart';
 import '../widgets/tmdb_row.dart';
 import '../widgets/vista_controls.dart';
 import '../widgets/vista_grid.dart';
+import '../widgets/vista_page.dart';
 import '../widgets/vista_row.dart';
 import 'services_screen.dart';
 import 'shell.dart';
@@ -61,7 +62,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   }
 
   Widget _setup(BuildContext context) => EmptyState(
-    icon: Icons.explore_outlined,
+    icon: VistaIcons.explore,
     title: 'Tutti i tuoi servizi in un posto',
     message:
         'Scegli i servizi di streaming che hai (Netflix, Prime Video, '
@@ -157,9 +158,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     final where = serviceName != null
         ? 'su $serviceName'
         : (ids.isEmpty ? 'in Italia' : 'sui tuoi servizi');
-    final top = layout.compact
-        ? MediaQuery.paddingOf(context).top + VistaSpace.s8
-        : (layout.safe.top > VistaSpace.s32 ? layout.safe.top : VistaSpace.s32);
+    final top = layout.pageTop;
 
     final header = Padding(
       padding: EdgeInsets.fromLTRB(
@@ -180,6 +179,8 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                   mine.isEmpty
                       ? 'Scegli i tuoi servizi per vedere solo quello che '
                             'puoi guardare.'
+                      : mine.length == 1
+                      ? 'Film e serie su ${mine.first.name}.'
                       : 'Film e serie dei tuoi ${mine.length} servizi.',
                   style: t.bodyMedium?.copyWith(
                     color: VistaColors.textSecondary,
@@ -190,13 +191,13 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
           ),
           if (layout.compact)
             VistaIconButton(
-              icon: Icons.tune_rounded,
+              icon: VistaIcons.tune,
               tooltip: 'I miei servizi',
               onPressed: _openServices,
             )
           else
             VistaButton.tonal(
-              icon: Icons.tune_rounded,
+              icon: VistaIcons.tune,
               label: 'I miei servizi',
               onPressed: _openServices,
             ),
@@ -205,26 +206,24 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     );
 
     final chips = <Widget>[
-      for (final k in _Kind.values)
-        VistaChip(
-          key: ValueKey(k),
-          label: k.label,
-          autofocus: k == _Kind.all && !layout.compact,
-          selected: _kind == k,
-          onSelected: () => setState(() => _kind = k),
-        ),
+      VistaButtonGroup(
+        key: const ValueKey('kind'),
+        values: _Kind.values,
+        selected: _kind,
+        label: (k) => k.label,
+        autofocus: !layout.compact,
+        onSelected: (k) => setState(() => _kind = k),
+      ),
       // I servizi in un solo chip che apre la scelta: una fila di nove
       // chip si confondeva con i tipi.
-      if (mine.isNotEmpty) ...[
-        const SizedBox(width: VistaSpace.s16),
+      if (mine.isNotEmpty)
         VistaChip(
           key: const ValueKey('service'),
-          icon: Icons.subscriptions_rounded,
+          icon: VistaIcons.subscriptions,
           label: serviceName ?? 'Tutti i miei servizi',
           selected: _service != null,
           onSelected: () => _pickService(mine),
         ),
-      ],
     ];
 
     return VistaRowsPage(
@@ -308,7 +307,7 @@ class _ChipRow extends StatelessWidget {
           reserve,
         ),
         itemCount: chips.length,
-        separatorBuilder: (_, _) => const SizedBox(width: VistaSpace.s8),
+        separatorBuilder: (_, _) => const SizedBox(width: VistaSpace.s12),
         itemBuilder: (context, i) =>
             VistaCenterOnFocus(child: Center(child: chips[i])),
       ),
@@ -364,17 +363,10 @@ class _TmdbGridScreenState extends State<TmdbGridScreen> {
   @override
   Widget build(BuildContext context) {
     final layout = VistaLayout.of(context);
-    final t = Theme.of(context).textTheme;
-    final g = layout.gutter;
-    final safe = layout.compact ? MediaQuery.paddingOf(context) : layout.safe;
-    final top = layout.compact
-        ? safe.top + VistaSpace.s8
-        : (safe.top > VistaSpace.s32 ? safe.top : VistaSpace.s32);
-    final padding = EdgeInsets.fromLTRB(
-      g + safe.left,
-      0,
-      g + safe.right,
-      VistaSpace.s32 + safe.bottom,
+    final page = layout.page();
+    final padding = page.copyWith(
+      top: 0,
+      bottom: page.bottom + MediaQuery.paddingOf(context).bottom,
     );
     final Widget body;
     if (_items.isEmpty && _error != null) {
@@ -388,7 +380,7 @@ class _TmdbGridScreenState extends State<TmdbGridScreen> {
       body = _loading || _more
           ? VistaPosterGridSkeleton(padding: padding)
           : const EmptyState(
-              icon: Icons.movie_outlined,
+              icon: VistaIcons.movie,
               title: 'Nessun titolo',
               message: 'Per ora qui non c\'è niente da guardare.',
             );
@@ -414,30 +406,8 @@ class _TmdbGridScreenState extends State<TmdbGridScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: EdgeInsets.fromLTRB(
-              g + safe.left - VistaSpace.s8,
-              top,
-              g + safe.right,
-              0,
-            ),
-            child: Row(
-              children: [
-                VistaIconButton(
-                  icon: Icons.arrow_back_rounded,
-                  tooltip: 'Indietro',
-                  onPressed: () => Navigator.of(context).maybePop(),
-                ),
-                const SizedBox(width: VistaSpace.s16),
-                Expanded(
-                  child: Text(
-                    widget.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: t.headlineSmall,
-                  ),
-                ),
-              ],
-            ),
+            padding: page.copyWith(bottom: 0),
+            child: VistaPageHeader(widget.title),
           ),
           Expanded(child: body),
         ],

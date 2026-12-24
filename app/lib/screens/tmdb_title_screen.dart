@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
 import '../app_scope.dart';
@@ -121,15 +121,12 @@ class _TmdbTitleScreenState extends State<TmdbTitleScreen> {
     final meta = metaLine([
       if (_t.year != null) '${_t.year}',
       if (d != null && d.seasons.isNotEmpty)
-        // d.seasons.length == 1 ? '1 stagione' : '${d.seasons.length} stagioni',
         plural(d.seasons.length, 'stagione', 'stagioni'),
       if (d != null && d.genres.isNotEmpty) d.genres.take(3).join(', '),
       if (d?.runtime != null)
         isTv
             ? '${formatDuration(d!.runtime!)} a episodio'
             : formatDuration(d!.runtime!),
-      if (_t.rating > 0)
-        '★ ${_t.rating.toStringAsFixed(1).replaceAll('.', ',')} TMDB',
     ]);
     // Azione principale: la lista IPTV, altrimenti il primo dei servizi
     // dell'utente su cui è incluso, altrimenti il primo disponibile.
@@ -154,6 +151,7 @@ class _TmdbTitleScreenState extends State<TmdbTitleScreen> {
               ? _t.originalTitle
               : '',
           meta: meta,
+          rating: _t.rating > 0 ? '${decimal(_t.rating)} TMDB' : '',
           plot: _t.overview,
           notes: [
             if (d != null && d.tagline.isNotEmpty) '“${d.tagline}”',
@@ -195,7 +193,7 @@ class _TmdbTitleScreenState extends State<TmdbTitleScreen> {
           key: const ValueKey('iptv'),
           focusNode: _primaryFocus,
           autofocus: true,
-          icon: Icons.play_arrow_rounded,
+          icon: VistaIcons.playArrow,
           label: 'Guarda dalla lista IPTV',
           onPressed: iptv.onTap,
         )
@@ -204,7 +202,7 @@ class _TmdbTitleScreenState extends State<TmdbTitleScreen> {
           key: const ValueKey('service'),
           focusNode: _primaryFocus,
           autofocus: true,
-          icon: Icons.open_in_new_rounded,
+          icon: VistaIcons.openInNew,
           label:
               '${best.$2 == OfferKind.flatrate ? 'Guarda' : best.$2.label} su ${best.$1.name}',
           onPressed: () =>
@@ -214,7 +212,7 @@ class _TmdbTitleScreenState extends State<TmdbTitleScreen> {
         DetailButton(
           key: const ValueKey('trailer'),
           autofocus: iptv == null && best == null,
-          icon: Icons.smart_display_rounded,
+          icon: VistaIcons.smartDisplay,
           label: 'Trailer',
           onPressed: () =>
               openLink('https://www.youtube.com/watch?v=${d.trailerKey}'),
@@ -224,8 +222,9 @@ class _TmdbTitleScreenState extends State<TmdbTitleScreen> {
         focusNode: _listFocus,
         autofocus:
             iptv == null && best == null && (d?.trailerKey.isEmpty ?? true),
-        icon: saved ? Icons.bookmark_rounded : Icons.bookmark_add_outlined,
+        icon: saved ? VistaIcons.bookmark : VistaIcons.bookmarkAdd,
         label: saved ? 'Nella mia lista' : 'La mia lista',
+        selected: saved,
         onPressed: () => toggleSavedTitle(context, _t),
       ),
       if (d != null && d.imdbUrl.isNotEmpty)

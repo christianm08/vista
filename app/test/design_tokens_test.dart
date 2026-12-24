@@ -10,6 +10,8 @@ const _migrated = [
   'lib/widgets/vista_cards.dart',
   'lib/widgets/vista_row.dart',
   'lib/widgets/vista_controls.dart',
+  'lib/widgets/vista_page.dart',
+  'lib/player/sleep_timer.dart',
   'lib/widgets/vista_nav.dart',
   'lib/widgets/vista_preview.dart',
   'lib/screens/gallery_screen.dart',
@@ -58,6 +60,9 @@ const _migrated = [
   'lib/data/window_mode.dart',
   'lib/player/live_recording.dart',
   'lib/player/platform_player.dart',
+  // Material 3 Expressive.
+  'lib/player/side_panel.dart',
+  'lib/widgets/vista_seek_bar.dart',
 ];
 
 /// Valori scritti a mano che devono stare solo in lib/tokens.dart.

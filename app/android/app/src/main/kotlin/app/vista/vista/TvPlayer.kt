@@ -54,6 +54,7 @@ class TvPlayers(
     private var shown: TvPlayer? = null
     private var matchRate = true
     private val restoreMode = Runnable { setMode(0) }
+    private val cover = Runnable { stage?.covered = true }
 
     init {
         channel.setMethodCallHandler(this)
@@ -157,6 +158,12 @@ class TvPlayers(
         if (p === shown) stage?.surface?.keepScreenOn = on
     }
 
+    fun rendered(p: TvPlayer) {
+        if (p !== shown) return
+        main.removeCallbacks(cover)
+        stage?.covered = false
+    }
+
     fun rateKnown(p: TvPlayer, fps: Float) {
         main.post { if (p === shown && matchRate) match(fps) }
     }
@@ -174,6 +181,10 @@ class TvPlayers(
         }
         s.visible = true
         s.subtitles.setCues(emptyList())
+        // Se il flusso nuovo tarda, l'ultima immagine di quello prima non
+        // resta sotto il suo nome.
+        main.removeCallbacks(cover)
+        main.postDelayed(cover, 800)
         p.attach(s.surface)
     }
 
@@ -181,6 +192,7 @@ class TvPlayers(
         if (p !== shown) return
         p.detach()
         shown = null
+        main.removeCallbacks(cover)
         stage?.visible = false
         main.removeCallbacks(restoreMode)
         main.postDelayed(restoreMode, 3_000)
@@ -223,6 +235,7 @@ private class Stage(activity: Activity) {
     private val box = FrameLayout(activity)
     val surface = SurfaceView(activity)
     val subtitles = SubtitleView(activity)
+    private val shutter = View(activity)
     private var width = 0
     private var height = 0
 
@@ -238,7 +251,16 @@ private class Stage(activity: Activity) {
             val v = if (value) View.VISIBLE else View.GONE
             surface.visibility = v
             box.visibility = v
-            if (!value) surface.keepScreenOn = false
+            if (!value) {
+                surface.keepScreenOn = false
+                covered = false
+            }
+        }
+
+    var covered = false
+        set(value) {
+            field = value
+            shutter.visibility = if (value) View.VISIBLE else View.GONE
         }
 
     init {
@@ -246,6 +268,9 @@ private class Stage(activity: Activity) {
         box.clipChildren = false
         val fill = ViewGroup.LayoutParams.MATCH_PARENT
         box.addView(surface, FrameLayout.LayoutParams(fill, fill, CENTER))
+        shutter.setBackgroundColor(Color.BLACK)
+        shutter.visibility = View.GONE
+        box.addView(shutter, FrameLayout.LayoutParams(fill, fill))
         box.addView(subtitles, FrameLayout.LayoutParams(fill, fill))
         subtitles.setUserDefaultStyle()
         subtitles.setUserDefaultTextSize()
@@ -271,7 +296,12 @@ private class Stage(activity: Activity) {
         val ratio = when (picture) {
             "wide" -> 16f / 9f
             "classic" -> 4f / 3f
-            else -> width.toFloat() / height
+            else -> (width.toFloat() / height).let {
+                // 848×480 non è proprio 16:9: sotto l'1% si riempie lo
+                // schermo, come PlayerView, invece di lasciare due fili neri.
+                val screen = bw.toFloat() / bh
+                if (abs(it / screen - 1f) < 0.01f) screen else it
+            }
         }
         val inside = min(bw.toFloat(), bh * ratio)
         val outside = max(bw.toFloat(), bh * ratio)
@@ -558,6 +588,7 @@ class TvPlayer(
 
     override fun onRenderedFirstFrame() {
         rendered = true
+        owner.rendered(this)
         exo?.videoSize?.let { size(it) }
     }
 
@@ -592,7 +623,12 @@ class TvPlayer(
                     C.TRACK_TYPE_TEXT -> "text"
                     else -> return@flatMapIndexed emptyList()
                 }
-                (0 until group.length).filter { group.isTrackSupported(it, true) }.map { t ->
+                // Le varianti HLS di sole immagini chiave (per l'avanti veloce)
+                // non sono qualità da guardare.
+                (0 until group.length).filter {
+                    group.isTrackSupported(it, true) &&
+                        group.getTrackFormat(it).roleFlags and C.ROLE_FLAG_TRICK_PLAY == 0
+                }.map { t ->
                     val f = group.getTrackFormat(t)
                     mapOf(
                         "id" to "$g:$t",

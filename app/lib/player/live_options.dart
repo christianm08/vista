@@ -1,10 +1,11 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
 import '../data/user_store.dart';
+import '../theme.dart';
 import '../widgets/epg_guide.dart' show hhmm;
 import 'live_recording.dart';
 import 'options_panel.dart';
@@ -37,6 +38,7 @@ List<PlayerOptionSection> liveOptionSections({
   required VoidCallback onMultiview,
   required VoidCallback onToggleFavorite,
   required VoidCallback onStats,
+  required PlayerOption sleep,
 }) {
   final favorite = user.isFavorite(UserKey.channel(channel.key));
   final software = user.softwareDecode(channel.key);
@@ -44,14 +46,14 @@ List<PlayerOptionSection> liveOptionSections({
     if (onRestart != null)
       PlayerOptionSection('Programma', [
         PlayerOption(
-          icon: Icons.replay_rounded,
+          icon: VistaIcons.replay,
           label: 'Ricomincia',
           detail: 'Il programma in onda dall\'inizio',
           onTap: onRestart,
         ),
       ]),
     if (picker.streams.length > 1)
-      PlayerOptionSection('Flusso', [
+      PlayerOptionSection.choice(icon: VistaIcons.dns, 'Flusso', [
         PlayerOption(
           label: 'Automatico',
           detail: 'Il migliore per questo schermo; se si blocca passa al successivo',
@@ -74,13 +76,21 @@ List<PlayerOptionSection> liveOptionSections({
             },
           ),
       ]),
-    ...trackSections(player, tracks, track, onPicked: onClose),
+    ...trackSections(
+      player,
+      tracks,
+      track,
+      onPicked: onClose,
+      onReopen: onReopen,
+    ),
     pictureSection(user, onPicked: onClose),
     PlayerOptionSection('Altro', [
+      sleep,
       PlayerOption(
         icon: recording.active
-            ? Icons.stop_circle_outlined
-            : Icons.fiber_manual_record_outlined,
+            ? VistaIcons.stopCircle
+            : VistaIcons.fiberManualRecord,
+        on: true,
         label: recording.active ? 'Ferma la registrazione' : 'Registra',
         detail: recording.active
             ? 'In corso dalle ${hhmm(recording.since!)}'
@@ -92,7 +102,7 @@ List<PlayerOptionSection> liveOptionSections({
       ),
       if (canPip)
         PlayerOption(
-          icon: Icons.picture_in_picture_alt_rounded,
+          icon: VistaIcons.pictureInPictureAlt,
           label: PlayerPlatform.pipLabel,
           detail: 'Il canale resta visibile mentre fai altro',
           onTap: () {
@@ -102,7 +112,7 @@ List<PlayerOptionSection> liveOptionSections({
         ),
       if (PlayerPlatform.hasExternalPlayer)
         PlayerOption(
-          icon: Icons.open_in_new_rounded,
+          icon: VistaIcons.openInNew,
           label: 'Apri con un altro player',
           detail: Platform.isWindows ? 'VLC' : 'VLC, MX Player…',
           onTap: () {
@@ -111,7 +121,8 @@ List<PlayerOptionSection> liveOptionSections({
           },
         ),
       PlayerOption(
-        icon: Icons.memory_rounded,
+        icon: VistaIcons.memory,
+        on: software,
         label: software
             ? 'Decodifica software (attiva)'
             : 'Decodifica software',
@@ -137,7 +148,7 @@ List<PlayerOptionSection> liveOptionSections({
       ),
       if (previous != null)
         PlayerOption(
-          icon: Icons.undo_rounded,
+          icon: VistaIcons.undo,
           label: 'Canale precedente',
           detail: '${previous.number} · ${previous.name}',
           onTap: () {
@@ -146,13 +157,14 @@ List<PlayerOptionSection> liveOptionSections({
           },
         ),
       PlayerOption(
-        icon: Icons.grid_view_rounded,
+        icon: VistaIcons.gridView,
         label: 'Multiview',
         detail: 'Fino a 4 canali insieme',
         onTap: onMultiview,
       ),
       PlayerOption(
-        icon: favorite ? Icons.star_rounded : Icons.star_outline_rounded,
+        icon: VistaIcons.star,
+        on: favorite,
         label: favorite ? 'Togli dai preferiti' : 'Aggiungi ai preferiti',
         onTap: () {
           onToggleFavorite();

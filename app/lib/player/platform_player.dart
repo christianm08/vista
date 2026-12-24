@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 
@@ -66,6 +66,9 @@ abstract final class PlayerPlatform {
   }
 
   static int _videoScreens = 0;
+
+  /// Un player è aperto.
+  static bool get watching => _videoScreens > 0;
   static const _imagesInVideo = 24 << 20;
 
   static bool get _phone {
@@ -82,11 +85,14 @@ abstract final class PlayerPlatform {
   /// Va chiamata appena la schermata si chiude (la pagina sotto si vede già
   /// durante l'animazione) e, per sicurezza, in `dispose`.
   static VoidCallback enterVideo() {
-    // if (!_android || Device.isTv) return () {};
-    // var inside = true;
-    // if (_videoScreens++ == 0) {
-    if (!_android) return () {};
     var inside = true;
+    if (!_android) {
+      _videoScreens++;
+      return () {
+        if (inside) _videoScreens--;
+        inside = false;
+      };
+    }
     final images = PaintingBinding.instance.imageCache;
     if (_videoScreens == 0) images.maximumSizeBytes = _imagesInVideo;
     if (Device.isTv) {
@@ -261,7 +267,7 @@ class PipView extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.all(VistaSpace.s8),
             child: VistaIconButton(
-              icon: Icons.open_in_full_rounded,
+              icon: VistaIcons.openInFull,
               tooltip: 'Torna alla finestra normale (Esc)',
               fill: VistaScrims.onVideo,
               onPressed: PlayerPlatform.exitPip,

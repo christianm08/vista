@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../theme.dart';
 import 'vista_focus.dart';
@@ -38,8 +38,6 @@ class VistaRail extends StatefulWidget {
     required this.onSelect,
     this.footer,
     this.focusNodes,
-    this.open,
-    this.onOpenChanged,
     this.caption = '',
     this.revealed,
   });
@@ -58,10 +56,6 @@ class VistaRail extends StatefulWidget {
 
   /// Nodi di fuoco delle voci (stesso ordine, [footer] per ultimo).
   final List<FocusNode>? focusNodes;
-
-  /// Forza l'apertura; se null si apre da sola con fuoco o mouse.
-  final bool? open;
-  final ValueChanged<bool>? onOpenChanged;
 
   /// Quanto è aperta (da 0 a 1), per chi sposta il contenuto insieme.
   final ValueNotifier<double>? revealed;
@@ -85,18 +79,10 @@ class _VistaRailState extends State<VistaRail>
   bool _hover = false;
   bool _lastOpen = false;
 
-  bool get _open => widget.open ?? (_focus || _hover);
-
   @override
   void initState() {
     super.initState();
     _curve.addListener(() => widget.revealed?.value = _curve.value);
-  }
-
-  @override
-  void didUpdateWidget(VistaRail oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.open != widget.open) _sync();
   }
 
   void _set(VoidCallback change) {
@@ -112,10 +98,9 @@ class _VistaRailState extends State<VistaRail>
   }
 
   void _sync() {
-    final open = _open;
+    final open = _focus || _hover;
     if (open == _lastOpen) return;
     _lastOpen = open;
-    widget.onOpenChanged?.call(open);
     final reduce = MediaQuery.disableAnimationsOf(context);
     if (reduce) {
       _reveal.value = open ? 1 : 0;
@@ -243,7 +228,7 @@ class _RailItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
-    final fg = selected ? VistaColors.text : VistaColors.textSecondary;
+    final fg = selected ? VistaColors.onSelected : VistaColors.textSecondary;
     return SizedBox(
       height: VistaSize.railItemHeight,
       child: VistaFocusable(
@@ -265,7 +250,7 @@ class _RailItem extends StatelessWidget {
             children: [
               SizedBox(
                 width: VistaSize.railItemWidth,
-                child: Icon(item.icon, color: fg),
+                child: Icon(item.icon, color: fg, fill: selected ? 1 : 0),
               ),
               Expanded(
                 child: FadeTransition(
@@ -303,7 +288,7 @@ class _PillPainter extends CustomPainter {
         Rect.fromLTWH(0, 0, w, size.height),
         Radius.circular(size.height / 2),
       ),
-      Paint()..color = VistaColors.surfaceSelected,
+      Paint()..color = VistaColors.selected,
     );
   }
 
@@ -334,7 +319,11 @@ class VistaNavBar extends StatelessWidget {
       onDestinationSelected: onSelect,
       destinations: [
         for (final i in items)
-          NavigationDestination(icon: Icon(i.icon), label: i.label),
+          NavigationDestination(
+            icon: Icon(i.icon),
+            selectedIcon: Icon(i.icon, fill: selected == null ? 0 : 1),
+            label: i.label,
+          ),
       ],
     );
     if (selected != null) return bar;
@@ -343,9 +332,7 @@ class VistaNavBar extends StatelessWidget {
     return NavigationBarTheme(
       data: theme.copyWith(
         indicatorColor: VistaColors.transparent,
-        iconTheme: const WidgetStatePropertyAll(
-          IconThemeData(size: VistaSize.icon, color: VistaColors.textSecondary),
-        ),
+        iconTheme: WidgetStatePropertyAll(theme.iconTheme?.resolve(const {})),
         labelTextStyle: WidgetStatePropertyAll(
           t.labelSmall?.copyWith(color: VistaColors.textSecondary),
         ),

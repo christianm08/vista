@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
+import '../theme.dart' show decimal;
 import 'source_store.dart' show writeAtomic;
 import 'stream_recorder.dart';
 
@@ -105,7 +106,7 @@ enum RecordQuality {
     final gb = gbPerHour * d.inMinutes / 60;
     return gb < 1
         ? 'circa ${(gb * 1024).round()} MB'
-        : 'circa ${gb.toStringAsFixed(1)} GB';
+        : 'circa ${decimal(gb)} GB';
   }
 }
 

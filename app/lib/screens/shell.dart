@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import 'dart:math' show max;
+
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
@@ -18,29 +20,18 @@ import 'settings_screen.dart';
 
 /// Le sezioni dell'app, uguali su ogni dispositivo.
 enum Destination {
-  search('Cerca', Icons.search_rounded),
-  home('Home', Icons.home_rounded),
-  discover('Scopri', Icons.explore_rounded),
-  live('TV in diretta', Icons.live_tv_rounded),
-  movies('Film', Icons.movie_rounded),
-  series('Serie TV', Icons.video_library_rounded),
-  settings('Impostazioni', Icons.settings_rounded);
+  search('Cerca', VistaIcons.search),
+  home('Home', VistaIcons.home),
+  discover('Scopri', VistaIcons.explore),
+  live('TV in diretta', VistaIcons.liveTv),
+  movies('Film', VistaIcons.movie),
+  series('Serie TV', VistaIcons.videoLibrary),
+  settings('Impostazioni', VistaIcons.settings);
 
   const Destination(this.label, this.icon);
   final String label;
   final IconData icon;
-
-  /// Etichetta corta per la barra del telefono.
-  String get short => switch (this) {
-    Destination.live => 'TV',
-    Destination.series => 'Serie',
-    _ => label,
-  };
 }
-
-/// "Indietro" gestito da una schermata (es. chiudere un pannello). Restituisce
-/// `true` se l'ha consumato.
-typedef BackHandler = bool Function();
 
 /// Comandi della shell per le schermate figlie.
 class ShellController {
@@ -49,17 +40,8 @@ class ShellController {
 
   void go(Destination d) => _state._go(d);
 
-  /// Porta il focus sulla barra di navigazione (TV, PC).
-  void focusNav() => _state._focusNav();
-
-  void addBackHandler(BackHandler h) => _state._backHandlers.add(h);
-  void removeBackHandler(BackHandler h) => _state._backHandlers.remove(h);
-
   static ShellController of(BuildContext context) =>
       context.getInheritedWidgetOfExactType<_ShellScope>()!.controller;
-
-  static ShellController? maybeOf(BuildContext context) =>
-      context.getInheritedWidgetOfExactType<_ShellScope>()?.controller;
 }
 
 class _ShellScope extends InheritedWidget {
@@ -81,7 +63,6 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   late final _controller = ShellController._(this);
-  final _backHandlers = <BackHandler>[];
   final _navScope = FocusScopeNode(debugLabel: 'barra di navigazione');
   final _contentScope = FocusScopeNode(debugLabel: 'contenuto');
 
@@ -196,6 +177,7 @@ class _AppShellState extends State<AppShell> {
     });
   }
 
+  /// Porta il fuoco sulla barra di navigazione (TV, PC).
   void _focusNav() => _navNodes[_current]?.requestFocus();
 
   /// Dalla barra al contenuto: torna sull'ultimo elemento che aveva il
@@ -234,9 +216,6 @@ class _AppShellState extends State<AppShell> {
   }
 
   void _handleBack({bool allowExit = true}) {
-    for (final h in _backHandlers.reversed.toList()) {
-      if (h()) return;
-    }
     final compact = VistaLayout.of(context).compact;
     if (!compact && !_navScope.hasFocus) {
       _focusNav();
@@ -439,7 +418,9 @@ class EmptyState extends StatelessWidget {
     this.action,
     this.onAction,
     this.autofocus = false,
-  }) : error = false;
+  }) : error = false,
+       focusNode = null,
+       others = const [];
 
   /// Qualcosa non ha funzionato: cosa è successo e "Riprova".
   const EmptyState.error({
@@ -448,7 +429,9 @@ class EmptyState extends StatelessWidget {
     this.message = '',
     this.onAction,
     this.autofocus = false,
-  }) : icon = Icons.error_outline_rounded,
+    this.focusNode,
+    this.others = const [],
+  }) : icon = VistaIcons.error,
        action = 'Riprova',
        error = true;
 
@@ -460,25 +443,42 @@ class EmptyState extends StatelessWidget {
   final String? action;
   final VoidCallback? onAction;
   final bool autofocus;
+  final FocusNode? focusNode;
+
+  /// Altre strade, dopo "Riprova".
+  final List<Widget> others;
   final bool error;
 
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     return Center(
-      child: Padding(
+      // Scorre se lo spazio è poco (telefono ruotato, testo grande).
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(VistaSpace.s32),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: VistaSize.stateText),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                icon,
-                size: VistaSize.stateIcon,
-                color: error ? VistaColors.error : VistaColors.textSecondary,
+              Container(
+                width: VistaSize.stateShape,
+                height: VistaSize.stateShape,
+                decoration: ShapeDecoration(
+                  color: VistaColors.surfaceHigh,
+                  shape: MaterialShapeBorder(
+                    shape: error
+                        ? MaterialShapes.softBurst
+                        : MaterialShapes.cookie9Sided,
+                  ),
+                ),
+                child: Icon(
+                  icon,
+                  size: VistaSize.stateIcon,
+                  color: error ? VistaColors.error : VistaColors.textBody,
+                ),
               ),
-              const SizedBox(height: VistaSpace.s16),
+              const SizedBox(height: VistaSpace.s24),
               Text(title, textAlign: TextAlign.center, style: t.titleLarge),
               if (message.isNotEmpty) ...[
                 const SizedBox(height: VistaSpace.s8),
@@ -492,11 +492,20 @@ class EmptyState extends StatelessWidget {
               ],
               if (action != null && onAction != null) ...[
                 const SizedBox(height: VistaSpace.s24),
-                VistaButton.tonal(
-                  label: action!,
-                  icon: error ? Icons.refresh_rounded : null,
-                  autofocus: autofocus,
-                  onPressed: onAction,
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: VistaSpace.s12,
+                  runSpacing: VistaSpace.s12,
+                  children: [
+                    VistaButton.tonal(
+                      label: action!,
+                      icon: error ? VistaIcons.refresh : null,
+                      autofocus: autofocus,
+                      focusNode: focusNode,
+                      onPressed: onAction,
+                    ),
+                    ...others,
+                  ],
                 ),
               ],
             ],
@@ -520,14 +529,7 @@ class VistaLoading extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const SizedBox(
-            width: VistaSize.spinner,
-            height: VistaSize.spinner,
-            child: CircularProgressIndicator(
-              strokeWidth: VistaSize.spinnerStroke,
-              color: VistaColors.accent,
-            ),
-          ),
+          const VistaSpinner(),
           if (label.isNotEmpty) ...[
             const SizedBox(height: VistaSpace.s16),
             Text(
@@ -545,13 +547,19 @@ class VistaLoading extends StatelessWidget {
 void showToast(BuildContext context, String text, {Duration? duration}) {
   final messenger = ScaffoldMessenger.maybeOf(context);
   if (messenger == null) return;
+  // Stretto e al centro sugli schermi larghi; basso, per non coprire i
+  // pulsanti del player.
+  final side = max(
+    VistaSpace.s16,
+    (VistaLayout.of(context).width - VistaSize.stateText) / 2,
+  );
   messenger
     ..hideCurrentSnackBar()
     ..showSnackBar(
-      SnackBar(content: Text(text), duration: duration ?? VistaMotion.toast),
+      SnackBar(
+        content: Text(text),
+        duration: duration ?? VistaMotion.toast,
+        margin: EdgeInsets.fromLTRB(side, 0, side, VistaSpace.s12),
+      ),
     );
 }
-
-/// Per le schermate che vogliono la fonte corrente.
-VistaSource? currentSource(BuildContext context) =>
-    AppScope.of(context).library?.source;

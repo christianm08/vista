@@ -1,7 +1,7 @@
 name: vista
 description: "A new Flutter project."
 publish_to: 'none'
-version: 2.8.0+8
+version: 3.0.0+9
 
 environment:
   sdk: ^3.13.7
@@ -13,8 +13,8 @@ dependencies:
   flutter:
     sdk: flutter
   flutter_secure_storage: ^11.2.0
-  # google_fonts: ^9.0.0
   http: ^1.6.0
+  material_ui: ^1.14.0
   media_kit: ^1.2.6
   media_kit_libs_video: ^1.0.7
   media_kit_video: ^2.0.1
@@ -37,3 +37,6 @@ flutter:
     - family: Instrument Sans
       fonts:
         - asset: assets/fonts/InstrumentSans.ttf
+    - family: Material Symbols Rounded
+      fonts:
+        - asset: assets/fonts/MaterialSymbolsRounded.ttf

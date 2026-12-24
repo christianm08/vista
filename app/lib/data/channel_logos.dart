@@ -34,11 +34,6 @@ abstract final class ChannelLogos {
       if (await f.exists()) {
         // Indice di qualche migliaio di loghi: letto fuori dal thread
         // dell'interfaccia per non ritardare l'avvio.
-        // final raw = await f.readAsString();
-        // final j =
-        //     await Isolate.run(() => jsonDecode(raw)) as Map<String, dynamic>;
-        // notifier.value = TvLogos(Map<String, String>.from(j['logos'] as Map));
-        // fetchedAt = DateTime.tryParse(j['fetchedAt'] as String? ?? '');
         final (logos, at) = await _read(f.path);
         notifier.value = logos;
         fetchedAt = at;
@@ -64,18 +59,6 @@ abstract final class ChannelLogos {
           )
           .timeout(const Duration(seconds: 30));
       if (res.statusCode != 200) return;
-      // final body = utf8.decode(res.bodyBytes);
-      // final index = await Isolate.run(
-      //   () => buildTvLogoIndex(pathsFromGithubTree(body)),
-      // );
-      // if (index.isEmpty) return;
-      // notifier.value = TvLogos(index);
-      // await (await _file()).writeAsString(
-      //   jsonEncode({
-      //     'fetchedAt': DateTime.now().toIso8601String(),
-      //     'logos': index,
-      //   }),
-      // );
       final logos = await _index((await _file()).path, res.bodyBytes);
       if (logos != null) notifier.value = logos;
     } catch (_) {
@@ -84,8 +67,7 @@ abstract final class ChannelLogos {
   }
 
   static Future<(TvLogos, DateTime?)> _read(String path) => Isolate.run(() {
-    final j =
-        jsonDecode(File(path).readAsStringSync()) as Map<String, dynamic>;
+    final j = jsonDecode(File(path).readAsStringSync()) as Map<String, dynamic>;
     return (
       TvLogos(Map<String, String>.from(j['logos'] as Map)),
       DateTime.tryParse(j['fetchedAt'] as String? ?? ''),
@@ -112,7 +94,6 @@ abstract final class ChannelLogos {
 
   /// Catena dei loghi: scelto dall'utente, tv-logos, `tvg-logo` della lista.
   /// Le iniziali sono l'ultima scelta, in `ChannelLogo`.
-  // static List<String> candidates(Channel c) => {
   static List<String> candidates(Channel c) {
     if (!identical(_candidatesFor, tvLogos)) {
       _candidatesFor = tvLogos;

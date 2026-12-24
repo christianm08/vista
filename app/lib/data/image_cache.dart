@@ -57,7 +57,6 @@ class CachedNetImage extends ImageProvider<CachedNetImage> {
   );
 
   Future<ui.Codec> _load(ImageDecoderCallback decode) async {
-    // final bytes = await ImageDiskCache.instance.bytes(url);
     final bytes = await ImageDiskCache.instance.bytes(url, original);
     return decode(await ui.ImmutableBuffer.fromUint8List(bytes));
   }
@@ -76,8 +75,6 @@ class ImageDiskCache {
 
   static final instance = ImageDiskCache._();
 
-  // static const _maxBytes = 300 * 1024 * 1024;
-  // static const _trimTo = 200 * 1024 * 1024;
   static const _maxBytes = 120 * 1024 * 1024;
   static const _trimTo = 80 * 1024 * 1024;
   static const _checkEvery = 24 * 1024 * 1024;
@@ -87,6 +84,10 @@ class ImageDiskCache {
 
   final _client = http.Client();
   final _inflight = <String, Future<Uint8List>>{};
+
+  /// Indirizzi che il server dice di non avere: le liste IPTV ne sono piene,
+  /// e senza ricordarli si richiedono a ogni scorrimento. Fino al riavvio.
+  final _gone = <String>{};
   Future<Directory>? _dir;
 
   Future<Directory> get _folder => _dir ??= _open();
@@ -100,13 +101,14 @@ class ImageDiskCache {
   }
 
   /// Dopo una pulizia della cartella: le richieste in corso non si
-  /// riusano.
-  void forget() => _inflight.clear();
+  /// riusano e gli indirizzi mancanti si riprovano.
+  void forget() {
+    _inflight.clear();
+    _gone.clear();
+  }
 
   /// I byte dell'immagine: dal disco se c'è, altrimenti dalla rete (e poi
   /// salvata). Più richieste della stessa immagine ne fanno una sola.
-  // Future<Uint8List> bytes(String url) =>
-  //     _inflight[url] ??= _fetch(url).whenComplete(() {
   Future<Uint8List> bytes(String url, [String? original]) =>
       _inflight[url] ??= _fetch(url, original).whenComplete(() {
         // Graffe necessarie: `remove` restituisce questo stesso Future e
@@ -114,18 +116,6 @@ class ImageDiskCache {
         _inflight.remove(url);
       });
 
-  // Future<Uint8List> _fetch(String url) async {
-  //   final d = await _folder;
-  //   final f = File('${d.path}${Platform.pathSeparator}${_name(url)}');
-  //   try {
-  //     if (await f.exists()) {
-  //       final b = await f.readAsBytes();
-  //       if (b.isNotEmpty) return b;
-  //     }
-  //   } on FileSystemException {
-  //     // File illeggibile: si riscarica.
-  //   }
-  //   final uri = Uri.parse(url);
   Future<Uint8List> _fetch(String url, String? original) async {
     final d = await _folder;
     File at(String u) => File('${d.path}${Platform.pathSeparator}${_name(u)}');
@@ -156,9 +146,13 @@ class ImageDiskCache {
 
   Future<Uint8List> _download(String url, File f) async {
     final uri = Uri.parse(url);
+    if (_gone.contains(url)) {
+      throw NetworkImageLoadException(statusCode: 404, uri: uri);
+    }
     // Intestazioni predefinite di Dart: alcuni server di loghi (es.
     // Wikimedia) rifiutano agenti sconosciuti.
     final res = await _client.get(uri).timeout(const Duration(seconds: 20));
+    if (res.statusCode == 404 || res.statusCode == 410) _gone.add(url);
     if (res.statusCode != 200 || res.bodyBytes.isEmpty) {
       throw NetworkImageLoadException(statusCode: res.statusCode, uri: uri);
     }

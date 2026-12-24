@@ -100,11 +100,24 @@ void main() {
     for (final x in c.live.channels)
       '${x.name}|${x.group}|${x.streams.first.url}|${x.sourceNames}',
     for (final m in c.movies)
-      '${m.id}|${m.title}|${m.url}|${m.poster}|${m.added}|${m.tmdbId}',
+      '${m.id}|${m.title}|${m.url}|${m.poster}|${m.addedAt}|${m.tmdbId}',
     for (final s in c.series)
-      '${s.title}|${s.poster}|${s.backdrop}|${s.added}|'
+      '${s.title}|${s.poster}|${s.backdrop}|${s.addedAt}|'
           '${s.episodes.map((e) => '${e.withId('z').url}|${e.image}')}',
   ].join('\n');
+
+  test('altri titoli: stessa categoria, da quello dopo in poi, mai lui', () {
+    Movie m(int i, String group) =>
+        Movie(id: '$i', title: 'Film $i', url: 'u$i', group: group);
+    final all = [
+      for (var i = 0; i < 6; i++) m(i, i.isEven ? 'Azione' : 'Altro'),
+      m(6, ''),
+    ];
+    final vod = VodIndex(all, const []);
+    expect([for (final x in vod.moviesNear(all[2])) x.id], ['4', '0']);
+    expect([for (final x in vod.moviesNear(all[2], max: 1)) x.id], ['4']);
+    expect(vod.moviesNear(all[6]), isEmpty, reason: 'senza categoria');
+  });
 
   test('istantanea: stesso catalogo, senza la password', () {
     const prefixes = [

@@ -1,11 +1,14 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
+import '../player/options_panel.dart';
 import '../theme.dart';
 import '../widgets/vista_cards.dart';
 import '../widgets/vista_controls.dart';
 import '../widgets/vista_focus.dart';
+import '../widgets/vista_list.dart';
 import '../widgets/vista_nav.dart';
 import '../widgets/vista_row.dart';
+import '../widgets/vista_seek_bar.dart';
 import 'shell.dart' show EmptyState, VistaLoading, showToast;
 
 /// Galleria dei componenti: per provarli da soli, con dati finti e senza
@@ -20,14 +23,14 @@ class GalleryScreen extends StatefulWidget {
 }
 
 const _nav = [
-  VistaNavItem('Cerca', Icons.search_rounded),
-  VistaNavItem('Home', Icons.home_rounded),
-  VistaNavItem('Scopri', Icons.explore_rounded),
-  VistaNavItem('TV in diretta', Icons.live_tv_rounded),
-  VistaNavItem('Film', Icons.movie_rounded),
-  VistaNavItem('Serie TV', Icons.video_library_rounded),
+  VistaNavItem('Cerca', VistaIcons.search),
+  VistaNavItem('Home', VistaIcons.home),
+  VistaNavItem('Scopri', VistaIcons.explore),
+  VistaNavItem('TV in diretta', VistaIcons.liveTv),
+  VistaNavItem('Film', VistaIcons.movie),
+  VistaNavItem('Serie TV', VistaIcons.videoLibrary),
 ];
-const _settings = VistaNavItem('Impostazioni', Icons.settings_rounded);
+const _settings = VistaNavItem('Impostazioni', VistaIcons.settings);
 
 const _titles = [
   'Maree d\'Inverno',
@@ -53,6 +56,9 @@ class _GalleryScreenState extends State<GalleryScreen> {
   String _category = 'Tutti';
   String _quality = 'Auto';
   final _saved = <int>{3, 7};
+  bool _playing = true;
+  double _progress = 0.42;
+  bool _options = false;
 
   void _open(String what) {
     showToast(context, 'Aperto: $what');
@@ -62,12 +68,85 @@ class _GalleryScreenState extends State<GalleryScreen> {
     if (!_saved.remove(i)) _saved.add(i);
   });
 
+  Future<void> _menu() async {
+    final q = await showDialog<String>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Qualità'),
+        children: [
+          for (final q in const ['Auto', '4K', 'HD', 'SD'])
+            VistaChoice(
+              selected: q == _quality,
+              onTap: () => Navigator.pop(ctx, q),
+              child: Text(q),
+            ),
+        ],
+      ),
+    );
+    if (q != null) setState(() => _quality = q);
+  }
+
+  Future<void> _dialog() => showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Svuotare la lista?'),
+      content: const Text('I titoli salvati spariscono da questo dispositivo.'),
+      actions: [
+        VistaButton.tonal(
+          label: 'Annulla',
+          onPressed: () => Navigator.pop(ctx),
+        ),
+        VistaButton.primary(
+          label: 'Svuota',
+          autofocus: true,
+          onPressed: () => Navigator.pop(ctx),
+        ),
+      ],
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final mq = MediaQuery.of(context);
     return MediaQuery(
       data: mq.copyWith(disableAnimations: _reduce || mq.disableAnimations),
-      child: Builder(builder: _scaffold),
+      child: Stack(
+        children: [
+          ExcludeFocus(
+            excluding: _options,
+            child: Builder(builder: _scaffold),
+          ),
+          PlayerOptionsPanel(
+            open: _options,
+            title: 'Opzioni del player',
+            onClose: () => setState(() => _options = false),
+            sections: [
+              PlayerOptionSection.choice(
+                icon: VistaIcons.recordVoiceOver,
+                'Audio',
+                [
+                  for (final (i, l) in const ['Italiano', 'Inglese'].indexed)
+                    PlayerOption(label: l, selected: i == 0, onTap: _noop),
+                ],
+              ),
+              const PlayerOptionSection('Altro', [
+                PlayerOption(
+                  icon: VistaIcons.star,
+                  label: 'Togli dai preferiti',
+                  on: true,
+                  onTap: _noop,
+                ),
+                PlayerOption(
+                  icon: VistaIcons.gridView,
+                  label: 'Multiview',
+                  detail: 'Fino a 4 canali insieme',
+                  onTap: _noop,
+                ),
+              ]),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
@@ -129,7 +208,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
           children: [
             VistaChip(
               label: 'Animazioni ridotte',
-              icon: Icons.motion_photos_off_rounded,
+              icon: VistaIcons.motionPhotosOff,
               selected: _reduce,
               autofocus: true,
               onSelected: () => setState(() => _reduce = !_reduce),
@@ -150,25 +229,116 @@ class _GalleryScreenState extends State<GalleryScreen> {
           children: [
             VistaButton.primary(
               label: 'Riproduci',
-              icon: Icons.play_arrow_rounded,
+              icon: VistaIcons.playArrow,
               onPressed: () => _open('Riproduci'),
             ),
             VistaButton.tonal(
               label: 'La mia lista',
-              icon: Icons.bookmark_add_rounded,
-              onPressed: () => _open('La mia lista'),
+              icon: _saved.contains(0)
+                  ? VistaIcons.bookmark
+                  : VistaIcons.bookmarkAdd,
+              selected: _saved.contains(0),
+              onPressed: () => _toggleSaved(0),
             ),
             VistaButton.tonal(
               label: 'Trailer',
               onPressed: () => _open('Trailer'),
             ),
             VistaIconButton(
-              icon: Icons.more_horiz_rounded,
+              icon: VistaIcons.moreHoriz,
               tooltip: 'Altro',
               onPressed: () => _open('Altro'),
             ),
             const VistaButton.tonal(label: 'Non disponibile', onPressed: null),
           ],
+        ),
+      ),
+      _Section(
+        key: const ValueKey('player'),
+        title: 'Player, menu e finestre',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            VistaPanel(
+              radius: VistaRadius.panel,
+              fill: VistaColors.surfaceHigh,
+              padding: const EdgeInsets.symmetric(
+                horizontal: VistaSpace.s24,
+                vertical: VistaSpace.s16,
+              ),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      VistaIconButton.play(
+                        playing: _playing,
+                        size: layout.compact
+                            ? VistaSize.playButtonCompact
+                            : VistaSize.playButton,
+                        onPressed: () => setState(() => _playing = !_playing),
+                      ),
+                      const SizedBox(width: VistaSpace.s16),
+                      Expanded(child: Text(_title(0), style: t.titleLarge)),
+                    ],
+                  ),
+                  const SizedBox(height: VistaSpace.s4),
+                  VistaSeekBar(
+                    progress: _progress,
+                    playing: _playing,
+                    onSeek: (v) => setState(() => _progress = v),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: VistaSpace.s16),
+            Wrap(
+              spacing: VistaSpace.s16,
+              runSpacing: VistaSpace.s16,
+              children: [
+                VistaButton.tonal(
+                  label: 'Opzioni',
+                  icon: VistaIcons.tune,
+                  onPressed: () => setState(() => _options = true),
+                ),
+                VistaButton.tonal(label: 'Menu', onPressed: _menu),
+                VistaButton.tonal(label: 'Finestra', onPressed: _dialog),
+              ],
+            ),
+          ],
+        ),
+      ),
+      _Section(
+        key: const ValueKey('list'),
+        title: 'Elenco a gruppi',
+        child: SizedBox(
+          width: VistaSize.dialog,
+          child: VistaListGroup(
+            children: [
+              VistaListTile(
+                icon: VistaIcons.subtitles,
+                title: 'Lingua dei sottotitoli',
+                subtitle: 'Italiano',
+                onTap: () => _open('Lingua'),
+              ),
+              VistaListTile(
+                icon: VistaIcons.playCircle,
+                title: 'All\'avvio apri l\'ultimo canale',
+                subtitle: 'Vista si apre sulla Home.',
+                trailing: ExcludeFocus(
+                  child: Switch(
+                    value: _playing,
+                    onChanged: (v) => setState(() => _playing = v),
+                  ),
+                ),
+                onTap: () => setState(() => _playing = !_playing),
+              ),
+              VistaListTile(
+                icon: VistaIcons.history,
+                title: 'Svuota canali recenti',
+                onTap: () => _open('Recenti'),
+              ),
+            ],
+          ),
         ),
       ),
       _Section(
@@ -204,7 +374,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
                 for (final q in const ['Auto', '4K', 'HD', 'SD'])
                   VistaChip(
                     label: q == 'Auto' ? 'Auto · 4K' : q,
-                    icon: q == _quality ? Icons.check_rounded : null,
+                    icon: q == _quality ? VistaIcons.check : null,
                     selected: q == _quality,
                     onSelected: () => setState(() => _quality = q),
                   ),
@@ -300,16 +470,16 @@ class _GalleryScreenState extends State<GalleryScreen> {
             ),
             SizedBox(
               width: VistaSize.dialogList,
-              height: VistaSize.dialogNarrow,
+              height: VistaSize.dialogList,
               child: EmptyState(
-                icon: Icons.tv_off_rounded,
+                icon: VistaIcons.tvOff,
                 title: 'Nessun canale qui',
                 message: 'Aggiungi canali ai preferiti per vederli in questa categoria.',
               ),
             ),
             SizedBox(
               width: VistaSize.dialogList,
-              height: VistaSize.dialogNarrow,
+              height: VistaSize.dialogList,
               child: EmptyState.error(
                 title: 'Non riesco a caricare la guida',
                 message: 'Controlla la connessione e riprova.',

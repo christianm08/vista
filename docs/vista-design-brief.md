@@ -8,6 +8,10 @@ dipendenza**.
 Dove le bozze e i token del documento non coincidono, **vincono i token**: le bozze
 indicano layout, gerarchia e stato di fuoco, non i valori esatti.
 
+**Aggiornato il 23 dicembre 2026 a Material 3 Expressive** (Flutter 3.50, `material_ui`):
+forme, molle, icone e componenti seguono le sue specifiche; restano di Vista la palette, i
+due font, la regola dell'accento e il fuoco da telecomando, che Material non copre.
+
 ---
 
 ## 0. Scelte di partenza (da confermare)
@@ -19,7 +23,7 @@ aggiorno il brief prima della Fase 2.
 |---|---|---|
 | 1 | Voci di navigazione | Restano le 7 attuali. **TV, Windows, tablet**: barra laterale a icone con tutte e 7. **Telefono**: barra in basso con 5 voci (Home, Scopri, TV in diretta, Film, Serie TV); Cerca e Impostazioni passano come icone nell'intestazione della Home, come nella bozza. Nessuna sezione «Libreria». |
 | 2 | Logo del titolo (clearlogo) | Titolo in testo ovunque. Il componente accetta già un logo, così basta collegarlo se un giorno i dati lo forniranno. |
-| 3 | Icone | `Icons.*_rounded` di Flutter (Material Icons Rounded): nessuna dipendenza. |
+| 3 | Icone | `VistaIcons`: Material Symbols Rounded, il carattere variabile di Expressive, ridotto ai simboli usati da `app/tool/icons.dart` (250 KB, nessuna dipendenza nell'app). Peso 500; piene (`fill: 1`) solo per la voce scelta, lo stato attivo e l'azione principale. |
 | 4 | Token contro bozze | Vincono i token. Si aggiungono due colori presi dalle bozze: *superficie selezionata* e *testo corpo*. |
 | 5 | Hero della Home su TV | Anteprima passiva del contenuto a fuoco, senza carosello né pulsanti. Sul telefono resta un riquadro in evidenza con «Riprendi» e «Lista», come nella bozza. |
 | 6 | «Riproduci» | Titoli dei servizi (TMDB): apre l'app del servizio. Film e serie IPTV: parte nel player di Vista, come oggi. |
@@ -29,10 +33,10 @@ aggiorno il brief prima della Fase 2.
 
 ## 1. Lo stack, in breve
 
-- **Material 3 di Flutter 3.47** non ha i componenti Expressive: il commento in
-  `page_transitions_theme.dart` lo conferma. I principi Expressive (molle, forme,
-  tipografia enfatizzata) si riproducono con `SpringSimulation` e con i token di questo
-  brief.
+- **`material_ui` 1.14** ha di Expressive i pulsanti (`StyleVariant.material3Expressive`),
+  l'indicatore di caricamento, le forme (`MaterialShapes`) e le molle (`Springs`). Elenchi
+  a segmenti, menu, pannelli e barra a onda non ci sono: sono componenti di Vista con le
+  misure ufficiali.
 - **Android TV** non ha componenti Flutter dedicati: si usano i componenti M3
   ritematizzati e un contenitore di fuoco nostro.
 - **Già disponibili, senza pacchetti:**
@@ -57,11 +61,13 @@ da lì. Nomi Dart in inglese, come nel resto del codice; commenti in italiano.
 | Token | Dart | Valore | Uso |
 |---|---|---|---|
 | fondo | `background` | `#0C0D0C` | sfondo di ogni schermata e di ogni pagina (opaco) |
-| superficie | `surface` | `#161816` | barre, celle della guida, pannelli, chip non selezionati |
-| superficie alta | `surfaceHigh` | `#1F221F` | chip e celle «in onda», pulsanti tonali senza artwork |
-| superficie selezionata *(nuovo, dalle bozze)* | `surfaceSelected` | `#2A2F27` | voce di navigazione attiva, cella della guida a fuoco |
+| superficie | `surface` | `#161816` | barre, pannelli, voci degli elenchi |
+| superficie alta | `surfaceHigh` | `#1F221F` | chip, finestre e menu, voci dentro un pannello |
+| superficie selezionata *(nuovo, dalle bozze)* | `surfaceSelected` | `#2A2F27` | pulsanti tonali, pulsanti a icona, campi di testo; voce o cella a fuoco |
+| scelta | `selected` | `#374223` | la scelta attuale: navigazione, chip, menu, elenchi (il *secondary container* di M3) |
+| su scelta | `onSelected` | `#E7F4C2` | testo e icone sopra la scelta (9,2 : 1) |
 | contorno | `outline` | `#2E322D` | separatori sottili, traccia delle barre su superficie |
-| testo | `text` | `#F2F3EE` | titoli e testo principale; fondo dei chip selezionati |
+| testo | `text` | `#F2F3EE` | titoli e testo principale |
 | testo corpo *(nuovo, dalle bozze)* | `textBody` | `#D4D7CF` | trame, descrizioni |
 | testo secondario | `textSecondary` | `#A9ADA4` | metadati, etichette, icone inattive |
 | accento | `accent` | `#C8F250` | Riproduci, riempimento delle barre di avanzamento, linea «adesso» e punto «in onda», marchio |
@@ -78,7 +84,6 @@ da lì. Nomi Dart in inglese, come nel resto del codice; commenti in italiano.
 | testo secondario | fondo · superficie · superficie alta · superficie selezionata | 8,5 · 7,8 · 7,0 · 6,0 : 1 |
 | testo corpo | fondo | 13,4 : 1 |
 | su accento | accento | 13,8 : 1 |
-| fondo | testo (chip selezionato) | 17,5 : 1 |
 | errore | fondo | 8,5 : 1 |
 
 Tutti i testi superano 4,5:1.
@@ -89,7 +94,8 @@ Tutti i testi superano 4,5:1.
   indicatori di navigazione, avatar, fuoco, chip selezionati o icone. Così resta a 2–3
   presenze per schermata, contando le barre di avanzamento come una sola presenza.
 - **Il contorno non delimita i chip** (1,5:1 sul fondo): un chip non selezionato ha un
-  riempimento *superficie*, non un bordo.
+  riempimento *superficie alta*, non un bordo. Chip, pulsanti e campi stanno sempre almeno
+  un gradino sopra il pannello che li contiene.
 - **Testo sopra un backdrop** solo dove il velo è almeno al 90%. Il gradiente
   orizzontale va da fondo 100% a 0–40% della larghezza, 92% al 40%, 0% al 75%.
   La colonna di testo dell'anteprima non supera il 40%.
@@ -153,10 +159,16 @@ sono dimensioni, non spaziature, e vivono come token propri in `VistaSize`.
 
 | Token | Valore | Dove |
 |---|---|---|
+| `inner` | 4 | angoli interni delle voci di un gruppo |
 | `chip` | 8 | chip, celle della guida, etichette («IN ONDA», «IPTV»), riquadro del logo del canale |
-| `card` | 12 | card, poster, anteprima del canale |
-| `panel` | 20 | pannelli, dialoghi, fogli |
-| `full` | `StadiumBorder` | pulsanti, indicatori di navigazione, barre di avanzamento fuori dalle immagini |
+| `item` | 12 | voci dentro una finestra o un pannello; pulsante mentre lo si preme |
+| `card` | 16 | card, poster, anteprima del canale, estremi di un gruppo, pulsante acceso |
+| `panel` | 28 | pannelli, dialoghi, fogli |
+| `full` | pillola | pulsanti, indicatori di navigazione, chip selezionati, barre di avanzamento fuori dalle immagini |
+
+La forma dice lo stato e cambia con una molla: il pulsante da pillola si squadra se premuto
+o acceso, il chip scelto diventa una pillola, la voce di un gruppo a fuoco si arrotonda.
+Un riquadro dentro un altro ha il raggio di quello fuori meno il margine (28 − 16 = 12).
 
 Sopra le immagini la barra di avanzamento ha estremi dritti: la ritaglia il raggio della
 card.
@@ -167,7 +179,8 @@ card.
 |---|---|---|---|---|---|
 | Card e poster | 1,06 | 3 px bianco | 3 px | sì | — |
 | Pulsanti | 1,04 | 3 px bianco | 3 px | sì | — |
-| Celle della guida, chip, voci di menu e di navigazione | 1,0 | 3 px bianco | 2 px | no | un gradino più chiaro (superficie → superficie alta → superficie selezionata) |
+| Celle della guida, chip, voci di navigazione | 1,0 | 3 px bianco | 2 px | no | un gradino più chiaro (superficie → superficie alta → superficie selezionata) |
+| Voci di elenchi, menu e pannelli (a 2 px l'una dall'altra) | 1,0 | 3 px bianco | dentro la voce | no | un gradino più chiaro |
 
 - **Ombra unica**: `BoxShadow(focusShadow, offset: (0, 16), blur: 32)`, come nella bozza.
   Compare solo con il fuoco e segue l'animazione.
@@ -192,7 +205,7 @@ Tela TV 1280×720 (come oggi). Su Windows e tablet valgono le stesse misure *wid
 | Barra laterale chiusa | rientro + 56 + 16 (88 su PC e tablet, 144 su TV) | — | su TV il rientro è area sicura + 8, così anche l'anello (che sporge di 5) resta dentro |
 | Barra laterale aperta | 248, sopra il contenuto | — | il contenuto non si sposta |
 | Inizio del contenuto | barra + 32 | gutter 16 | la bozza dice 128 su PC: diventa 120 |
-| Barra in basso | — | 80 + area di sistema | |
+| Barra in basso | — | 64 + area di sistema | |
 | Riga della guida | 48 di altezza, 8 di spazio | — | |
 | Colonna dei canali della guida | 200 | — | |
 | Pulsante | altezza 56 | altezza 48 | bersaglio sempre ≥48 |
@@ -203,7 +216,8 @@ Tela TV 1280×720 (come oggi). Su Windows e tablet valgono le stesse misure *wid
 
 | Token | Valore | Note |
 |---|---|---|
-| `focusSpring` | `SpringDescription.withDampingRatio(mass: 1, stiffness: 600, ratio: 0.85)` | si assesta in circa 190 ms, sovraelongazione dello 0,6% («appena accennato») |
+| `focusSpring` | `Springs.expressiveFastSpatial` (800 / 0,6) | fuoco, pressione e cambi di forma. Le molle muovono solo scala, posto e forma, mai colori e opacità |
+| `panelEnter` | `Springs.expressiveDefaultSpatial` in 450 ms | pannelli del player; escono in 200 ms |
 | `focusRingFade` | 150 ms, `Easing.standard` | solo l'opacità dell'anello |
 | `backdropDelay` | 150 ms | attesa dopo che il fuoco si è fermato |
 | `backdropFade` | 300 ms, `Easing.standard` | dissolvenza incrociata |
@@ -257,6 +271,9 @@ dal basso si torna lì, cioè sulla card agganciata, non sulla più vicina in ge
 Tornando da un'altra pagina il fuoco torna dov'era: lo fa già il `Navigator`, e le chiavi
 stabili lo rendono affidabile.
 
+**Fine riga.** Oltre l'ultima card, Destra non fa niente; prima della prima, Sinistra va
+alla barra laterale. Il fuoco non salta mai in un'altra riga (`VistaTraversalPolicy`).
+
 **Mouse e tocco.** Le righe scorrono libere, senza aggancio. L'aggancio vale solo per il
 fuoco da tastiera e telecomando.
 
@@ -273,7 +290,8 @@ non ancora migrate prendono già la nuova base.
 
 Sostituisce `FocusCard`.
 
-- **Parametri:** `kind` (`card`, `button`, `flat`), `radius`, `onTap`, `onLongPress`,
+- **Parametri:** `kind` (`card`, `button`, `flat`, `item`), `radius`, `corners` e
+  `activeRadius` (forma a riposo e attiva), `onTap`, `onLongPress`,
   `focusNode`, `autofocus`, `onFocusChange`.
 - **Base:** `FocusableActionDetector`, come oggi. Restano Invio/OK, Menu e Shift+F10.
 - **Animazione:** un `AnimationController.unbounded` per elemento, guidato da
@@ -293,7 +311,7 @@ Sostituisce `FocusCard`.
   telefono si vede.
 - **Etichette** («IPTV», «IN ONDA»): riquadro *fondo*, raggio 8, testo Minima.
   «IN ONDA» ha il punto accento; il rosso «LIVE» sparisce.
-- **Preferito:** icona `bookmark_rounded` in *testo*, non in accento.
+- **Preferito:** segnalibro pieno in *testo*, non in accento.
 - **Avanzamento:** 4 px, traccia `trackOnImage`, riempimento accento.
 - **`WideCard`:** perde il gradiente scuro (il testo è sotto, non serve). Per i canali:
   logo centrato su *superficie*; senza logo, il numero del canale in Bricolage.
@@ -320,22 +338,23 @@ Sostituisce `FocusCard`.
 
 - **Varianti:**
   - `.primary`: `FilledButton`, sfondo accento, testo su accento.
-  - `.tonal`: `FilledButton.tonal`, sfondo *superficie alta* o la tinta dinamica.
-  - `.icon`: `IconButton.filledTonal`, 48×48.
-- **Forma:** pillola, altezza 56 (wide) o 48 (telefono), padding orizzontale 24, icona a
-  24 con 8 di spazio.
+  - `.tonal`: `FilledButton.tonal`, sfondo *superficie selezionata* o la tinta dinamica.
+  - `VistaIconButton`: sola icona, tondo, 48×48; `.play` è Riproduci/Pausa del player
+    (72, 56 sul telefono), d'accento.
+- **Forma:** Expressive misura *medium*: pillola, altezza 56 (wide) o 48 (telefono),
+  padding orizzontale 24, icona a 24 con 8 di spazio. Premuto ha raggio 12; con
+  `selected` è un interruttore: acceso ha raggio 16 e icona piena.
 - **Fuoco:** l'aspetto di fuoco lo disegna `VistaFocusable(kind: button)` attorno al
   pulsante, con lo stesso `FocusNode`. L'overlay di fuoco di Material è spento.
 
 ### 4.6 Chip — `VistaChip`
 
-- **Base:** `ChoiceChip` e `FilterChip` ritematizzati via `ChipThemeData`.
-- **Forma:** raggio 8, nessun bordo.
+- **Forma:** raggio 8, pillola se selezionato, nessun bordo.
 - **Stati:**
-  - non selezionato: *superficie* con *testo*;
-  - selezionato: *testo* con *fondo*, come «Tutti» nella bozza;
+  - non selezionato: *superficie alta* con *testo*;
+  - selezionato: *scelta* con *su scelta* e icona piena;
   - a fuoco: anello senza scala; se il chip non è selezionato sale anche a *superficie
-    alta*.
+    selezionata*.
 - **Dove:** serve sia per i filtri di categoria sia per il selettore di qualità
   (Auto, 4K, HD, SD).
 
@@ -345,19 +364,44 @@ Sostituisce `FocusCard`.
   fuoco di oggi: rientro sulla sezione corrente, Destra torna al contenuto, Indietro
   prevedibile.
 - **Chiusa:** marchio in alto, 6 voci, Impostazioni in fondo. Voce attiva su pillola
-  *superficie selezionata* con icona *testo*; le altre in *testo secondario*.
+  *scelta* con icona piena; le altre in *testo secondario*.
 - **Aperta** (fuoco o hover): pannello opaco *superficie* da 248 sopra il contenuto,
   rivelato da un clipper animato con le etichette in dissolvenza. Nessun cambio di
   larghezza nel layout e nessun velo sfumato.
 
 ### 4.8 Barra in basso — `NavigationBar` M3 ritematizzata (telefono)
 
-- **Aspetto:** altezza 80, fondo *superficie*, indicatore *superficie selezionata*
-  64×32 a pillola, icona attiva in *testo* (non in accento, a differenza della bozza),
-  etichette Minima.
+- **Aspetto:** altezza 64, fondo *superficie*, indicatore *scelta* a pillola, icona
+  attiva piena (non in accento, a differenza della bozza), etichette Minima.
 - **Voci:** le 5 del punto 0.1.
 
-### 4.9 Galleria componenti
+### 4.9 Elenchi, menu e pannelli
+
+- **`VistaListGroup`:** voci su *superficie*, a 2 px l'una dall'altra, angoli grandi solo
+  agli estremi. `VistaListSegment` fa lo stesso per gli elenchi costruiti a richiesta.
+- **`VistaChoice`:** voce di una finestra; la scelta ha spunta e fondo *scelta*.
+- **`showVistaChoice`:** la finestra per scegliere un valore fra pochi (ordinamento, lingua,
+  aggiornamento, timer), aperta sulla scelta attuale.
+- **`VistaButtonGroup`:** due o tre alternative collegate; la scelta è una pillola *scelta*.
+- **`PlayerSidePanel`:** canali (a sinistra) e opzioni (a destra) sopra il video, staccati
+  dai bordi, raggio 28. Nelle opzioni ogni scelta (flusso, qualità, audio, sottotitoli,
+  immagine, velocità) è una voce sola col valore attuale: OK apre l'elenco.
+- **`VistaPage` e `VistaPageHeader`:** margini, larghezza e titolo delle pagine interne
+  (servizi, registrazioni, archivio, gestione canali…).
+
+### 4.10 Player e attese
+
+- **Barra della diretta e comandi dei film:** un pannello staccato dai bordi, raggio 28,
+  fondo `VistaScrims.onVideo` (80%). Mentre carica, l'indicatore sta sopra il pannello.
+- **Errore:** titolo, spiegazione e pulsanti (Riprova, Altri flussi, Altri canali); il fuoco
+  va su Riprova e la barra sparisce.
+- **`VistaSeekBar`:** parte vista a onda mentre il video va, piatta in pausa; cursore
+  verticale staccato, punto finale. Su TV l'onda sta ferma, per non ridisegnare sopra il
+  video a ogni fotogramma. Non prende il fuoco: sinistra e destra saltano già dal player.
+- **`VistaSpinner`:** l'indicatore Expressive a forme; con un fondo suo sopra il video. Con
+  le animazioni ridotte resta il cerchio. I download tengono la barra con la percentuale.
+
+### 4.11 Galleria componenti
 
 - **Accesso:** `screens/gallery_screen.dart`, avviabile con
   `flutter run --dart-define=VISTA_GALLERY=true`. Non compare nella navigazione dell'app.
@@ -379,6 +423,7 @@ Test nuovi in `app/test/`, eseguiti a ogni fase con `flutter test`:
    - Verifica: tutti gli elementi tranne quello a fuoco hanno scala **esattamente** 1 e
      spostamento 0.
    - Lo stesso test va ripetuto verso Sinistra e in verticale su una `VistaRowsPage`.
+   - A inizio e fine riga il fuoco resta nella riga, anche se quelle vicine sono scorse.
 2. **Nessun taglio.** Il rettangolo dell'anello a fuoco sta dentro il ritaglio della riga
    e dentro l'area sicura.
 3. **Nessuna sovrapposizione.** Il rettangolo dell'anello a fuoco non interseca i

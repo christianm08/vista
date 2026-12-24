@@ -126,6 +126,7 @@ class UserStore extends ChangeNotifier {
   String _release = '';
   String _announcedRelease = '';
   DateTime? _releaseCheckedAt;
+  String? _lastVersion;
   Timer? _saveTimer;
 
   /// Lingua da scegliere quando un video ha più tracce audio o sottotitoli.
@@ -160,6 +161,15 @@ class UserStore extends ChangeNotifier {
     _changed();
   }
 
+  /// La versione di Vista dell'ultimo avvio: `null` se è il primo, vuota se i
+  /// dati sono di una che non la salvava (fino alla 2.8).
+  String? get lastVersion => _lastVersion;
+
+  void setLastVersion(String version) {
+    _lastVersion = version;
+    _changed();
+  }
+
   /// Formato dell'immagine nei player (vale per tutti i canali e i titoli).
   PictureFormat get picture => _picture;
 
@@ -168,9 +178,6 @@ class UserStore extends ChangeNotifier {
     _picture = p;
     _changed();
   }
-
-  /// Promemoria dei programmi, il più vicino per primo.
-  List<Reminder> get reminders => List.unmodifiable(_reminders);
 
   bool hasReminder(String channelKey, DateTime start) =>
       _reminders.any((r) => r.channelKey == channelKey && r.start == start);
@@ -346,13 +353,16 @@ class UserStore extends ChangeNotifier {
       'release': _release,
       'releaseSeen': _announcedRelease,
       'releaseAt': _releaseCheckedAt?.millisecondsSinceEpoch,
+      'version': _lastVersion,
     },
     'reminders': [for (final r in _reminders) r.toJson()],
   };
 
   /// Sostituisce tutti i dati con quelli di un backup e li salva.
   Future<void> restore(Map<String, dynamic> j) async {
+    final version = _lastVersion;
     _read(j);
+    _lastVersion = version;
     notifyListeners();
     await flush();
   }
@@ -408,6 +418,7 @@ class UserStore extends ChangeNotifier {
           final int ms => DateTime.fromMillisecondsSinceEpoch(ms),
           _ => null,
         };
+        _lastVersion = prefs['version'] as String? ?? '';
         _reminders
           ..clear()
           ..addAll([

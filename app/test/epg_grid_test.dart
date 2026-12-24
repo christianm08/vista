@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vista/theme.dart';
@@ -14,13 +14,19 @@ final _channels = [
       name: 'Canale $i',
       monogram: 'C$i',
       group: 'Prova',
+      tvgId: 'c$i',
       streams: const [],
       sourceNames: const [],
     ),
 ];
 
 /// Un pulsante sopra la guida (al posto dei filtri) e la guida sotto.
-Widget _page(FocusNode grid, FocusNode above) => MaterialApp(
+Widget _page(
+  FocusNode grid,
+  FocusNode above, {
+  EpgGuide? guide,
+  DateTime? now,
+}) => MaterialApp(
   theme: buildVistaTheme(),
   home: Scaffold(
     body: Column(
@@ -29,8 +35,8 @@ Widget _page(FocusNode grid, FocusNode above) => MaterialApp(
         Expanded(
           child: EpgGrid(
             channels: _channels,
-            guide: EpgGuide.empty,
-            now: DateTime(2026, 11, 18, 20, 10),
+            guide: guide ?? EpgGuide.empty,
+            now: now ?? DateTime(2026, 11, 18, 20, 10),
             focusNode: grid,
             onSelectionChanged: (_) {},
             onPlay: (_) {},
@@ -134,6 +140,77 @@ void main() {
     final list = tester.getRect(find.byType(ListView));
     expect(list.contains(ring.topLeft), isTrue, reason: '$ring in $list');
     expect(list.contains(ring.bottomRight), isTrue, reason: '$ring in $list');
+  });
+
+  testWidgets('guida: si rifanno solo le righe che cambiano', (tester) async {
+    final grid = FocusNode();
+    final above = FocusNode();
+    addTearDown(grid.dispose);
+    addTearDown(above.dispose);
+    DateTime at(int minute) => DateTime(2026, 11, 18, 20, minute);
+    final programmes = [
+      EpgProgramme(start: at(0), stop: at(40), title: 'Prima'),
+      EpgProgramme(start: at(40), stop: at(120), title: 'Dopo'),
+    ];
+    final guide = EpgGuide([
+      EpgData(
+        programmes: {for (var i = 1; i <= 50; i++) 'c$i': programmes},
+        names: {},
+      ),
+    ]);
+    Widget page(int minute) =>
+        _page(grid, above, guide: guide, now: at(minute));
+    await tester.pumpWidget(page(35));
+    grid.requestFocus();
+    await tester.pumpAndSettle();
+
+    Widget name(int n) => tester.widget(find.text('Canale $n'));
+    double y(int n) => tester.getCenter(find.text('Canale $n')).dy;
+    double ringY() {
+      final e = find.byWidgetPredicate(
+        (w) => w is VistaFocusEffect && w.active,
+      );
+      return tester.getCenter(e).dy;
+    }
+
+    // Giù: l'anello passa di riga e le altre restano quelle di prima.
+    expect(ringY(), y(1));
+    final (first, fourth) = (name(1), name(4));
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    expect(ringY(), y(2));
+    expect(identical(name(4), fourth), isTrue, reason: 'riga riusata');
+    expect(identical(name(1), first), isFalse, reason: 'riga lasciata');
+
+    // Fuoco sui filtri: la riga scelta resta segnata.
+    final marks = find.descendant(
+      of: find.byType(ListView),
+      matching: find.byWidgetPredicate(
+        (w) => w is ColoredBox && w.color == VistaColors.accent,
+      ),
+    );
+    expect(marks, findsNothing);
+    above.requestFocus();
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(marks).dy, y(2));
+
+    // Di "Prima" si vedono 10 minuti: niente testo a pezzi.
+    expect(find.text('Prima'), findsNothing);
+    expect(find.bySemanticsLabel('Prima'), findsWidgets);
+
+    // Passa il tempo nella stessa mezz'ora: cambia la cella in onda.
+    Color? fill(String title) => tester
+        .widget<VistaFocusEffect>(
+          find.ancestor(
+            of: find.text(title).at(3),
+            matching: find.byType(VistaFocusEffect),
+          ),
+        )
+        .fill;
+    expect(fill('Dopo'), VistaColors.surfaceHigh);
+    await tester.pumpWidget(page(45));
+    await tester.pumpAndSettle();
+    expect(fill('Dopo'), VistaColors.surfaceSelected);
   });
 
   testWidgets('guida: sinistra va nel passato solo con l\'archivio', (

@@ -1,7 +1,8 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../theme.dart';
+import 'vista_controls.dart';
 
 /// Campo di testo che funziona anche col telecomando.
 ///
@@ -22,8 +23,23 @@ class TvTextField extends StatefulWidget {
     this.onSubmitted,
     this.autofocus = false,
     this.editOnFocus = false,
-    this.prefixIcon,
-  });
+  }) : search = false;
+
+  /// Campo di ricerca: a pillola, con la lente e, se c'è del testo, il
+  /// pulsante per cancellarlo.
+  const TvTextField.search({
+    super.key,
+    required this.controller,
+    required this.hint,
+    this.autofocus = false,
+    this.editOnFocus = false,
+  }) : search = true,
+       onSubmitted = null,
+       enabled = true,
+       obscure = false,
+       keyboardType = null,
+       textInputAction = TextInputAction.search,
+       autofillHints = null;
 
   final TextEditingController controller;
   final String hint;
@@ -38,7 +54,7 @@ class TvTextField extends StatefulWidget {
   /// Si scrive appena il campo ha il focus (PC e telefono); su TV serve OK,
   /// altrimenti la tastiera a schermo si aprirebbe passando col D-pad.
   final bool editOnFocus;
-  final Widget? prefixIcon;
+  final bool search;
 
   @override
   State<TvTextField> createState() => _TvTextFieldState();
@@ -127,8 +143,15 @@ class _TvTextFieldState extends State<TvTextField> {
     _node.requestFocus();
   }
 
+  OutlineInputBorder _pill([BorderSide side = BorderSide.none]) =>
+      OutlineInputBorder(
+        borderRadius: BorderRadius.circular(VistaRadius.panel),
+        borderSide: side,
+      );
+
   @override
   Widget build(BuildContext context) {
+    final compact = VistaLayout.of(context).compact;
     return TextField(
       controller: widget.controller,
       focusNode: _node,
@@ -156,7 +179,30 @@ class _TvTextFieldState extends State<TvTextField> {
         hintText: widget.hint,
         // Bordo a fuoco dal tema: anello bianco, come ogni altro fuoco. Che
         // si stia scrivendo lo dice il cursore.
-        prefixIcon: widget.prefixIcon,
+        prefixIcon: widget.search ? const Icon(VistaIcons.search) : null,
+        // Col telecomando no: sarebbe una fermata in più a ogni passaggio.
+        suffixIcon: widget.search && !Device.isTv
+            ? ValueListenableBuilder(
+                valueListenable: widget.controller,
+                builder: (context, v, _) => v.text.isEmpty
+                    ? const SizedBox.shrink()
+                    : VistaIconButton(
+                        icon: VistaIcons.close,
+                        tooltip: 'Cancella il testo',
+                        fill: VistaColors.transparent,
+                        onPressed: () {
+                          widget.controller.clear();
+                          _node.requestFocus();
+                        },
+                      ),
+              )
+            : null,
+        enabledBorder: widget.search ? _pill() : null,
+        focusedBorder: widget.search
+            ? _pill(
+                compact ? BorderSide.none : vistaFieldFocus(compact: compact),
+              )
+            : null,
       ),
     );
   }

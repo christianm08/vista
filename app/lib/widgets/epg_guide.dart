@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
@@ -410,23 +410,20 @@ class _EpgGridState extends State<EpgGrid> {
                           itemCount: widget.channels.length,
                           // Sopra la prima riga, spazio per l'anello.
                           padding: const EdgeInsets.only(top: GuideMetrics.gap),
-                          itemBuilder: (_, i) => RepaintBoundary(
+                          itemBuilder: (_, i) => _Row(
                             key: ValueKey(widget.channels[i].key),
-                            child: _Row(
-                              key: ValueKey(widget.channels[i].key),
-                              channel: widget.channels[i],
-                              programmes: _programmes(widget.channels[i]),
-                              minutes: _metrics.minutes,
-                              windowStart: _windowStart,
-                              pxPerMinute: px,
-                              now: widget.now,
-                              selected: i == _row,
-                              focused: _focused,
-                              cursor: _cursor,
-                              onTap: (at) => _tapRow(i, at),
-                              onLongPress: () =>
-                                  widget.onEdit(widget.channels[i]),
-                            ),
+                            channel: widget.channels[i],
+                            programmes: _programmes(widget.channels[i]),
+                            minutes: _metrics.minutes,
+                            windowStart: _windowStart,
+                            pxPerMinute: px,
+                            now: widget.now,
+                            selected: i == _row,
+                            focused: _focused,
+                            cursor: _cursor,
+                            onTap: (at) => _tapRow(i, at),
+                            onLongPress: () =>
+                                widget.onEdit(widget.channels[i]),
                           ),
                         ),
                       ],
@@ -512,7 +509,7 @@ class _Ruler extends StatelessWidget {
   }
 }
 
-class _Row extends StatelessWidget {
+class _Row extends StatefulWidget {
   const _Row({
     super.key,
     required this.channel,
@@ -541,7 +538,52 @@ class _Row extends StatelessWidget {
   final VoidCallback onLongPress;
 
   @override
-  Widget build(BuildContext context) {
+  State<_Row> createState() => _RowState();
+}
+
+class _RowState extends State<_Row> {
+  /// La riga già costruita. Ogni tasto ridisegna la guida, ma cambiano solo
+  /// la riga lasciata e quella raggiunta: le altre si riusano.
+  Widget? _built;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _built = null;
+  }
+
+  @override
+  void didUpdateWidget(_Row old) {
+    super.didUpdateWidget(old);
+    final w = widget;
+    final same =
+        identical(w.channel, old.channel) &&
+        identical(w.programmes, old.programmes) &&
+        w.minutes == old.minutes &&
+        w.windowStart == old.windowStart &&
+        w.pxPerMinute == old.pxPerMinute &&
+        w.now == old.now &&
+        w.selected == old.selected &&
+        // Fuoco e cursore si vedono solo sulla riga scelta.
+        (!w.selected || (w.focused == old.focused && w.cursor == old.cursor));
+    if (!same) _built = null;
+  }
+
+  @override
+  Widget build(BuildContext context) => _built ??= _content(context);
+
+  Widget _content(BuildContext context) {
+    final _Row(
+      :channel,
+      :programmes,
+      :minutes,
+      :windowStart,
+      :pxPerMinute,
+      :now,
+      :selected,
+      :focused,
+      :cursor,
+    ) = widget;
     final t = Theme.of(context).textTheme;
     final active = selected && focused;
     final end = windowStart.add(Duration(minutes: minutes));
@@ -561,8 +603,8 @@ class _Row extends StatelessWidget {
           // Colonna del canale: numero, logo, nome.
           GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: () => onTap(null),
-            onLongPress: onLongPress,
+            onTap: () => widget.onTap(null),
+            onLongPress: () => widget.onLongPress(),
             child: SizedBox(
               width: GuideMetrics.channelWidth,
               child: Row(
@@ -610,7 +652,7 @@ class _Row extends StatelessWidget {
                       active: active,
                       onAir: false,
                       muted: true,
-                      onTap: () => onTap(null),
+                      onTap: () => widget.onTap(null),
                     ),
                   );
                 }
@@ -637,7 +679,8 @@ class _Row extends StatelessWidget {
                             muted:
                                 !p.stop.isAfter(now) &&
                                 !channel.canReplay(p.start, now),
-                            onTap: () => onTap(p.isOnAt(now) ? now : p.start),
+                            onTap: () =>
+                                widget.onTap(p.isOnAt(now) ? now : p.start),
                           ),
                         );
                       }(),
@@ -698,51 +741,60 @@ class _Cell extends StatelessWidget {
             children: [
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: VistaSpace.s12),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      softWrap: false,
-                      style: t.labelLarge?.copyWith(
-                        fontWeight: VistaType.strong,
-                        color: muted
-                            ? VistaColors.textSecondary
-                            : VistaColors.text,
-                      ),
-                    ),
-                    if (time != null)
-                      LayoutBuilder(
-                        builder: (context, box) {
-                          final style = t.bodySmall?.copyWith(
-                            color: active
-                                ? VistaColors.textBody
-                                : VistaColors.textSecondary,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          );
-                          // Nelle celle strette solo l'inizio: un orario
-                          // tagliato a metà ("20:45 – 2") non si legge.
-                          final full = TextPainter(
-                            text: TextSpan(text: time, style: style),
+                child: LayoutBuilder(
+                  builder: (context, box) {
+                    final style = t.bodySmall?.copyWith(
+                      color: active
+                          ? VistaColors.textBody
+                          : VistaColors.textSecondary,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    );
+                    bool fits(String text) {
+                      final p = TextPainter(
+                        text: TextSpan(text: text, style: style),
+                        maxLines: 1,
+                        textDirection: TextDirection.ltr,
+                        textScaler: MediaQuery.textScalerOf(context),
+                      )..layout();
+                      final ok = p.width <= box.maxWidth;
+                      p.dispose();
+                      return ok;
+                    }
+
+                    // Nelle celle strette solo l'inizio; se non ci sta nemmeno
+                    // quello, niente: pezzi di testo ("23:0") non si leggono,
+                    // e il programma a fuoco è già scritto in alto.
+                    var hour = time;
+                    if (hour != null && !fits(hour)) {
+                      hour = shortTime ?? hour;
+                      if (!fits(hour)) return Semantics(label: title);
+                    }
+                    return Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          softWrap: false,
+                          style: t.labelLarge?.copyWith(
+                            fontWeight: VistaType.strong,
+                            color: muted
+                                ? VistaColors.textSecondary
+                                : VistaColors.text,
+                          ),
+                        ),
+                        if (hour != null)
+                          Text(
+                            hour,
                             maxLines: 1,
-                            textDirection: TextDirection.ltr,
-                            textScaler: MediaQuery.textScalerOf(context),
-                          )..layout();
-                          final fits = full.width <= box.maxWidth;
-                          full.dispose();
-                          return Text(
-                            fits ? time! : shortTime ?? time!,
-                            maxLines: 1,
-                            overflow: TextOverflow.clip,
                             softWrap: false,
                             style: style,
-                          );
-                        },
-                      ),
-                  ],
+                          ),
+                      ],
+                    );
+                  },
                 ),
               ),
               // Riga scelta mentre il fuoco è altrove (sui chip): una tacca
@@ -903,7 +955,7 @@ class _Qualities extends StatelessWidget {
       children: [
         _Tag(
           best == null ? 'Auto' : 'Auto · $best',
-          icon: Icons.check_rounded,
+          icon: VistaIcons.check,
           strong: true,
         ),
         for (final l in labels.skip(1)) ...[

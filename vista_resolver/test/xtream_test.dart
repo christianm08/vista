@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:test/test.dart';
 import 'package:vista_resolver/vista_resolver.dart';
@@ -18,6 +19,12 @@ FetchText fakePanel(Map<String?, Object> responses, {List<Uri>? log}) {
     return r is String ? r : jsonEncode(r);
   };
 }
+
+/// Le risposte di [XtreamClient.dataActions] come le salva l'app.
+List<Uint8List> answers(Map<String, Object> responses) => [
+      for (final a in XtreamClient.dataActions)
+        utf8.encode(jsonEncode(responses[a])),
+    ];
 
 Map<String, Object> userInfo({
   Object auth = 1,
@@ -104,10 +111,9 @@ void main() {
     });
   });
 
-  test('catalogo: live, film e serie con le categorie', () async {
-    final client = XtreamClient(
-      creds,
-      fakePanel({
+  test('catalogo: live, film e serie con le categorie', () {
+    final cat = buildXtreamCatalogFrom(
+      answers({
         'get_live_categories': [
           {'category_id': '1', 'category_name': 'Nazionali'},
         ],
@@ -129,14 +135,6 @@ void main() {
           {'name': 'Marea', 'series_id': 77, 'cover': 'https://img.example/marea.jpg', 'plot': 'Una biologa…', 'releaseDate': '2026-03-01', 'rating': '8.1', 'category_id': '9'},
         ],
       }),
-    );
-
-    final data = await client.fetchData();
-    // La cache non deve contenere la password.
-    expect(jsonEncode(data.toJson()), isNot(contains('p@ss')));
-
-    final cat = buildXtreamCatalog(
-      XtreamData.fromJson(data.toJson()),
       creds,
       liveExtension: 'm3u8',
     );
@@ -165,13 +163,16 @@ void main() {
   });
 
   test('una risposta HTML al posto del catalogo è un errore', () {
-    final client = XtreamClient(creds, (uri) async => '<html>');
-    expect(client.fetchData(), throwsA(isA<XtreamException>()));
+    final html = utf8.encode('<html>');
+    expect(
+      () => buildXtreamCatalogFrom([for (var i = 0; i < 6; i++) html], creds),
+      throwsA(isA<XtreamException>()),
+    );
   });
 
   group('episodi', () {
     test('mappa stagione → lista, titoli puliti e ordinati', () async {
-      final eps = await XtreamClient(
+      final info = await XtreamClient(
         creds,
         fakePanel({
           'get_series_info': {
@@ -187,7 +188,8 @@ void main() {
             },
           },
         }),
-      ).episodes('77');
+      ).seriesInfo('77');
+      final eps = info.episodes;
 
       expect(eps.map((e) => (e.code, e.title)), [
         ('S01E01', 'La partenza'),
@@ -230,10 +232,10 @@ void main() {
         ),
         creds,
       );
-      expect(cat.movies[0].added, DateTime.utc(2026, 1, 1));
+      expect(cat.movies[0].addedAt, 1767225600);
       expect(cat.movies[0].genre, 'Thriller');
-      expect(cat.movies[1].added, isNull);
-      expect(cat.series.single.added, DateTime.utc(2026, 1, 1));
+      expect(cat.movies[1].addedAt, 0);
+      expect(cat.series.single.addedAt, 1767225600);
       expect(cat.series.single.backdrop, 'https://img.example/b.jpg');
     });
 
@@ -259,7 +261,7 @@ void main() {
       expect((d.plot, d.cast, d.director, d.genre), ('Un thriller.', 'A, B', 'C', 'Thriller'));
       expect(d.backdrop, 'https://img.example/bd.jpg');
       expect(d.duration, const Duration(minutes: 105));
-      expect((d.releaseDate, d.rating, d.trailer), ('2024-05-01', '7,3', 'abc123'));
+      expect(d.rating, '7,3');
       expect(parseXtreamDetails(null).plot, '');
     });
 

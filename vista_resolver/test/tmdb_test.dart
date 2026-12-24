@@ -155,7 +155,6 @@ void main() {
         ('HBO Max', OfferKind.flatrate),
         ('Apple TV', OfferKind.buy),
       ]);
-      expect(d.availability.streamingIds, {8, 384});
       expect(d.availability.link, contains('watch?locale=IT'));
     });
 
@@ -163,8 +162,8 @@ void main() {
       final a = Availability.fromJson({
         'results': {'US': {}},
       }, 'IT');
-      expect(a.isEmpty, isTrue);
-      expect(Availability.fromJson(null, 'IT').isEmpty, isTrue);
+      expect(a.distinct, isEmpty);
+      expect(Availability.fromJson(null, 'IT').distinct, isEmpty);
     });
   });
 

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../theme.dart';
 
@@ -32,7 +32,8 @@ class VistaPreviewData {
   /// Riga forte in fondo: "23 min rimanenti".
   final String note;
 
-  /// Immagine orizzontale; se manca si usa [poster], intera a destra.
+  /// Immagine orizzontale; se manca, [poster] intera a destra e i suoi
+  /// colori sfocati dietro.
   final String backdrop;
   final String poster;
 
@@ -119,37 +120,7 @@ class VistaBackdrop extends StatelessWidget {
                             placeholder: const SizedBox.expand(),
                             fallback: const SizedBox.expand(),
                           )
-                        // Solo la locandina: intera, appoggiata a destra.
-                        : Align(
-                            alignment: Alignment.centerRight,
-                            child: AspectRatio(
-                              aspectRatio: 2 / 3,
-                              // Anche il bordo sinistro della locandina sfuma:
-                              // niente spigolo netto nel mezzo dello schermo.
-                              child: Stack(
-                                fit: StackFit.expand,
-                                children: [
-                                  NetImage(
-                                    d.poster,
-                                    cacheWidth: (c.maxHeight * 2 / 3 * dpr)
-                                        .round(),
-                                    placeholder: const SizedBox.expand(),
-                                    fallback: const SizedBox.expand(),
-                                  ),
-                                  const DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      gradient: LinearGradient(
-                                        begin: Alignment.centerLeft,
-                                        end: Alignment.centerRight,
-                                        colors: VistaScrims.horizontalColors,
-                                        stops: VistaScrims.horizontalStops,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
+                        : VistaAmbient(d.poster),
                   ),
                 ),
               ),
@@ -173,11 +144,66 @@ class VistaBackdrop extends StatelessWidget {
                 ),
               ),
             ),
+            // Senza un'immagine orizzontale, la locandina intera.
+            if (d != null && d.art == null && d.backdrop.isEmpty)
+              Positioned(
+                top: VistaSpace.s48,
+                right: VistaSpace.s48,
+                height: VistaSize.previewPoster,
+                child: AnimatedSwitcher(
+                  duration: reduce
+                      ? VistaMotion.reducedFade
+                      : VistaMotion.backdropFade,
+                  child: VistaPosterArt(d.poster, key: ValueKey(d.poster)),
+                ),
+              ),
           ],
         );
       },
     );
   }
+}
+
+/// Al posto di un'immagine orizzontale che non c'è: i colori della locandina,
+/// sfocati. La sfocatura non costa niente: è l'immagine letta minuscola e
+/// ingrandita.
+class VistaAmbient extends StatelessWidget {
+  const VistaAmbient(this.poster, {super.key});
+  final String poster;
+
+  @override
+  Widget build(BuildContext context) => Opacity(
+    opacity: VistaScrims.ambient,
+    child: NetImage(
+      poster,
+      cacheWidth: VistaSize.ambientSample,
+      placeholder: const SizedBox.expand(),
+      fallback: const SizedBox.expand(),
+    ),
+  );
+}
+
+/// La locandina intera, in 2:3, alta quanto lo spazio che riceve.
+class VistaPosterArt extends StatelessWidget {
+  const VistaPosterArt(this.poster, {super.key});
+  final String poster;
+
+  @override
+  Widget build(BuildContext context) => AspectRatio(
+    aspectRatio: 2 / 3,
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(VistaRadius.card),
+      child: LayoutBuilder(
+        builder: (context, c) => NetImage(
+          poster,
+          cacheWidth: (c.maxWidth * MediaQuery.devicePixelRatioOf(context))
+              .round(),
+          placeholder: const SizedBox.expand(),
+          fallback: const SizedBox.expand(),
+        ),
+      ),
+    ),
+  );
 }
 
 extension on VistaBackdrop {

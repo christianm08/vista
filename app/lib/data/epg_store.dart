@@ -1,8 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-// import 'dart:isolate';
-// import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -190,11 +188,6 @@ class EpgStore {
     await _ensureSettings();
     if (gen != _generation) return;
     final uris = urisFor(lib);
-    // final dir = await getApplicationSupportDirectory();
-    // final files = [
-    //   for (var i = 0; i < uris.length; i++)
-    //     File('${dir.path}${Platform.pathSeparator}epg_$i.xml'),
-    // ];
     final files = await _filesFor(uris);
     unawaited(_removeOld(uris.length));
 
@@ -222,56 +215,11 @@ class EpgStore {
     List<Uri> uris,
     List<File> files,
   ) async {
-    // final now = DateTime.now().toUtc();
-    // final from = now.subtract(const Duration(hours: 3));
-    // final to = now.add(const Duration(hours: 30));
-    // final archiveFrom = {
-    //   for (final c in lib.catalog.live.channels)
-    //     if (c.archiveDays > 0)
-    //       for (final k in EpgGuide.keysOf(c))
-    //         k: now.subtract(
-    //           Duration(days: math.min(c.archiveDays, _maxPastDays)),
-    //         ),
-    // };
-    // final shift = this.shift.value;
-    // final custom = customUri.value != null;
-    // final data = <EpgData>[];
-    // final indexes = <Map<String, List<String>>>[];
-    // for (var i = 0; i < files.length; i++) {
-    //   final f = files[i];
-    //   if (!await f.exists() || !await _sameSource(f, uris[i])) {
-    //     data.add(EpgData.empty);
-    //     indexes.add(const {});
-    //     continue;
-    //   }
-    //   final path = f.path;
-    //
-    //   try {
-    //     final (d, index) = await Isolate.run(() async {
-    //       final parsed = await parseXmltv(
-    //         File(path).openRead(),
-    //         from: from,
-    //         to: to,
-    //         archiveFrom: archiveFrom,
-    //         shift: shift,
-    //       );
-    //       return (parsed, EpgGuide.indexFor(parsed));
-    //     });
-    //     data.add(d);
-    //     indexes.add(index);
-    //   } catch (_) {
-    //     data.add(EpgData.empty);
-    //     indexes.add(const {});
-    //   }
-    // }
     final custom = customUri.value != null;
     final request = await _request(lib, uris, files);
     if (gen != _generation) return;
     final (built, at) = await buildGuide(request);
     if (gen != _generation) return;
-    // _publishedAt = DateTime.now();
-    // guide.value = EpgGuide(data, indexes: indexes);
-    // status.value = _describe(data, custom: custom);
     _publishedAt = at.toLocal();
     guide.value = built;
     status.value = _describe(built.sources, custom: custom);
@@ -330,8 +278,6 @@ class EpgStore {
   }
 
   String _describe(List<EpgData> data, {required bool custom}) {
-    // bool has(int i) => i < data.length && data[i].programmes.isNotEmpty;
-    // if (!data.any((d) => d.programmes.isNotEmpty)) {
     bool has(int i) => i < data.length && !data[i].isEmpty;
     if (data.every((d) => d.isEmpty)) {
       return 'Guida TV non disponibile al momento.';
@@ -396,7 +342,6 @@ class EpgStore {
       final sink = tmp.openWrite();
       await res.stream.timeout(const Duration(seconds: 60)).pipe(sink);
       if (await tmp.length() < 64) return false;
-      // await tmp.rename(target.path);
       await packGuide(tmp.path, target.path);
       await _meta(target).writeAsString(
         jsonEncode({

@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:vista_resolver/vista_resolver.dart';
 
 import '../app_scope.dart';
@@ -11,28 +11,12 @@ import '../widgets/epg_guide.dart' show hhmm;
 import '../widgets/list_titles.dart';
 import '../widgets/tmdb_row.dart';
 import '../widgets/tv_text_field.dart';
+import '../widgets/vista_controls.dart';
 import '../widgets/vista_cards.dart';
 import '../widgets/vista_focus.dart';
 import '../widgets/vista_row.dart';
 import 'home_screen.dart' show toggleMyList;
 import 'shell.dart';
-
-// /// Testo per il confronto: minuscole, senza accenti né punteggiatura.
-// const _accented = 'àáâäãåèéêëìíîïòóôöõùúûüçñ';
-// const _plain = 'aaaaaaeeeeiiiiooooouuuucn';
-//
-// String _fold(String s) {
-//   final b = StringBuffer();
-//   for (final r in s.toLowerCase().runes) {
-//     if ((r >= 0x61 && r <= 0x7a) || (r >= 0x30 && r <= 0x39)) {
-//       b.writeCharCode(r);
-//     } else {
-//       final i = r < 0xc0 ? -1 : _accented.indexOf(String.fromCharCode(r));
-//       b.write(i >= 0 ? _plain[i] : ' ');
-//     }
-//   }
-//   return b.toString();
-// }
 
 bool _matches(String folded, List<String> tokens) =>
     tokens.every(folded.contains);
@@ -52,30 +36,6 @@ class _SearchScreenState extends State<SearchScreen> {
   final _query = TextEditingController();
   Timer? _debounce;
   String _q = '';
-
-  // // Titoli già normalizzati, ricalcolati solo al cambio di catalogo.
-  // Catalog? _memoFor;
-  // List<Movie>? _moviesFor;
-  // List<Series>? _seriesFor;
-  // List<String> _channelText = const [];
-  // List<String> _movieText = const [];
-  // List<String> _seriesText = const [];
-  //
-  // // Titoli dei programmi normalizzati una volta sola (migliaia per ricerca).
-  // final _programmeText = Expando<String>();
-
-  // void _memo(Catalog c) {
-  //   if (identical(_memoFor, c)) return;
-  //   _memoFor = c;
-  //   _channelText = [for (final ch in c.live.channels) _fold(ch.name)];
-  //   if (identical(_moviesFor, c.movies) && identical(_seriesFor, c.series)) {
-  //     return;
-  //   }
-  //   _moviesFor = c.movies;
-  //   _seriesFor = c.series;
-  //   _movieText = [for (final m in c.movies) _fold(m.title)];
-  //   _seriesText = [for (final s in c.series) _fold(s.title)];
-  // }
 
   @override
   void initState() {
@@ -104,17 +64,12 @@ class _SearchScreenState extends State<SearchScreen> {
     final t = Theme.of(context).textTheme;
     final g = layout.gutter;
     final tv = layout.tv;
-    final top = layout.compact
-        ? MediaQuery.paddingOf(context).top + VistaSpace.s8
-        : (layout.safe.top > VistaSpace.s32 ? layout.safe.top : VistaSpace.s32);
 
-    final field = TvTextField(
+    final field = TvTextField.search(
       controller: _query,
       autofocus: !tv,
       editOnFocus: !tv,
       hint: 'Canali, programmi, film, serie…',
-      prefixIcon: const Icon(Icons.search_rounded),
-      textInputAction: TextInputAction.search,
     );
     final results = ListenableBuilder(
       listenable: Listenable.merge([
@@ -130,7 +85,10 @@ class _SearchScreenState extends State<SearchScreen> {
       // Titolo su tutta la larghezza; sotto, tastiera e risultati partono
       // alla stessa altezza: il campo e la prima riga si leggono insieme.
       return Padding(
-        padding: EdgeInsets.only(top: top, bottom: layout.safe.bottom),
+        padding: EdgeInsets.only(
+          top: layout.pageTop,
+          bottom: layout.safe.bottom,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -166,26 +124,40 @@ class _SearchScreenState extends State<SearchScreen> {
       );
     }
     return Padding(
-      padding: EdgeInsets.only(top: top),
+      padding: EdgeInsets.only(top: layout.pageTop),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
             padding: EdgeInsets.symmetric(horizontal: g),
-            child: Text('Cerca', style: t.headlineSmall),
-          ),
-          const SizedBox(height: VistaSpace.s16),
-          Padding(
-            padding: EdgeInsets.symmetric(horizontal: g),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  maxWidth: VistaSize.searchField,
-                ),
-                child: field,
-              ),
-            ),
+            // Sul telefono si arriva qui dalla Home: Indietro accanto al
+            // campo, che dice già cosa si cerca.
+            child: layout.compact
+                ? Row(
+                    children: [
+                      VistaIconButton(
+                        icon: VistaIcons.arrowBack,
+                        tooltip: 'Indietro',
+                        onPressed: () =>
+                            ShellController.of(context).go(Destination.home),
+                      ),
+                      const SizedBox(width: VistaSpace.s12),
+                      Expanded(child: field),
+                    ],
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Cerca', style: t.headlineSmall),
+                      const SizedBox(height: VistaSpace.s16),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          maxWidth: VistaSize.searchField,
+                        ),
+                        child: field,
+                      ),
+                    ],
+                  ),
           ),
           const SizedBox(height: VistaSpace.s8),
           Expanded(child: results),
@@ -198,15 +170,15 @@ class _SearchScreenState extends State<SearchScreen> {
     final lib = app.library;
     final tokens = foldText(_q).split(' ').where((s) => s.isNotEmpty).toList();
     if (lib == null || tokens.isEmpty || _q.length < 2) {
-      return const EmptyState(
-        icon: Icons.manage_search_rounded,
+      return EmptyState(
+        icon: VistaIcons.manageSearch,
         title: 'Cosa vuoi guardare?',
-        message:
-            'Cerca tra i canali, i programmi della guida, i film e le serie.',
+        message: _q.isEmpty
+            ? 'Cerca tra i canali, i programmi della guida, i film e le serie.'
+            : 'Scrivi almeno due lettere.',
       );
     }
     final c = app.parental.visible(lib.catalog);
-    // _memo(c);
     final channelText = ChannelIndex.of(c.live.channels).text;
     final vod = VodIndex.of(c);
     final user = app.user;
@@ -215,7 +187,6 @@ class _SearchScreenState extends State<SearchScreen> {
 
     final channels = [
       for (var i = 0; i < c.live.channels.length; i++)
-        // if (!c.live.channels[i].hidden && _matches(_channelText[i], tokens))
         if (!c.live.channels[i].hidden && _matches(channelText[i], tokens))
           c.live.channels[i],
     ].take(40).toList();
@@ -226,9 +197,6 @@ class _SearchScreenState extends State<SearchScreen> {
       final until = now.add(const Duration(hours: 24));
       for (final ch in c.live.channels) {
         if (ch.hidden) continue;
-        // for (final p in guide.forChannel(ch, now: now)) {
-        //   if (p.stop.isBefore(now) || p.start.isAfter(until)) continue;
-        //   if (_matches(_programmeText[p] ??= _fold(p.title), tokens)) {
         final list = guide.forChannel(ch, now: now);
         final titles = guide.titlesOf(ch, now: now);
         for (var i = 0; i < list.length; i++) {
@@ -241,37 +209,33 @@ class _SearchScreenState extends State<SearchScreen> {
       }
       programmes.sort((a, b) => a.$2.start.compareTo(b.$2.start));
     }
-    final movies = [
-      // for (var i = 0; i < c.movies.length; i++)
-      //   if (_matches(_movieText[i], tokens)) c.movies[i],
-      ...vod.searchMovies(tokens).take(60),
-    ];
-    final series = [
-      // for (var i = 0; i < c.series.length; i++)
-      //   if (_matches(_seriesText[i], tokens)) c.series[i],
-      ...vod.searchSeries(tokens).take(60),
-    ];
+    final movies = [...vod.searchMovies(tokens).take(60)];
+    final series = [...vod.searchSeries(tokens).take(60)];
 
-    final online = app.tmdb.ready
-        ? TmdbVistaRow(
-            key: ValueKey('tmdb-search-$_q'),
-            title: 'Sui servizi di streaming',
-            load: () async => (await app.tmdb.search(_q)).results,
-          )
-        : null;
+    Future<List<TmdbTitle>> search() async =>
+        (await app.tmdb.search(_q)).results;
     if (channels.isEmpty &&
         programmes.isEmpty &&
         movies.isEmpty &&
-        series.isEmpty &&
-        online == null) {
-      return EmptyState(
-        icon: Icons.search_off_rounded,
+        series.isEmpty) {
+      final nothing = EmptyState(
+        icon: VistaIcons.searchOff,
         title: 'Nessun risultato per "$_q"',
         message: 'Prova con un\'altra parola.',
         action: 'Cancella la ricerca',
         onAction: _query.clear,
       );
+      return app.tmdb.ready
+          ? OnlineResults(key: ValueKey(_q), search: search, nothing: nothing)
+          : nothing;
     }
+    final online = app.tmdb.ready
+        ? TmdbVistaRow(
+            key: ValueKey('tmdb-search-$_q'),
+            title: OnlineResults.title,
+            load: search,
+          )
+        : null;
 
     final pw = layout.posterWidth;
     final posterH = VistaPosterCard.heightFor(context, pw, true);
@@ -412,6 +376,54 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 }
 
+/// Niente nella lista dell'utente: i titoli dei servizi di streaming, oppure
+/// perché la pagina è vuota (nessun risultato, o la ricerca non è riuscita).
+class OnlineResults extends StatefulWidget {
+  const OnlineResults({super.key, required this.search, required this.nothing});
+
+  static const title = 'Sui servizi di streaming';
+
+  final Future<List<TmdbTitle>> Function() search;
+  final Widget nothing;
+
+  @override
+  State<OnlineResults> createState() => _OnlineResultsState();
+}
+
+class _OnlineResultsState extends State<OnlineResults> {
+  late Future<List<TmdbTitle>> _found = widget.search();
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: _found,
+    builder: (context, snap) {
+      if (snap.connectionState == ConnectionState.done) {
+        if (snap.error case final e?) {
+          return EmptyState.error(
+            title: 'Ricerca non riuscita',
+            message: e is TmdbException
+                ? e.message
+                : 'Controlla la connessione e riprova.',
+            onAction: () => setState(() {
+              _found = widget.search();
+            }),
+          );
+        }
+        if (snap.data?.isEmpty ?? true) return widget.nothing;
+      }
+      return VistaRowsPage(
+        rows: [
+          TmdbVistaRow(
+            key: ValueKey(_found),
+            title: OnlineResults.title,
+            load: () => _found,
+          ),
+        ],
+      );
+    },
+  );
+}
+
 /// Tastiera a schermo per il telecomando (TV): lettere, cifre, spazio,
 /// cancella e svuota. Scrive nel campo della ricerca.
 class _Keyboard extends StatelessWidget {
@@ -468,20 +480,15 @@ class _Keyboard extends StatelessWidget {
             ),
           key(
             'Spazio',
-            const Icon(Icons.space_bar_rounded),
+            const Icon(VistaIcons.spaceBar),
             () => _set('${controller.text} '),
             span: 2,
           ),
-          key('Cancella', const Icon(Icons.backspace_outlined), () {
+          key('Cancella', const Icon(VistaIcons.backspace), () {
             final s = controller.text;
             if (s.isNotEmpty) _set(s.substring(0, s.length - 1));
           }, span: 2),
-          key(
-            'Svuota',
-            const Icon(Icons.clear_rounded),
-            () => _set(''),
-            span: 2,
-          ),
+          key('Svuota', const Icon(VistaIcons.close), () => _set(''), span: 2),
         ],
       ),
     );

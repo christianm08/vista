@@ -182,9 +182,4 @@ abstract final class CacheCleaner {
       ..clearLiveImages();
     await app.epg.refresh();
   }
-
-  static String format(int bytes) {
-    if (bytes < 1024 * 1024) return '${(bytes / 1024).round()} KB';
-    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
-  }
 }
