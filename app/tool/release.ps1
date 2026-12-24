@@ -9,6 +9,8 @@ qualcosa di debug o di prova. Non pubblica niente.
 
 Il backup su Google Drive usa il file client_secret*.json scaricato da Google e
 messo in app/ (vedi README). Nessun'altra opzione di compilazione viene passata.
+L'installer di Windows si prepara con Inno Setup 7: installato, oppure nella
+cartella innosetup accanto a quella di Flutter.
 #>
 param([string]$CheckApk, [switch]$NoDrive)
 $ErrorActionPreference = 'Stop'
@@ -27,7 +29,6 @@ function Assert-That([bool]$Ok, [string]$Problem) {
 
 $version = [regex]::Match((Get-Content pubspec.yaml -Raw), '(?m)^version: ([\d.]+)\+').Groups[1].Value
 
-# function Test-Apk([string]$Apk) {
 function Test-Apk([string]$Apk, [string]$Native = "'arm64-v8a' 'armeabi-v7a'") {
     $sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { "$env:LOCALAPPDATA\Android\Sdk" }
     $tools = Get-ChildItem "$sdk\build-tools" | Sort-Object { [version]($_.Name -replace '-.*') } | Select-Object -Last 1
@@ -38,7 +39,6 @@ function Test-Apk([string]$Apk, [string]$Native = "'arm64-v8a' 'armeabi-v7a'") {
     $info = & "$($tools.FullName)\aapt.exe" dump badging $Apk | Out-String
     Assert-That ($info -match "package: name='app.vista.vista' .*versionName='$([regex]::Escape($version))'") "nome o versione dell'APK sbagliati."
     Assert-That ($info -notmatch 'application-debuggable') "l'APK e' di debug."
-    # Assert-That ($info -match "native-code: 'arm64-v8a' 'armeabi-v7a'\s") "l'APK deve avere solo le librerie ARM."
     Assert-That ($info -match "native-code: $Native *\r?\n") "l'APK deve avere solo le librerie $Native."
     $signer = & "$($tools.FullName)\apksigner.bat" verify --print-certs $Apk | Out-String
     Assert-That ($LASTEXITCODE -eq 0 -and $signer -match 'certificate DN') "la firma dell'APK non e' valida."
@@ -72,6 +72,15 @@ if ($CheckApk) {
 }
 
 Assert-That (-not (git status --porcelain --untracked-files=no)) 'ci sono modifiche non salvate in un commit.'
+$flutter = Split-Path (Split-Path (Get-Command flutter).Source)
+$iscc = @(
+    (Get-Command ISCC -ErrorAction SilentlyContinue).Source
+    "$env:LOCALAPPDATA\Programs\Inno Setup 7\ISCC.exe"
+    "$env:ProgramFiles\Inno Setup 7\ISCC.exe"
+    "${env:ProgramFiles(x86)}\Inno Setup 7\ISCC.exe"
+    "$(Split-Path $flutter)\innosetup\ISCC.exe"
+) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+Assert-That ([bool]$iscc) 'manca Inno Setup 7, che prepara l''installer (https://jrsoftware.org/isdl.php).'
 $options = @('--release', '--obfuscate')
 if (-not $NoDrive) { $options += Get-DriveOptions }
 
@@ -105,9 +114,7 @@ foreach ($n in 'android-arm64', 'android-arm') {
     Assert-That (Test-Path "$out\simboli\android\app.$n.symbols") "mancano i simboli $n."
 }
 Assert-That (Test-Path "$out\simboli\windows\app.windows-x64.symbols") 'mancano i simboli di Windows.'
-$apk = "$out\Vista-$version-android.apk"
-# Copy-Item build\app\outputs\flutter-apk\app-release.apk $apk
-Test-Apk $apk
+Test-Apk "$out\Vista-$version-android.apk"
 foreach ($abi in 'arm64-v8a', 'armeabi-v7a') {
     $one = "$out\Vista-$version-android-$abi.apk"
     Copy-Item "build\app\outputs\flutter-apk\app-$abi-release.apk" $one
@@ -116,7 +123,16 @@ foreach ($abi in 'arm64-v8a', 'armeabi-v7a') {
 Assert-That (Test-Path "$win\data\app.so") 'la build Windows non e'' in release.'
 $extra = Get-ChildItem $win -Recurse -Include *.pdb, *.lib, *.exp, kernel_blob.bin
 Assert-That (-not $extra) "nella build Windows ci sono file di debug: $extra"
+foreach ($n in 'msvcp140', 'vcruntime140', 'vcruntime140_1') {
+    Assert-That (Test-Path "$win\$n.dll") "nella build Windows manca $n.dll."
+}
+# Lo zip serve anche a chi ha la 2.x: si aggiorna solo con quello.
 Compress-Archive "$win\*" "$out\Vista-$version-windows-x64.zip"
+Invoke-Step 'Installer di Windows' {
+    & $iscc /Qp "/DVersione=$version" "/DOrigine=$win" "/O$out" windows\installer\vista.iss
+}
+$setup = (Get-Item "$out\Vista-$version-windows-x64-setup.exe").VersionInfo
+Assert-That ($setup.ProductName.Trim() -eq 'Vista' -and $setup.ProductVersion.Trim() -eq $version) "nome o versione dell'installer sbagliati."
 
 Get-ChildItem $out -File | ForEach-Object {
     '{0}  {1:n1} MB  SHA-256 {2}' -f $_.Name, ($_.Length / 1MB), (Get-FileHash $_.FullName).Hash

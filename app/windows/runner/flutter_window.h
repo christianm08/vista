@@ -42,6 +42,7 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       window_channel_;
 
+  bool closing_ = false;
   bool full_screen_ = false;
   bool mini_ = false;
   WINDOWPLACEMENT mini_saved_{sizeof(WINDOWPLACEMENT)};
