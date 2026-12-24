@@ -21,7 +21,7 @@ La versione più grande da quando Vista è pubblica: interfaccia rifatta, un pla
 
 ### Riproduzione
 - **Android TV, player nativo**: il video va diretto allo schermo, e la frequenza dello schermo si adatta a quella del video per togliere i microscatti. Se un video non parte, Vista passa da sola al player di prima. Entrambe le cose si spengono dal menu del player.
-- **Telefono e Windows, canali più veloci**: se un canale ha più qualità, si apre solo quella che serve. In una prova Rai 1 è partita in 4 secondi invece di 12 su un PC, e in 3 invece di 7 nell'emulatore di un telefono. Un canale con 24 qualità, che prima non partiva mai, si apre in 3 secondi sul PC e in 4 sull'emulatore.
+- **Telefono e Windows, canali più veloci**: se un canale ha più qualità, si apre solo quella che serve. In una prova Rai 1 si è aperta in 4 secondi invece di 12 su un PC, e in 3 invece di 7 nell'emulatore di un telefono. Un canale con 24 qualità, che prima non partiva mai, si apre in 3 secondi sul PC e in 4 sull'emulatore.
 - **Qualità video** su telefono e Windows: quella scelta nel menu resta cambiando canale, finché non esci dal player.
 - **Timer di spegnimento** nel menu dei player, da 15 minuti a 2 ore. Un minuto prima Vista chiede se stai ancora guardando, poi chiude il video.
 - **Informazioni sul video** nel menu: risoluzione, decodifica, fotogrammi persi e buffer, per capire perché un canale scatta.
@@ -44,7 +44,7 @@ La versione più grande da quando Vista è pubblica: interfaccia rifatta, un pla
 - **Telefono e tablet con una tastiera**: niente più bordo colorato di Android attorno all'app.
 
 ### Da sapere
-- Il player nativo della TV è stato provato solo su emulatori. Se qualcosa non va, si spegne da menu del player › Player nativo.
+- Su telefono e Android TV questa versione è stata provata solo con gli emulatori. Se il player nativo della TV dà problemi, si spegne da menu del player › Player nativo.
 - L'installer non è firmato: al primo avvio Windows può mostrare un avviso. Si prosegue con Ulteriori informazioni › Esegui comunque.
 - Chi usa lo zip e preferisce l'installer lo avvia una volta: i dati sono gli stessi. Se la installi in un'altra cartella, quella vecchia si può cancellare.
 - Su telefono e Windows, nei canali con più qualità non ci sono più i sottotitoli separati del flusso. Il menu Qualità compare solo se il canale dichiara le risoluzioni.
