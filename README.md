@@ -18,13 +18,13 @@
 
 ## Scaricare
 
-Ultima versione: **3.7.0**, nella pagina [Releases](https://github.com/christianm08/vista/releases). Le novità di ogni versione sono nel [changelog](CHANGELOG.md).
+Ultima versione: **3.8.0**, nella pagina [Releases](https://github.com/christianm08/vista/releases). Le novità di ogni versione sono nel [changelog](CHANGELOG.md).
 
-- **Windows 10 e 11** (64 bit): scaricare e avviare `Vista-3.7.0-windows-x64-setup.exe`. Mette Vista nel menu
+- **Windows 10 e 11** (64 bit): scaricare e avviare `Vista-3.8.0-windows-x64-setup.exe`. Mette Vista nel menu
   Start e, se si vuole, sul desktop; non chiede i permessi di amministratore. Non è firmato: se SmartScreen
   mostra un avviso si prosegue con *Ulteriori informazioni › Esegui comunque*.
-  Per non installare niente c'è `Vista-3.7.0-windows-x64.zip`: si estrae in una cartella e si avvia `vista.exe`.
-- **Android, Android TV e Google TV**: scaricare `Vista-3.7.0-android.apk` e installarlo
+  Per non installare niente c'è `Vista-3.8.0-windows-x64.zip`: si estrae in una cartella e si avvia `vista.exe`.
+- **Android, Android TV e Google TV**: scaricare `Vista-3.8.0-android.apk` e installarlo
   (bisogna consentire l'installazione da origini sconosciute). Va bene su tutti i dispositivi; chi conosce il
   proprio processore può scegliere quello, più leggero, che finisce per `arm64-v8a` o `armeabi-v7a`.
 
@@ -86,6 +86,7 @@ sui servizi si inserisce la propria in Impostazioni › Libreria e servizi › I
 
 ### Servizi di streaming
 - Con una chiave [TMDB](https://www.themoviedb.org/) si scelgono **i propri servizi** (Netflix, Prime Video, Disney+, RaiPlay, …) e la sezione **Scopri** mostra cosa c'è su tutti o su uno solo, scelto da una fila di loghi.
+- **Catalogo Vixsrc** in Scopri e categoria **Su Vixsrc** nella ricerca. Con Vixsrc attivo, Vista riproduce dal player integrato e può riprendere un episodio o avviare quello successivo.
 - Ogni titolo compare una volta sola con **"Disponibile su"**: i servizi sono cliccabili e aprono l'app o il sito; se il titolo è anche nella lista IPTV, c'è anche quella.
 - Ricerca unica su canali, programmi, film, serie e servizi.
 - Funziona anche **senza una lista IPTV**: la Home mostra i titoli più popolari sui propri servizi, La mia lista e quelli di tendenza; TV in diretta, Film e Serie compaiono con la prima fonte.

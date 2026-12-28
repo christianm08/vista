@@ -2,6 +2,22 @@
 
 Le versioni seguono [Semantic Versioning](https://semver.org/lang/it/). Le date sono quelle di pubblicazione.
 
+## 3.8.0 (dicembre 2026)
+
+Vixsrc entra in Vista: catalogo in Scopri, risultati nella ricerca e riproduzione nel player di Vista.
+
+### Catalogo e ricerca
+- In Scopri trovi il catalogo Vixsrc di film e serie, con la sua icona. La categoria **Su Vixsrc** raccoglie i risultati corrispondenti nella ricerca.
+- Le schede aperte dal catalogo mostrano la disponibilità sugli altri servizi senza il pulsante **Guarda su**.
+
+### Riproduzione
+- Con Vixsrc attivo e TMDB configurato, puoi riprodurre i titoli dal catalogo Vixsrc e da La mia lista.
+- Per una serie, Vista riprende dall'ultimo episodio e dal minuto salvato, mostrando stagione, episodio e posizione sul pulsante.
+- Nell'ultimo minuto compare **Prossimo episodio**; a fine episodio Vista avvia quello successivo, anche quando si passa alla stagione seguente.
+
+### Da sapere
+- Catalogo e flussi Vixsrc dipendono dal servizio esterno: disponibilità e qualità possono cambiare.
+
 ## 3.7.0 (dicembre 2026)
 
 Vista si usa anche senza una lista IPTV: bastano i tuoi servizi di streaming. Una lista o un account li aggiungi quando vuoi. Se hai già una lista, Vista si apre come prima.
